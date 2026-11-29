@@ -87,10 +87,17 @@ def validate_level(data):
                     f"bamboo {index} crowds {name}")
     groups = {name for name, _ in room.gates}
     require(groups <= {e[0] for e in data["enemies"]}, "gate refers to empty enemy group")
-    # Fixed point: only open a gate if every defender is reachable with CURRENT gates.
+    if room.route_quotas:
+        require(set(room.route_quotas) == groups, "route quotas must cover each gate")
+        require(all(type(n) is int and 0 < n <= len(data["enemies"]) for n in room.route_quotas.values()),
+                "route quota outside encounter size")
+    # Recompute reachability each time a barrier opens.
     for _ in range(len(groups) + 1):
         parents = reachable(room, room.spawn)
         ready = {group for group in groups if all(path_to(parents, point) for entry, point in zip(data["enemies"], room.enemy_spawns) if entry[0] == group)}
+        if room.route_quotas:
+            accessible = sum(bool(path_to(parents, point)) for point in room.enemy_spawns)
+            ready = {group for group, quota in room.route_quotas.items() if accessible >= quota}
         newly_open = ready - room.open_gates
         if not newly_open:
             break

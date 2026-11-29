@@ -338,12 +338,17 @@ def test_actual_level_exit_and_advance_share_one_journey(tmp_path, monkeypatch):
         for slot in (1, 2):
             world = game.world
             for enemy in world.enemies:
-                deal_damage(world, enemy, 100, "slash")
+                deal_damage(world, enemy, enemy.max_health, "slash")
             world.player.position = Vector2(world.room.exit_rect.center)
             world.step(.01, InputFrame())
             assert world.complete
             if slot == 1:
                 assert game.advance() and (store.run, store.attempt) == original
+        destination = tmp_path / "rooms.jsonl"
+        store.export_rooms(destination)
+        samples = [json.loads(line) for line in destination.read_text().splitlines()]
+        assert [sample["level_number"] for sample in samples] == [1, 2]
+        assert all(sample["rules"] == 2 and sample["run_id"] == original[0] for sample in samples)
         row = store.db.execute("SELECT * FROM run_summary").fetchone()
         assert row["status"] == "completed" and row["attempts"] == 1 and row["seconds"] == pytest.approx(.02)
         assert store.db.execute("SELECT count(*) FROM events WHERE name='level_completed'").fetchone()[0] == 2

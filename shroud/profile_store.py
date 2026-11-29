@@ -145,11 +145,18 @@ class ProfileStore:
                                  context=json.loads(row["context"]), details=json.loads(row["details"])), row["id"])
 
     def profile(self):
+        """Historical cross-run evidence model retained for existing journal exports."""
         rows = self.db.execute("""SELECT signal,value,attempts.run,json_extract(context,'$.level'),
             json_extract(context,'$.biome'),json_extract(context,'$.difficulty')
             FROM evidence JOIN events ON events.id=evidence.event JOIN attempts ON attempts.id=events.attempt
             WHERE evidence.version=? ORDER BY evidence.id""", (RULE_VERSION,))
         return scores(rows)
+
+    def last_result(self):
+        row = self.db.execute("""SELECT json_extract(details,'$.result') FROM events
+            WHERE name='run_ended' AND developer=0 AND json_type(details,'$.result')='object'
+            ORDER BY id DESC LIMIT 1""").fetchone()
+        return json.loads(row[0]) if row else None
 
     def _end_run(self, reason):
         for table, key in (("attempts",self.attempt), ("runs",self.run)):
@@ -166,7 +173,8 @@ class ProfileStore:
 
     def export(self, destination):
         tables = ("sessions","runs","attempts","events","evidence","updates")
-        result = {"schema_version": len(MIGRATIONS), "rule_version": RULE_VERSION, "profile": self.profile()}
+        result = {"schema_version": len(MIGRATIONS), "rule_version": RULE_VERSION,
+                  "profile": self.profile(), "last_journey_result": self.last_result()}
         for table in tables:
             result[table] = [dict(row) for row in self.db.execute(f"SELECT * FROM {table} ORDER BY rowid")]
             for row in result[table]:
@@ -175,6 +183,26 @@ class ProfileStore:
                         row[field] = json.loads(row[field])
         with Path(destination).open("x", encoding="utf8") as file:
             json.dump(result,file,indent=2)
+
+    def export_rooms(self, destination):
+        """One completed room per line, preserving missing counters from older journals."""
+        records = self.db.execute("""SELECT attempts.run, events.context, events.details FROM events
+            JOIN attempts ON events.attempt=attempts.id WHERE events.name='level_completed'
+            AND events.developer=0 ORDER BY events.id""")
+        with Path(destination).open("x", encoding="utf8") as file:
+            for record in records:
+                context, details = json.loads(record["context"]), json.loads(record["details"])
+                reading = details.get("reading")
+                if reading is None:
+                    continue
+                sample = dict(run_id=record["run"], rules=details.get("journey_rules", 1),
+                              profile_visible=context.get("profile_visible"))
+                for key in ("level", "level_number", "biome", "difficulty"):
+                    sample[key] = context[key]
+                for key in ("trial", "attacks", "melee", "distant", "throws", "aimed_bolts", "dodges", "injuries", "deaths"):
+                    sample[key] = reading.get(key)
+                sample["trait_votes"] = reading["votes"]
+                file.write(json.dumps(sample) + "\n")
 
     def delete_data(self):
         if self.session:
@@ -190,13 +218,17 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("show")
     commands.add_parser("export").add_argument("destination")
+    commands.add_parser("rooms", help="Export completed map observations as JSON Lines").add_argument("destination")
     commands.add_parser("delete", help="Erase all profile data from this database")
     args = parser.parse_args()
     try:
         store = ProfileStore(args.db, playing=False)
         try:
             if args.command == "show":
-                print(json.dumps(store.profile(),indent=2))
+                print(json.dumps({"last_journey_result": store.last_result(),
+                                  "historical_profile": store.profile()}, indent=2))
+            elif args.command == "rooms":
+                store.export_rooms(args.destination)
             elif args.command == "export":
                 store.export(args.destination)
             else:

@@ -208,12 +208,12 @@ def test_flow_only_alternating_accepted_attacks_and_dash_is_neutral():
     world.rewards.stored = "flow"
     world.rewards.activate(world.events)
     assert action(world, "slash").damage == 30
-    assert action(world, "throw").damage == 28
+    assert action(world, "throw").damage == round(S.SHURIKEN_DAMAGE * S.FLOW_DAMAGE_MULTIPLIER)
     assert action(world, "slash").damage == 42
     assert action(world, "slash").damage == 30
     action(world, "dash")
     assert world.rewards.flow_previous == "slash"
-    assert action(world, "throw").damage == 28
+    assert action(world, "throw").damage == round(S.SHURIKEN_DAMAGE * S.FLOW_DAMAGE_MULTIPLIER)
     transitions = [r["details"] for r in records(world, "flow_transition")]
     assert [r["earned"] for r in transitions] == [False, True, True, False, True]
     assert [r["current"] for r in transitions] == ["slash", "throw", "slash", "slash", "throw"]
@@ -241,12 +241,12 @@ def test_flow_ignores_holds_rejected_capacity_stun_and_echo_but_copies_bonus():
     assert world.rewards.flow_previous == "slash"
     star = action(world, "throw")
     copied = world.echo.projectile
-    assert star.damage == copied.damage == 28 and copied.flow_bonus
+    assert star.damage == copied.damage == round(S.SHURIKEN_DAMAGE * S.FLOW_DAMAGE_MULTIPLIER) and copied.flow_bonus
     world.rewards.remaining = S.SIMULATION_STEP
     step(world)
     assert world.rewards.flow_previous is None
     step(world, S.ECHO_DELAY)
-    assert copied.damage == 28 and len(records(world, "flow_transition")) == 2
+    assert copied.damage == round(S.SHURIKEN_DAMAGE * S.FLOW_DAMAGE_MULTIPLIER) and len(records(world, "flow_transition")) == 2
     assert records(world, "echo_attack")[-1]["details"]["action_id"] == star.action_id
 
 

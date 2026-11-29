@@ -424,7 +424,7 @@
         11,
         13
       ],
-      "Clear the grove to open the upper orchard and cross path."
+      "Two defeats open the grove stair."
     ],
     [
       "Harvest field",
@@ -434,7 +434,7 @@
         24,
         10
       ],
-      "The field reaches the far clearing; the middle spur returns to the grove."
+      "Follow the eastern field to reach the shrine from below."
     ],
     [
       "Upper orchard",
@@ -454,7 +454,7 @@
         11,
         10
       ],
-      "Clear the three shrine guards; retreat behind trees between shots."
+      "Defeat any three guards along your route to open the shrine."
     ],
     [
       "Snowward seal",
@@ -617,5 +617,9 @@
       ],
       "wind_acceleration": 400
     }
+  },
+  "route_quotas": {
+    "grove": 2,
+    "seal": 3
   }
 }

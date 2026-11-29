@@ -6,6 +6,9 @@ import sys
 from shroud import settings as S
 
 EVENT_KINDS = {
+    "trial_offered": "opportunity",
+    "movement_dodge": "performance",
+    "ward_contact": "performance",
     "route_offered": "opportunity", "route_taken": "choice", "area_sample": "movement",
     "wind_changed": "environment", "retry_started": "progress", "checkpoint_reached": "progress",
     "level_completed": "progress", "encounter_cleared": "progress", "enemy_warning": "opportunity",
@@ -69,6 +72,7 @@ class RunHistory:
         area, objective = world.room.area_at(world.player.position)
         context = dict(level=world.room.data["id"] if world.room.data else "arena",
                        biome=world.room.biome, difficulty=world.difficulty, level_number=world.run_position,
+                       profile_visible=world.developer_view,
                        run_length=world.run_length, area=area, objective=objective,
                        open_gates=sorted(world.room.open_gates), health=world.player.health,
                        max_health=world.player.max_health, counters=dict(world.stats),
@@ -81,5 +85,8 @@ class RunHistory:
 
     def finish(self, world, reason):
         if self.status == "playing":
-            world.events.emit("run_ended", reason=reason)
+            details = {"reason": reason}
+            if reason == "completed" and hasattr(world, "journey") and world.assessed:
+                details["result"] = world.journey.result()
+            world.events.emit("run_ended", **details)
             self.status = reason

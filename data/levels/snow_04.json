@@ -411,7 +411,7 @@
         12,
         14
       ],
-      "Clear the pass archers to open the ridge and cross bridge."
+      "Two defeats open the pass. The third opens the summit."
     ],
     [
       "High ridge",
@@ -451,7 +451,7 @@
         6,
         14
       ],
-      "Regain the pass from below."
+      "Follow the eastern shelf uphill toward the shrine."
     ],
     [
       "Summit watch",
@@ -461,7 +461,7 @@
         8,
         6
       ],
-      "Clear the three summit archers. The shrine lies north."
+      "Defeat any three guards along your route to open the shrine."
     ],
     [
       "Summit seal",
@@ -471,7 +471,7 @@
         6,
         6
       ],
-      "Both seals must be cleared to leave the mountain."
+      "Enter the shrine at the north end of the pass."
     ]
   ],
   "signs": [
@@ -624,5 +624,9 @@
       ],
       "wind_acceleration": 400
     }
+  },
+  "route_quotas": {
+    "pass": 2,
+    "seal": 3
   }
 }

@@ -7,6 +7,7 @@ from pygame import Vector2
 from shroud import settings as S
 from shroud.player import PlayerState, EchoState, AnimationController, SpriteLibrary
 from shroud.enemy import EnemyState
+from shroud.journey import TRIAL_HINTS
 from shroud.level import Camera, Prop
 from shroud.assets import CATALOG, BIOME_NAMES, asset_path
 from shroud.campaign import LEVEL_IDS, BIOME_IDS, SELECTOR_ROWS, load_level
@@ -46,14 +47,17 @@ class Renderer:
         # Opaque layers prevent transparent sprite pixels making holes in the pause overlay.
         self.scene = pygame.Surface((S.WIDTH, S.HEIGHT), depth=24)
         self.camera = camera if camera is not None else Camera(world.room.bounds)
+        self.world_layer = self.scene.subsurface(pygame.Rect(self.camera.viewport))
+        self.zoomed_layer = pygame.Surface(self.camera.display_view.size, depth=self.scene)
         self.environment = {}
         palette = world.room.palette
         names = set(world.room.tiles.values()) | {palette["outside"], palette["fence"]}
         names.update(prop.asset for prop in world.room.props + world.room.decorations)
         if world.room.bamboo:
             names.update(("bamboo_cluster", "bamboo_cut"))
+        names.update(("snow_shrine_gate", "temple_lantern", "autumn_shrine_marker", "temple_sliding_wall"))
         names.update(enemy.sprite for enemy in world.enemies)
-        names.update(name for name in CATALOG if name.startswith(("enemy_ranged_", "fx_", "shadow_echo_", "projectile_")))
+        names.update(name for name in CATALOG if name.startswith(("enemy_ranged_", "enemy_heavy_", "enemy_sword_", "enemy_chain_duelist_", "fx_", "shadow_echo_", "projectile_")))
         for name in names:
             source = pygame.image.load(asset_path(name)).convert_alpha()
             if source.get_size() == (320, 320):
@@ -61,10 +65,13 @@ class Renderer:
             else:
                 size = tuple(round(value * S.ENVIRONMENT_SCALE) for value in source.get_size())
             self.environment[name, 0] = pygame.transform.smoothscale(source, size)
+        self.lantern_glow = pygame.Surface((80, 80), pygame.SRCALPHA)
+        for radius in range(39, 1, -2):
+            pygame.draw.circle(self.lantern_glow, (255, 206, 112, 80 - radius * 2), (40, 40), radius)
         self.outer_floor = self.environment[palette["outside"], 0].copy()
         self.outer_floor.fill((*palette["tint"], 255), special_flags=pygame.BLEND_RGBA_MULT)
         self.accent = palette["accent"]
-        self.required_groups = {name for name, _ in world.room.gates}
+        self.room = world.room
         self.minimap = self.overview = None
         self.signposts = []
         if world.room.data:
@@ -124,7 +131,7 @@ class Renderer:
         return self.sprites.frames[self.animation.name][self.animation.frame_index]
 
     def point(self, position):
-        return self.camera.world_to_screen(position)
+        return self.camera.world_to_scene(position)
 
     def _asset(self, name, angle=0):
         if (name, angle) not in self.environment:
@@ -151,18 +158,27 @@ class Renderer:
 
     def _markers(self, world):
         room = world.room
-        rect = room.exit_rect.move(self.point((0, 0)))
-        ready = room.gates_cleared
-        color = MINT if ready else GOLD
-        pygame.draw.rect(self.scene, color, rect.inflate(-14, -14), 3, border_radius=12)
-        self.text(self.scene, "EXIT" if ready else "SEALED", (rect.left + 17, rect.centery - 8), color, self.small)
+        center = self.point(room.exit_rect.center)
+        gate = self._asset("snow_shrine_gate")
+        self.scene.blit(gate, gate.get_rect(center=center))
+        if not room.gates_cleared:
+            shutter = self._asset("temple_sliding_wall")
+            self.scene.blit(shutter, shutter.get_rect(center=center + Vector2(0, 9)))
+        for side in (-1, 1):
+            self._lantern(center + Vector2(side * 55, 26), room.gates_cleared)
         for checkpoint in room.data.get("checkpoints", []):
-            position = self.point(Vector2(checkpoint["spawn"]) * S.TILE_SIZE)
-            active = checkpoint is world.checkpoint
-            available = set(checkpoint["requires"]) <= room.open_gates
-            color = MINT if active else (GOLD if available else MUTED)
-            pygame.draw.circle(self.scene, color, position, 30, 2)
-            self.text(self.scene, "REFUGE" + (" SAVED" if active else ""), position + Vector2(-30, 36), color, self.small)
+            center = self.point(Vector2(checkpoint["spawn"]) * S.TILE_SIZE)
+            shrine = self._asset("autumn_shrine_marker")
+            self.scene.blit(shrine, shrine.get_rect(center=center))
+            self._lantern(center + Vector2(30, 10), set(checkpoint["requires"]) <= room.open_gates)
+            self._lantern(center + Vector2(-30, 10), checkpoint == world.checkpoint)
+
+    def _lantern(self, position, lit):
+        lamp = self._asset("temple_lantern")
+        if lit:
+            glow = self.lantern_glow
+            self.scene.blit(glow, glow.get_rect(center=position))
+        self.scene.blit(lamp, lamp.get_rect(center=position))
 
     def _prop(self, prop, world):
         image = self._asset(prop.asset, prop.angle)
@@ -245,7 +261,8 @@ class Renderer:
         for enemy in world.enemies:
             if enemy.state == EnemyState.ATTACK and visible.collidepoint(enemy.position):
                 position = self.point(enemy.position)
-                pygame.draw.line(self.scene, (157, 119, 92), position, position + enemy.aim * 220, 1)
+                for angle in enemy.shot_angles():
+                    pygame.draw.line(self.scene, (157, 119, 92), position, position + enemy.aim.rotate(angle) * (105 if enemy.role == "tank" else 220), 1)
                 progress = 1 - enemy.timer / (S.ENEMY_TELEGRAPH * enemy.difficulty[0])
                 pygame.draw.circle(self.scene, GOLD, position, int(42 - progress * 10), 2)
         for projectile in world.projectiles:
@@ -268,10 +285,12 @@ class Renderer:
         self.scene.set_clip(None)
         screen.fill(INK)
         offset = (self.rng.uniform(-world.shake, world.shake), self.rng.uniform(-world.shake, world.shake))
-        screen.blit(self.scene, offset)
-        self._hud(screen, world)
         if debug:
-            draw_debug(screen, world, self.small, fps, self.camera)
+            draw_debug(self.scene, world, self.small, fps, self.camera)
+        view = self.camera.display_view
+        pygame.transform.scale(self.world_layer, view.size, self.zoomed_layer)
+        screen.blit(self.zoomed_layer, Vector2(view.topleft) + Vector2(offset))
+        self._hud(screen, world)
         if world.complete:
             self._completion(screen, world)
         elif paused or not world.player.alive:
@@ -295,7 +314,7 @@ class Renderer:
             if phase != "calm":
                 direction = Vector2(rules.wind_direction).normalize()
                 color = GOLD if phase == "warning" else MINT
-                origin = Vector2(S.WIDTH - 125, S.WORLD_VIEW[1] + 35)
+                origin = Vector2(self.camera.viewport.right - 100, self.camera.viewport.top + 36)
                 tip = origin + direction * 32
                 pygame.draw.line(self.scene, color, origin - direction * 25, tip, 3)
                 for angle in (-30, 30):
@@ -303,8 +322,8 @@ class Renderer:
                 if phase == "gust":
                     for i in range(18):
                         offset = direction * world.biome_elapsed * 180
-                        start = Vector2((i * 173 + offset.x) % S.WIDTH,
-                                        S.WORLD_VIEW[1] + (i * 97 + offset.y) % S.WORLD_VIEW[3])
+                        start = Vector2((i * 173 + offset.x) % self.camera.viewport.w,
+                                        self.camera.viewport.top + (i * 97 + offset.y) % self.camera.viewport.h)
                         pygame.draw.line(self.scene, (136, 165, 162), start, start + direction * 24, 1)
 
     def _completion(self, screen, world):
@@ -319,13 +338,29 @@ class Renderer:
                 "Next: " + following if following else "All levels in this run are complete.",
                 "Enter  Continue" if following else "Esc  Open menu for a new journey",
                 "Esc  Menu"]
+        if not following and hasattr(world, "journey"):
+            rows[3] = f"Final score   {world.journey.result()['score']} / 100"
         for i, text in enumerate(rows):
             font = self.large if i == 0 else self.font
             UI.text(screen, text, (640,245+i*49),48 if i==0 else 22, PAPER, i==0, True)
 
     def _enemy(self, enemy):
         position = self.point(enemy.position)
-        if enemy.sprite == "enemy_ranged_idle":
+        if enemy.role in ("tank", "skirmisher", "deflector"):
+            chain = enemy.role == "skirmisher"
+            state = "move" if enemy.moving else "idle"
+            if not enemy.alive:
+                state = "defeated"
+            elif enemy.flash > 0:
+                state = "hurt"
+            elif enemy.state == EnemyState.ATTACK:
+                state = "chain_windup" if chain else "windup"
+            elif enemy.state == EnemyState.COOLDOWN and enemy.timer > S.ENEMY_COOLDOWN * enemy.difficulty[1] - .18:
+                state = "chain_attack" if chain else "attack"
+            image = self._asset({"tank": "enemy_heavy_", "skirmisher": "enemy_chain_duelist_", "deflector": "enemy_sword_"}[enemy.role] + state)
+            if enemy.aim.x < 0:
+                image = pygame.transform.flip(image, True, False)
+        elif enemy.sprite == "enemy_ranged_idle":
             state = "idle"
             if not enemy.alive:
                 state = "defeated"
@@ -348,10 +383,12 @@ class Renderer:
             image.fill((150, 150, 130, 0), special_flags=pygame.BLEND_RGBA_ADD)
         self.scene.blit(image, image.get_rect(center=position))
         if enemy.alive:
+            if enemy.ward:
+                pygame.draw.circle(self.scene, MINT, position, 40, 3)
             pygame.draw.rect(self.scene, INK, (position.x - 25, position.y - 39, 50, 4), border_radius=2)
             pygame.draw.rect(self.scene, RED, (position.x - 25, position.y - 39,
                              50 * enemy.health / enemy.max_health, 4), border_radius=2)
-            if enemy.group in self.required_groups:
+            if self.room.marks_guard(enemy.group):
                 center = position + Vector2(0, -49)
                 pygame.draw.polygon(self.scene, GOLD, [center + Vector2(0, -4), center + Vector2(4, 0),
                                                        center + Vector2(0, 4), center + Vector2(-4, 0)])
@@ -494,32 +531,45 @@ class Renderer:
     def _hud(self, screen: pygame.Surface, world) -> None:
         pygame.draw.rect(screen, INK, (0, 0, S.WIDTH, 160))
         pygame.draw.rect(screen, INK, (0, 737, S.WIDTH, 63))
-        pygame.draw.rect(screen, RED, (48, 30, 6, 37), border_radius=2)
-        self.text(screen, "Shroud", (69, 26), PAPER, self.title)
+        brass = (198, 159, 93)
+        lacquer = (50, 40, 37)
+        pygame.draw.line(screen, brass, (0, 157), (S.WIDTH, 157))
         if world.practice:
-            self.text(screen, "Training courtyard", (71, 78), MINT, self.small)
-            self.text(screen, world.practice_hint, (48, 132), PAPER)
+            UI.text(screen, "Training courtyard", (48, 33), 36, PAPER, serif=True)
+            self.text(screen, world.practice_hint, (48, 113), PAPER)
             self.text(screen, "Esc   Leave tutorial", (48, 758), MUTED, self.small)
             return
+        # A hanging seal, a room heading, and a separate objective cartouche.
+        pygame.draw.polygon(screen, RED, [(27, 0), (72, 0), (72, 83), (50, 72), (27, 83)])
+        UI.text(screen, str(world.run_position), (50, 37), 32, PAPER, serif=True, center=True)
         data = world.room.data
         label = data["name"] if data else "Training grounds"
-        self.text(screen, label, (71, 72), self.accent, self.small)
-        if data:
-            status = f"LEVEL {getattr(world, 'run_position', 1)}/{getattr(world, 'run_length', 1)} / {BIOME_NAMES[world.room.biome]}"
-            self.text(screen, status, (71, 94), MUTED, self.small)
-        self.text(screen, "Health", (331, 32), MUTED, self.small)
-        for i in range(S.PLAYER_HEALTH):
-            pygame.draw.rect(screen, RED if i < world.player.health else (57, 72, 66), (332 + i * 21, 57, 17, 8), border_radius=3)
-        for x, name, key, duration in ((485, "dash", "Space", world.rewards.effective().dash_cooldown),
-                                      (650, "slash", "Left click", world.rewards.effective().slash_timing.cooldown),
-                                      (815, "throw", "Right click", world.rewards.effective().throw_cooldown)):
+        UI.text(screen, f"{BIOME_NAMES[world.room.biome]}   /   MAP {world.run_position} OF {world.run_length}",
+                (88, 13), 17, brass)
+        UI.text(screen, label, (86, 32), 29, PAPER, serif=True)
+        earned, total = world.room.guard_progress(world.enemies)
+        pygame.draw.polygon(screen, lacquer, [(411, 12), (926, 12), (946, 41), (926, 72), (411, 72), (398, 42)])
+        pygame.draw.line(screen, brass, (417, 12), (923, 12))
+        pygame.draw.line(screen, brass, (417, 72), (923, 72))
+        label = "Exit open" if earned == total else f"{total - earned} guard{'s' if total - earned != 1 else ''} left"
+        UI.text(screen, label, (424, 18), 26, PAPER, serif=True)
+        caption = "Reach the shrine" if earned == total else ("Either route counts" if world.room.route_quotas else "Look for gold marks")
+        UI.text(screen, caption, (425, 47), 16, brass)
+        for i in range(total):
+            x = 906 - (total - 1 - i) * 21
+            points = [(x, 31), (x + 7, 42), (x, 53), (x - 7, 42)]
+            pygame.draw.polygon(screen, brass, points, 0 if i < earned else 1)
+        UI.text(screen, "Vitality", (88, 87), 20, PAPER, serif=True)
+        for i in range(world.player.max_health):
+            x = 166 + i * 21
+            pygame.draw.polygon(screen, RED if i < world.player.health else (67, 64, 56),
+                                [(x, 92), (x + 7, 100), (x, 108), (x - 7, 100)])
+        for x, name, label in ((409, "dash", "Dash  /  Space"), (585, "slash", "Slash  /  LMB"), (763, "throw", "Throw  /  RMB")):
             cooldown = world.player.cooldowns[name]
-            if cooldown > 0:
-                duration = world.player.cooldown_totals[name]
-            self.text(screen, {"dash": "Dash", "slash": "Slash", "throw": "Throw"}[name], (x, 32), PAPER, self.small)
-            self.text(screen, key, (x, 55), MUTED, self.small)
-            pygame.draw.rect(screen, (51, 70, 63), (x, 80, 126, 3), border_radius=1)
-            pygame.draw.rect(screen, MINT if cooldown <= 0 else RED, (x, 80, 126 * max(0, 1 - cooldown / duration), 3), border_radius=1)
+            ready = 1 if cooldown <= 0 else max(0, 1 - cooldown / world.player.cooldown_totals[name])
+            UI.text(screen, label, (x, 84), 19, PAPER)
+            pygame.draw.line(screen, lacquer, (x, 112), (x + 146, 112), 3)
+            pygame.draw.rect(screen, MINT if cooldown <= 0 else brass, (x, 111, round(146 * ready), 3))
         hint = "Bamboo walls: slash a path or go around. Three shots break a cluster." if world.room.bamboo and not world.room.gates_cleared else self._objective(world)
         if world.room.biome == "snow" and not world.room.gates_cleared:
             hint = "Ice: release movement early to brake; sprinting needs more stopping room."
@@ -538,14 +588,24 @@ class Renderer:
             panel = pygame.Rect(973, 5, 287, 124)
             pygame.draw.rect(screen, nav.BORDER, panel, 1, border_radius=5)
             self.minimap.draw(screen, world)
-            nav.player_marker(screen, (1178, 31), 6)
-            pygame.draw.circle(screen, nav.ENEMY, (1178, 55), 4)
-            pygame.draw.rect(screen, nav.EXIT, (1173, 75, 10, 10), 2)
-            for y, label in ((18, "You"), (42, "Enemy"), (67, "Exit"), (95, "Tab  Map")):
-                UI.text(screen, label, (1168 if y == 95 else 1191, y), 19, PAPER)
+            nav.player_marker(screen, (1177, 21), 5)
+            screen.blit(self.minimap.enemy_icon, (1172, 37))
+            screen.blit(self.minimap.chest_icons[True], (1172, 58))
+            pygame.draw.rect(screen, nav.EXIT, (1172, 80, 10, 10), 2)
+            for y, label in ((11, "You"), (32, "Enemy"), (53, "Chest"), (74, "Exit")):
+                UI.text(screen, label, (1190, y), 17, PAPER)
+            UI.text(screen, "Tab  Map", (1169, 100), 18, MUTED)
+        if world.reading.trial == "regroup" and not world.room.gates_cleared and world.elapsed < 12:
+            hint = "Single-shot patrol  ·  " + TRIAL_HINTS["regroup"]
+        elif world.reading.trial and any(e.alive and e.ward for e in world.enemies):
+            hint = "Mint ring  ·  " + TRIAL_HINTS[world.reading.trial]
         self.text(screen, hint, (48, 132), PAPER, self.small)
         self.text(screen, "WASD  Move    ·    Space  Dash / run", (48, 758), PAPER, self.small)
-        self.text(screen, "", (306, 758), MUTED, self.small)
+        if getattr(world, "developer_view", False):
+            traits = world.journey.scores()
+            line = (f"Fortitude  {traits['fortitude']}     Adaptability  {traits['adaptability']}"
+                    f"     Risk taking  {traits['risk_taking']}")
+            self.text(screen, line, (380, 758), MINT, self.small)
         self.text(screen, "Esc  Pause", (896, 758), PAPER, self.small)
 
     def _objective(self, world):
@@ -558,11 +618,9 @@ class Renderer:
             objective = "North gate open — follow the path"
         elif area == "Final challenge" and "final" in world.room.open_gates:
             objective = "West gate open — reach the exit garden"
-        groups = {name for name, _ in world.room.gates}
-        remaining = sum(enemy.alive and enemy.group in groups for enemy in world.enemies)
         if area == "Arrival": objective = "Explore the courtyard and open a chest."
         if "WASD" in objective: objective = "Explore the courtyard and open a chest."
-        return f"{objective}   ·   {remaining} targets remain"
+        return objective
 
     def draw_selector(self, screen, selected, biome=None):
         screen.fill(INK)
@@ -584,7 +642,7 @@ class Renderer:
                              (x - 12, 580, 182, 38), border_radius=6)
             self.text(screen, labels[choice], (x, 590), MINT if choice == biome else MUTED)
         descriptions = {
-            None: "Random: each level load rolls one of five biomes equally; repeats are possible.",
+            None: "Open with a random biome. Later rooms can adapt during the journey.",
             "grounds": "Grounds: immediate movement and full visibility.",
             "snow": "Snow: slippery starts, wider turns and longer braking distances.",
             "marsh": "Marsh: distant scenery and enemies fade; incoming shots stay visible.",
@@ -610,15 +668,24 @@ class Renderer:
         UI.clear_text(screen)
         screen.fill(INK)
         self.text(screen, world.room.data["name"], (48, 30), PAPER, self.title)
-        self.text(screen, "Tab / Esc  Return     Diamond  You     Coral  Enemy     Gold ring  Seal target     Green  Exit     Blue  Refuge",
-                  (48, 86), MUTED)
+        nav.player_marker(screen, (57, 99), 7)
+        screen.blit(self.overview.enemy_icon, (129, 90))
+        screen.blit(self.overview.chest_icons[True], (233, 90))
+        pygame.draw.circle(screen, nav.SEAL, (347, 99), 9, 1)
+        pygame.draw.rect(screen, nav.EXIT, (483, 93, 12, 12), 2)
+        pygame.draw.circle(screen, nav.REFUGE, (558, 99), 6, 1)
+        for x, label in ((73, "You"), (155, "Enemy"), (259, "Chest"), (364, "Seal target"),
+                         (503, "Exit"), (571, "Refuge"), (1041, "Tab / Esc  Return")):
+            self.text(screen, label, (x, 86), MUTED)
         self.overview.draw(screen, world)
-        self.text(screen, "Clear the seal targets to open the exit. Other sentries are optional.", (48, 735), PAPER)
+        hint = ("Defeat guards along either route to open the exit." if world.room.route_quotas
+                else "Clear the seal targets to open the exit. Other sentries are optional.")
+        self.text(screen, hint, (48, 735), PAPER)
 
 
 def draw_debug(surface: pygame.Surface, world, font: pygame.font.Font, fps: float, camera) -> None:
     player = world.player
-    point = camera.world_to_screen
+    point = camera.world_to_scene
     surface.set_clip(camera.viewport)
     for entity in [player, *world.enemies]:
         if entity.alive:

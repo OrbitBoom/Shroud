@@ -73,7 +73,7 @@ class RewardUI:
         self.text(screen, line, (rect.x, y), color)
 
     def cache(self, screen, cache, world, camera):
-        point = camera.world_to_screen(cache.position)
+        point = camera.world_to_scene(cache.position)
         # All 256-square exports keep their full canvas and exactly this anchor.
         rect = self.images["cache_closed"].get_rect(center=(point.x, point.y - 15))
         screen.blit(self.images["cache_shadow"], rect)

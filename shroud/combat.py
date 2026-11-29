@@ -124,6 +124,8 @@ class Projectile:
     action_id: int | None = None
     flow_bonus: bool = False
     previous: Vector2 = field(init=False)
+    origin: Vector2 | None = None
+    aimed_at: Vector2 | None = None
 
     def __post_init__(self) -> None:
         self.previous = self.position.copy()
@@ -148,20 +150,49 @@ def make_shuriken(position, direction, owner="player", effective=None, damage_mu
         position + direction * 24, direction * S.SHURIKEN_SPEED,
         round(S.SHURIKEN_DAMAGE * damage_multiplier), "player",
         S.SHURIKEN_RANGE if effective is None else effective.shuriken_range,
-        radius=S.SHURIKEN_RADIUS, owner=owner,
+        radius=S.SHURIKEN_RADIUS, owner=owner, origin=position.copy(),
     )
 
 
-def deal_damage(world, target: Entity, amount: int, kind: str, owner="player", action_id=None, flow_bonus=False) -> None:
+def deal_damage(world, target: Entity, amount: int, kind: str, owner="player", action_id=None, flow_bonus=False,
+                distance=None) -> None:
+    if amount <= 0 or not target.alive:
+        return
+    is_player = target is world.player
+    broke_ward = False
+    if target.alive and not is_player and target.ward:
+        counters = ("slash", "dash") if target.ward == "close" else ("shuriken",)
+        broke_ward = owner == "player" and kind in counters
+        if owner == "player" and kind in ("slash", "dash", "shuriken") and world.assessed:
+            world.reading.ward_contact(broke_ward)
+        world.observe("ward_contact", target=target.entity_id, ward=target.ward, source=kind,
+                      owner=owner, action_id=action_id, broken=broke_ward)
+        if not broke_ward:
+            world.impact(target.position, "parry")
+            return
+        target.ward = ""
+    if (not is_player and target.role == "deflector" and kind == "shuriken"
+            and target.state.name == "ATTACK" and not broke_ward):
+        world.impact(target.position, "parry")
+        return
+    if not is_player and target.role == "tank" and kind in ("reflected", "shuriken"):
+        amount = max(1, round(amount * .3))
     previous_health = target.health
     modifiers_before = world.rewards.snapshot()
     if not target.receive_damage(amount):
         return
-    is_player = target is world.player
     if is_player:
         world.stats["damage"] += previous_health - target.health
+        if world.assessed:
+            world.reading.injured(world.time, not target.alive, world.history.action_serial)
     elif owner == "echo":
         world.stats["echo_hits"] += 1
+    elif world.assessed and target.shooting and owner == "player" and kind in ("slash", "dash", "shuriken"):
+        if distance is None:
+            distance = world.player.position.distance_to(target.position)
+        if target.role == "skirmisher" and not broke_ward:
+            world.reading.runner_contact(kind, distance, target.entity_id)
+        world.reading.contact(kind, distance, world.time, action_id, broke_ward, target.entity_id)
     world.events.emit("player_hit" if is_player else "enemy_hit", timestamp=world.time,
                       position=tuple(target.position), damage=amount, source=kind, owner=owner,
                       target_id=target.entity_id, actual_damage=previous_health - target.health,
@@ -173,7 +204,8 @@ def deal_damage(world, target: Entity, amount: int, kind: str, owner="player", a
         world.room.refresh_gates(world.enemies)
         if world.history.recording and not any(e.alive and e.group == target.group for e in world.enemies):
             world.observe("encounter_cleared", group=target.group,
-                          required_for_exit=any(group == target.group for group, _ in world.room.gates),
+                          required_for_exit=(not world.room.route_quotas and
+                                             any(group == target.group for group, _ in world.room.gates)),
                           gates=sorted(world.room.open_gates), position=tuple(target.position))
         world.events.emit("enemy_defeated", timestamp=world.time, entity_id=target.entity_id,
                           position=tuple(target.position), owner=owner, action_id=action_id)
@@ -240,6 +272,15 @@ def resolve_enemy_projectile(world, projectile, stop_at=2.0):
             projectile.previous, projectile.position, player.position,
             player.radius + projectile.radius,
         )
+    if projectile.aimed_at is not None and world.assessed and player.alive:
+        crossing = segment_circle(projectile.previous, projectile.position, projectile.aimed_at,
+                                  player.radius + projectile.radius)
+        if (crossing is not None and crossing < stop_at and body_contact is None and defender is None
+                and projectile.velocity.length_squared() > 0
+                and abs((player.position - projectile.aimed_at).cross(projectile.velocity.normalize())) > player.radius + projectile.radius):
+            world.reading.dodges += 1
+            projectile.aimed_at = None
+            world.observe("movement_dodge", position=tuple(player.position))
     # An Echo farther along the bolt's path cannot undo an earlier player hit.
     if body_contact is not None and body_contact < first_contact:
         projectile.position = projectile.previous.lerp(projectile.position, body_contact)
@@ -285,9 +326,10 @@ def resolve_friendly_projectile(world, projectile, stop_at=2.0):
             nearest_enemy = enemy
             first_contact = contact
     if nearest_enemy is not None:
+        distance = projectile.origin.distance_to(nearest_enemy.position) if projectile.origin is not None else None
         projectile.position = projectile.previous.lerp(projectile.position, first_contact)
         deal_damage(world, nearest_enemy, projectile.damage, projectile.kind, projectile.owner,
-                    projectile.action_id, projectile.flow_bonus)
+                    projectile.action_id, projectile.flow_bonus, distance=distance)
         projectile.alive = False
 
 

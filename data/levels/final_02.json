@@ -478,7 +478,7 @@
         13,
         7
       ],
-      "Clear the court before crossing the roof bridge."
+      "Three guard marks open the bridge."
     ],
     [
       "Roof bridge",
@@ -488,7 +488,7 @@
         11,
         10
       ],
-      "Clear the two roof archers to open the grove route."
+      "The fifth guard mark opens the grove route."
     ],
     [
       "Upper grove",
@@ -528,7 +528,7 @@
         20,
         8
       ],
-      "The field encounter is optional; the west spur returns to the court."
+      "The field guards also count toward the dawn seal."
     ],
     [
       "Reed climb",
@@ -548,7 +548,7 @@
         11,
         8
       ],
-      "Clear four dawn archers. Retreat behind the snow screens to recover."
+      "Seven guard marks open the final shrine."
     ],
     [
       "Dawn seal",
@@ -558,7 +558,7 @@
         6,
         6
       ],
-      "All three seals open: enter the final lantern ring."
+      "Enter the final lantern ring."
     ]
   ],
   "signs": [
@@ -762,5 +762,10 @@
       ],
       "wind_acceleration": 450
     }
+  },
+  "route_quotas": {
+    "temple": 3,
+    "roof": 5,
+    "dawn": 7
   }
 }

@@ -1,4 +1,4 @@
-"""The courtyard's stationary training sentry."""
+"""Local patrol movement and telegraphed attacks."""
 from enum import Enum, auto
 from pygame import Vector2
 from shroud import settings as S
@@ -12,7 +12,7 @@ class EnemyState(Enum):
 
 
 class Enemy(Entity):
-    """Stationary training sentry; locks its aim when the telegraph begins."""
+    """An authored guard that locks its aim at the start of a warning."""
     def __init__(self, entity_id: int, position: Vector2, delay: float, *,
                  shooting=True, respawn=True, group="", sprite="sentry", activation_range=None) -> None:
         super().__init__(entity_id, position, S.ENEMY_RADIUS, S.ENEMY_HEALTH)
@@ -25,6 +25,42 @@ class Enemy(Entity):
         self.sprite = sprite
         self.activation_range = activation_range
         self.difficulty = (1., 1., 1.)
+        self.ward = ""
+        self.fan = False
+        self.role = "ninja"
+        self.home = position.copy()
+        self.moving = False
+        self.locked_target = position.copy()
+
+    def configure(self, role):
+        self.role = role
+        self.max_health = {"ninja": S.ENEMY_HEALTH, "tank": 120, "skirmisher": 60, "deflector": 80}[role]
+        self.health = self.max_health
+
+    def reposition(self, room, player, dt):
+        self.moving = False
+        offset = player - self.position
+        distance = offset.length()
+        if not self.alive or not self.shooting or (self.state == EnemyState.ATTACK and self.role != "skirmisher") or not 0 < distance <= S.ENEMY_ACTIVATION_RANGE:
+            return
+        direction = offset / distance
+        if self.role == "tank":
+            speed = 48 if distance > 65 else 0
+        elif self.role == "skirmisher" and distance < 235:
+            speed = -265
+        else:
+            direction = direction.rotate(90 if self.entity_id % 2 else -90)
+            speed = 32
+        desired = self.position + direction * speed * dt
+        leash = 210 if self.role == "skirmisher" else 80
+        desired = self.home + (desired - self.home).clamp_magnitude(leash)
+        step = (desired - self.position).clamp_magnitude(abs(speed) * dt)
+        moved = room.move(self.position, step, self.radius)
+        self.moving = moved.distance_squared_to(self.position) > .00001
+        self.position = moved
+
+    def shot_angles(self):
+        return (-14, 0, 14) if self.fan else (0,)
 
     def tick(self, dt: float, target: Vector2, target_alive: bool) -> Projectile | None:
         self.flash = max(0.0, self.flash - dt)
@@ -35,19 +71,27 @@ class Enemy(Entity):
                 self.state, self.timer = EnemyState.IDLE, 1.0
             return None
         nearby = self.activation_range is None or self.position.distance_to(target) <= self.activation_range
+        if self.role == "tank" and self.state != EnemyState.ATTACK:
+            nearby = self.position.distance_to(target) <= 110
         if not target_alive or not nearby or not self.shooting:
             self.state, self.timer = EnemyState.IDLE, 1.0
             return None
         if self.timer > 0:
             return None
         if self.state in (EnemyState.IDLE, EnemyState.COOLDOWN):
+            self.locked_target = target.copy()
             delta = target - self.position
             if delta.length_squared():
                 self.aim = delta.normalize()
             self.state, self.timer = EnemyState.ATTACK, S.ENEMY_TELEGRAPH * self.difficulty[0]
         elif self.state == EnemyState.ATTACK:
             self.state, self.timer = EnemyState.COOLDOWN, S.ENEMY_COOLDOWN * self.difficulty[1]
-            return Projectile(self.position + self.aim * 30, self.aim * S.ENEMY_PROJECTILE_SPEED * self.difficulty[2],
+            if self.role == "tank":
+                return None
+            direction = self.aim
+            if self.role == "skirmisher" and self.locked_target != self.position:
+                direction = (self.locked_target - self.position).normalize()
+            return Projectile(self.position + direction * 30, direction * S.ENEMY_PROJECTILE_SPEED * self.difficulty[2],
                               1, "enemy", 1500, "bolt", 6)
         return None
 

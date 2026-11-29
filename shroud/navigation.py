@@ -11,6 +11,7 @@ ENEMY = (247, 139, 114)
 SEAL = (255, 221, 133)
 EXIT = (161, 221, 181)
 REFUGE = (145, 193, 235)
+CHEST = (228, 184, 113)
 
 
 class RoomMap:
@@ -24,6 +25,9 @@ class RoomMap:
         self.frame.center = area.center
         self.terrain = pygame.Surface(size)
         self.terrain.fill(UI.INK)
+        self.enemy_icon = enemy_icon(11 if compact else 19)
+        self.chest_icons = {available: chest_icon(11 if compact else 19, available)
+                            for available in (True, False)}
         for x, y in room.tiles:
             tile = pygame.FRect(x * S.TILE_SIZE, y * S.TILE_SIZE, S.TILE_SIZE, S.TILE_SIZE)
             pygame.draw.rect(self.terrain, FLOOR, self.rect(tile))
@@ -53,14 +57,43 @@ class RoomMap:
             pygame.draw.circle(surface, REFUGE, pos, 2 if self.compact else 5, 1)
         exit_box = self.rect(room.exit_rect).move(self.frame.topleft)
         pygame.draw.rect(surface, EXIT, exit_box, 1 if self.compact else 3)
+        for chest in world.caches:
+            if not chest.claimed:
+                icon = self.chest_icons[chest.available(world)]
+                surface.blit(icon, icon.get_rect(center=self.point(chest.position)))
         for enemy in world.enemies:
             if enemy.alive and room.rules.visible_enemy(world.player.position, enemy.position):
                 pos = self.point(enemy.position)
-                pygame.draw.circle(surface, UI.INK, pos, 4 if self.compact else 6)
-                pygame.draw.circle(surface, ENEMY, pos, 3 if self.compact else 4)
-                if not self.compact and any(name == enemy.group for name, _ in room.gates):
-                    pygame.draw.circle(surface, SEAL, pos, 7, 1)
+                if not self.compact and room.marks_guard(enemy.group):
+                    pygame.draw.circle(surface, SEAL, pos, 12, 1)
+                if enemy.ward:
+                    pygame.draw.circle(surface, EXIT, pos, 7 if self.compact else 14, 1 if self.compact else 2)
+                surface.blit(self.enemy_icon, self.enemy_icon.get_rect(center=pos))
         player_marker(surface, self.point(world.player.position), 5 if self.compact else 8)
+
+
+def enemy_icon(size):
+    """A hooded face with an eye slit, legible at minimap size."""
+    icon = pygame.Surface((11, 11), pygame.SRCALPHA)
+    hood = [(5, 0), (9, 2), (10, 7), (8, 10), (2, 10), (0, 7), (1, 2)]
+    pygame.draw.polygon(icon, ENEMY, hood)
+    pygame.draw.polygon(icon, UI.INK, hood, 1)
+    pygame.draw.rect(icon, UI.INK, (2, 4, 7, 3))
+    for x in (3, 7):
+        icon.set_at((x, 5), UI.PAPER)
+    return pygame.transform.scale(icon, (size, size))
+
+
+def chest_icon(size, available=True):
+    """A chest silhouette with a curved lid and centered clasp."""
+    icon = pygame.Surface((11, 11), pygame.SRCALPHA)
+    color = CHEST if available else (163, 152, 131)
+    pygame.draw.rect(icon, UI.INK, (0, 1, 11, 9), border_radius=2)
+    pygame.draw.rect(icon, color, (1, 2, 9, 3), border_radius=1)
+    pygame.draw.rect(icon, color, (1, 6, 9, 3))
+    pygame.draw.rect(icon, UI.INK, (4, 4, 3, 4))
+    icon.set_at((5, 5), UI.PAPER)
+    return pygame.transform.scale(icon, (size, size))
 
 
 def player_marker(surface, pos, size):

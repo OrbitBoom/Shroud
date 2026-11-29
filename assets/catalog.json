@@ -3376,5 +3376,133 @@
     "transparent_pixels": 11428,
     "partial_alpha_pixels": 218,
     "solids": []
+  },
+  "enemy_chain_duelist_hurt": {
+    "path": "characters/new_enemies/chain/enemy_chain_duelist_hurt.png",
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      94,
+      93,
+      189,
+      143
+    ],
+    "transparent_pixels": 91229,
+    "partial_alpha_pixels": 934,
+    "solids": []
+  },
+  "enemy_chain_duelist_idle": {
+    "path": "characters/new_enemies/chain/enemy_chain_duelist_idle.png",
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      102,
+      93,
+      189,
+      144
+    ],
+    "transparent_pixels": 90469,
+    "partial_alpha_pixels": 1035,
+    "solids": []
+  },
+  "enemy_chain_duelist_move": {
+    "path": "characters/new_enemies/chain/enemy_chain_duelist_move.png",
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      29,
+      94,
+      212,
+      155
+    ],
+    "transparent_pixels": 89849,
+    "partial_alpha_pixels": 1611,
+    "solids": []
+  },
+  "enemy_chain_duelist_defeated": {
+    "path": "characters/new_enemies/chain/enemy_chain_duelist_defeated.png",
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      103,
+      194,
+      199,
+      50
+    ],
+    "transparent_pixels": 97877,
+    "partial_alpha_pixels": 684,
+    "solids": []
+  },
+  "enemy_chain_duelist_recovery": {
+    "path": "characters/new_enemies/chain/enemy_chain_duelist_recovery.png",
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      102,
+      132,
+      201,
+      109
+    ],
+    "transparent_pixels": 94055,
+    "partial_alpha_pixels": 868,
+    "solids": []
+  },
+  "enemy_chain_duelist_interrupted": {
+    "path": "characters/new_enemies/chain/enemy_chain_duelist_interrupted.png",
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      101,
+      93,
+      199,
+      155
+    ],
+    "transparent_pixels": 91532,
+    "partial_alpha_pixels": 1144,
+    "solids": []
+  },
+  "enemy_chain_duelist_chain_attack": {
+    "path": "characters/new_enemies/chain/enemy_chain_duelist_chain_attack.png",
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      100,
+      70,
+      202,
+      168
+    ],
+    "transparent_pixels": 90220,
+    "partial_alpha_pixels": 1440,
+    "solids": []
+  },
+  "enemy_chain_duelist_chain_windup": {
+    "path": "characters/new_enemies/chain/enemy_chain_duelist_chain_windup.png",
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      35,
+      28,
+      189,
+      208
+    ],
+    "transparent_pixels": 88544,
+    "partial_alpha_pixels": 1361,
+    "solids": []
   }
 }

@@ -230,22 +230,26 @@ def test_audio_music_toggle_and_event_cues(monkeypatch):
         pygame.mixer.quit()
 
 
-def test_finished_journey_shows_profile(game):
+def test_finished_journey_shows_run_result_and_journals_it(game):
+    from shroud.combat import deal_damage
+    from shroud.player import InputFrame
     from shroud.profile_store import ProfileStore
+
     store = ProfileStore(":memory:")
     try:
         game.profile_store = store
-        game.run_length = 1
-        game.load("temple_01", biome_override="grounds")
+        game.load("training_01", biome_override="grounds", length=1)
         game.menu_open = False
-        from shroud.player import InputFrame
+        for enemy in game.world.enemies:
+            deal_damage(game.world, enemy, 100, "slash")
+        game.world.player.position = pygame.Vector2(game.world.room.exit_rect.center)
         game.world.step(.01, InputFrame())
-        game.world.player.position = pygame.Vector2(12, 16) * S.TILE_SIZE
-        game.world.step(.01, InputFrame())
-        game.world.complete = True
         game.run(1)
         assert game.menu.page == "finished"
-        assert game.menu.profile_stats["risk_appetite"]["score"] == 60
-        assert game.menu.profile_stats["adaptability"]["signals"]["revision"]["runs"] == 0
+        assert game.menu.result == store.last_result()
+        assert game.menu.result["score"] == 100
+        assert game.menu.result["traits"] == dict(fortitude=50, adaptability=50, risk_taking=55)
+        game.menu_input([key(pygame.K_RETURN)])
+        assert game.menu.page == "difficulty"
     finally:
         store.close()

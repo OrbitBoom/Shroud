@@ -2,6 +2,7 @@
 from functools import lru_cache
 from pathlib import Path
 import pygame
+from shroud.journey import PILLARS, LABELS, TRIAL_HINTS, TRIAL_REASONS
 
 INK = (23, 31, 30)
 PAPER = (238, 229, 210)
@@ -27,21 +28,32 @@ def button(surface, label, rect, focused=False):
     fill = tuple(round(a+(b-a)*amount) for a,b in zip(INK,(46,57,50)))
     pygame.draw.rect(surface, fill, rect)
     pygame.draw.rect(surface, SAGE if amount >= .5 else (87, 98, 83), rect, 2 if amount >= .5 else 1)
-    text(surface, label, rect.center, center=True)
+    size = 22
+    while size > 14 and font(size).size(label)[0] > rect.width - 20:
+        size -= 1
+    text(surface, label, rect.center, size, center=True)
 
 DIFFICULTIES = {
-    'gentle': ('Gentle', 'Slower enemies. A simple dash and one sword upgrade.', 1.4, 1.25, .75),
-    'balanced': ('Balanced', 'Standard pace. E handles chests and stored bursts.', 1., 1., 1.),
-    'demanding': ('Demanding', 'Faster enemies. Time your stored burst with Q.', .8, .85, 1.15),
+    'gentle': ('Gentle', '5 health. Stationary enemies. A simple dash and one sword upgrade.', 1.4, 1.25, .75),
+    'balanced': ('Balanced', '4 health. Moving patrols. E handles chests and stored bursts.', 1., 1., 1.),
+    'demanding': ('Demanding', '3 health. Faster enemies. Time your stored burst with Q.', .8, .85, 1.15),
 }
 
 class Menu:
     def __init__(self, page='title'):
+        self.developer = False
         self.page = page
         self.focus = 0
         self.back = 'title'
         self.difficulty = 'balanced'
-        self.profile_stats = None
+        self.player_name = self.name_input = self.message = ""
+        self.players = []
+        self.profile_page = 0
+        self.has_save = False
+        self.save_conflict = False
+        self.save_location = ""
+        self.last_result = self.result = None
+        self.traits = dict.fromkeys(PILLARS, 50)
         self.sound_enabled = False
         self.reduced_motion = False
         self.pointer = (-1,-1)
@@ -49,13 +61,27 @@ class Menu:
         self.last_draw = pygame.time.get_ticks()
 
     def options(self):
+        if self.page == "profiles":
+            start = self.profile_page * 4
+            names = ["Play as " + name for _, name in self.players[start:start + 4]]
+            pages = (["Previous profiles"] if start else []) + (["More profiles"] if start + 4 < len(self.players) else [])
+            return names + pages + ["New profile", "Quit"]
+        if self.page == "title" and self.player_name:
+            start = ["Continue journey", "New journey"] if self.has_save else ["Play"]
+            return start + ["My profile", "Tutorial"] + (["Last result"] if self.last_result else []) + ["Controls", "Switch profile", "Quit"]
         return {
+            'name': ['Create profile', 'Back'], 'replace': ['Keep journey', 'Start new journey'],
+            'replace_layout': ['Keep journey', 'Use selected layout'],
+            'profile': ['Back'], 'last_result': ['Back'],
             'title': ['Play', 'Tutorial', 'Controls', 'Quit'], 'trained': ['Play', 'Back'],
             'difficulty': ['Gentle', 'Balanced', 'Demanding', 'Back'],
-            'pause': ['Resume', 'Techniques', 'Controls', 'Restart level', 'New journey', 'Quit'],
+            'pause': ['Resume', 'Techniques', 'Controls', 'Restart level', 'New journey'] +
+                     (['Discard changes and switch'] if self.save_conflict else
+                      ['Save and switch profile'] if self.player_name else []) + ['Quit'],
             'controls': ['Sound '+('on' if self.sound_enabled else 'off'), 'Toggle fullscreen', 'Reduce motion: '+('On' if self.reduced_motion else 'Off'), 'Back'], 'techniques': ['Back'],
             'complete': ['Continue', 'New journey', 'Quit'],
-            'finished': ['New journey', 'Quit'], 'retry': ['Retry', 'New journey', 'Quit'],
+            'finished': ['New journey'] + (['Switch profile'] if self.player_name else []) + ['Quit'],
+            'retry': ['Retry', 'New journey', 'Quit'],
             'restart': ['Restart level', 'Cancel'], 'quit': ['Quit game', 'Cancel'],
         }[self.page]
 
@@ -63,16 +89,27 @@ class Menu:
         options = self.options()
         if self.page == "controls":
             return [pygame.Rect(440, 534+i*51, 400, 44) for i in range(len(options))]
-        if self.page == "finished":
-            return [pygame.Rect(440, 545+i*64, 400, 52) for i in range(len(options))]
+        if self.page in ("finished", "last_result", "complete", "profile"):
+            return [pygame.Rect(440, 548+i*53, 400, 45) for i in range(len(options))]
+        if self.page == "name":
+            return [pygame.Rect(440, 398+i*64, 400, 52) for i in range(len(options))]
+        if self.page == "profiles" or len(options) > 5:
+            return [pygame.Rect(440, 278+i*53, 400, 45) for i in range(len(options))]
         y = 620 if self.page == 'techniques' else 310
         return [pygame.Rect(440, y+i*64, 400, 52) for i in range(len(options))]
 
     def handle(self, events):
         for event in events:
+            if self.page == "name":
+                if event.type == pygame.TEXTINPUT:
+                    self.name_input = (self.name_input + event.text)[:24]
+                    self.message = ""
+                if event.type == pygame.KEYDOWN and event.key == pygame.K_BACKSPACE:
+                    self.name_input = self.name_input[:-1]
             if event.type == pygame.MOUSEMOTION: self.pointer = event.pos
             if event.type == pygame.KEYDOWN:
-                if event.key in (pygame.K_ESCAPE, pygame.K_p): return 'back'
+                if event.key == pygame.K_ESCAPE or (event.key == pygame.K_p and self.page != "name"):
+                    return 'back'
                 if event.key in (pygame.K_DOWN, pygame.K_TAB): self.focus = (self.focus+1)%len(self.options())
                 if event.key == pygame.K_UP: self.focus = (self.focus-1)%len(self.options())
                 if event.key == pygame.K_RETURN: return self.options()[self.focus]
@@ -87,29 +124,64 @@ class Menu:
         surface.fill(INK)
         pygame.draw.line(surface, RED, (600, 112), (680, 112), 3)
         titles={'title':'Shroud', 'difficulty':'Choose your pace', 'pause':'Paused',
+                'profiles':'Choose your profile', 'name':'New profile', 'replace':'Start a new journey?',
+                'replace_layout':'Start on the selected map?',
+                'profile':'My profile', 'last_result':'Your last journey',
                 'trained':'Training complete', 'controls':'Controls', 'techniques':'Your techniques',
                 'restart':'Begin this level again?', 'quit':'Leave the shadows?',
                 'complete':'Path cleared', 'finished':'Journey complete', 'retry':'Back to the shadows'}
         text(surface,titles[self.page],(640,175),48,serif=True,center=True)
-        subtitle={'trained':'Choose Play when you’re ready for your first journey.', 'title':'A ninja’s journey', 'difficulty':'You can choose again when starting a new run.',
+        subtitle={'trained':'Choose Play when you’re ready for your first journey.', 'title':self.player_name or 'A ninja’s journey', 'difficulty':'You can choose again when starting a new run.',
+                  'profiles':'Each player has a journey saved on this device.',
+                  'name':'Enter the name you want to play under.',
+                  'replace':'Starting again replaces your current saved journey.',
+                  'replace_layout':'This replaces your current journey and starts the selected layout.',
                   'pause':DIFFICULTIES[self.difficulty][0], 'restart':'Your upgrades and progress in this level will reset.',
-                  'quit':'This run is not saved.'}.get(self.page,'')
+                  'quit':'Your active journey saves on this device.' if self.player_name else 'Quit Shroud?'}.get(self.page,'')
+        if self.page == "title" and self.has_save:
+            subtitle += "    ·    " + self.save_location
         text(surface,subtitle,(640,244),22,MUTED,center=True)
-        if self.page == "finished":
-            text(surface, "Your playstyle so far", (640, 250), 30, serif=True, center=True)
-            if self.profile_stats is None:
-                text(surface, "Profile unavailable for this journey.", (640, 350), 22, MUTED, center=True)
-            else:
-                for i, (key, label) in enumerate((("fortitude", "Fortitude"), ("adaptability", "Adaptability"),
-                                                  ("risk_appetite", "Risk taking"))):
-                    item = self.profile_stats[key]
-                    observed = any(signal["runs"] for signal in item["signals"].values())
-                    value = (f"{item['score']:g}/100   ·   {item['confidence']:.0%} coverage"
-                             if observed else "No observation yet")
-                    text(surface, label, (355, 300 + 55*i), 24)
-                    text(surface, value, (624, 300 + 55*i), 22, MUTED)
-                text(surface, "Coverage grows across journeys and different situations.", (640, 483), 20, MUTED, center=True)
-        if self.page == 'title' and portrait is not None:
+        if self.page == "profile":
+            text(surface, self.player_name, (640, 244), 29, SAGE, serif=True, center=True)
+            source = self.save_location if self.has_save else ("Last completed journey" if self.last_result else "Starting traits")
+            text(surface, source, (640, 294), 22, MUTED, center=True)
+            for index, (key, label) in enumerate(zip(PILLARS, LABELS)):
+                y = 347 + index * 52
+                value = self.traits[key]
+                text(surface, label, (402, y), 22)
+                pygame.draw.rect(surface, (64, 72, 62), (575, y + 13, 177, 5))
+                pygame.draw.rect(surface, SAGE, (575, y + 13, round(177 * value / 100), 5))
+                text(surface, f"{value} / 100", (786, y), 22, PAPER)
+        if self.page == "name":
+            rect = pygame.Rect(440, 300, 400, 56)
+            pygame.draw.rect(surface, SAGE, rect, 2)
+            size = 20 if font(24).size(self.name_input + "│")[0] > 372 else 24
+            text(surface, self.name_input + "│", (454, 312), size)
+        if self.page in ("finished", "last_result"):
+            result = self.last_result if self.page == "last_result" else self.result
+            text(surface, f"Final score   {result['score']} / 100", (640, 244), 36, SAGE, serif=True, center=True)
+            line = (f"Clearance {result['clear']}/50    ·    Defense {result['defense']}/30"
+                    f"    ·    Survival {result['survival']}/20")
+            text(surface, line, (640, 299), 22, PAPER, center=True)
+            text(surface, f"{result['maps']} maps    ·    {result['injuries']} hits taken    ·    {result['deaths']} deaths",
+                 (640, 337), 20, MUTED, center=True)
+            for i, (key, label) in enumerate(zip(PILLARS, LABELS) if self.developer else ()):
+                y = 380 + 46 * i
+                text(surface, label, (230, y), 22)
+                text(surface, f"{result['traits'][key]}/100", (405, y), 22, SAGE)
+                text(surface, result["reasons"][key], (540, y), 21, MUTED)
+        if self.page == "complete":
+            text(surface, world.room.data["name"], (640, 239), 26, SAGE, center=True)
+            for i, (key, label) in enumerate(zip(PILLARS, LABELS) if self.developer else ()):
+                text(surface, f"{label}   {self.traits[key]}   ({world.reading.delta(key):+})",
+                     (330 + 305*i, 305), 22, center=True)
+            trial = world.reading.next_trial()
+            text(surface, f"Next  ·  {world.next_layout}", (640, 385), 29, serif=True, center=True)
+            if self.developer:
+                text(surface, TRIAL_REASONS[trial], (640, 434), 22, MUTED, center=True)
+            if trial:
+                text(surface, TRIAL_HINTS[trial], (640, 470), 22, SAGE, center=True)
+        if self.page == 'title' and portrait is not None and len(self.options()) <= 4:
             surface.blit(portrait, portrait.get_rect(center=(640,635)))
         if self.page=='controls':
             lines=['WASD  Move    ·    Mouse  Aim', 'Left click  Slash    ·    Hold to charge',
@@ -144,7 +216,9 @@ class Menu:
             amount = target if self.reduced_motion else old+(target-old)*blend
             self.highlight[self.page,i] = amount
             button(surface,label,rect,amount)
-        text(surface,'↑ ↓  Choose     Enter  Confirm     Esc  Back',(640,740),20,MUTED,center=True)
+        if self.message:
+            text(surface, self.message, (640,714),19,(245,164,135),center=True)
+        text(surface,'↑ ↓  Choose     Enter  Confirm     Esc  Back',(640,750),20,MUTED,center=True)
 
 
 # Text is replayed at the window's native resolution after world/art scaling.

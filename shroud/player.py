@@ -382,7 +382,7 @@ class SpriteLibrary:
                             "slash": S.SLASH_DURATION, "throw": S.THROW_DURATION}[action]
                 self.animations[key] = Animation(len(paths), duration / len(paths), action in ("idle", "run"))
         star = self._load_clean(root / "ninja_shuriken.png")
-        self.shuriken = pygame.transform.smoothscale(star.subsurface(star.get_bounding_rect()), (23, 23))
+        self.shuriken = pygame.transform.smoothscale(star.subsurface(star.get_bounding_rect()), (28, 28))
 
     @staticmethod
     def _load_clean(path: Path) -> pygame.Surface:

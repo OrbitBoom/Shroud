@@ -11,6 +11,7 @@ MAX_FRAME_TIME = 0.1  # Avoid catching up seconds of simulation after a stall.
 ENVIRONMENT_SCALE = 0.75
 TILE_SIZE = round(128 * ENVIRONMENT_SCALE)
 WORLD_VIEW = (0, 128, WIDTH, HEIGHT - 192)
+CAMERA_ZOOM = 1.18
 CAMERA_RESPONSE = 20.0
 ENEMY_ACTIVATION_RANGE = 620.0
 
@@ -29,7 +30,8 @@ BIOME_SETTINGS = {
              "gust_seconds": 8.0, "period_seconds": 12.0, "warning_seconds": 1.0},
     "bamboo": {},
 }
-PLAYER_HEALTH = 5
+PLAYER_HEALTH = 4
+PACE_HEALTH = {"gentle": 5, "balanced": PLAYER_HEALTH, "demanding": 3}
 PLAYER_RADIUS = 16.0
 HIT_STUN = 0.16
 HIT_INVULNERABILITY = 0.8
@@ -53,10 +55,10 @@ INPUT_BUFFER = 0.11
 THROW_DURATION = 0.22
 THROW_EMISSION_END = 0.06  # Preserve the release pose; the star emits at accepted start.
 SHURIKEN_SPEED = 720.0
-SHURIKEN_DAMAGE = 20
+SHURIKEN_DAMAGE = 26
 SHURIKEN_COOLDOWN = 0.28
 SHURIKEN_RANGE = 520.0
-SHURIKEN_RADIUS = 14.0
+SHURIKEN_RADIUS = 16.0
 MAX_SHURIKEN = 5
 
 BAMBOO_SHOT_HITS = 3  # Shots chip cover; an active slash cuts immediately.

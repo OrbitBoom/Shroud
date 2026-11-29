@@ -150,6 +150,7 @@ def test_sentries_activate_locally_and_cover_blocks_telegraphs():
     assert enemy.state == EnemyState.IDLE and not world.projectiles
     # Crates at (26, 32) hide the player from a nearby sentry on the other side.
     enemy.position = Vector2(25, 32) * S.TILE_SIZE
+    enemy.home = enemy.position.copy()
     world.player.position = Vector2(28, 32) * S.TILE_SIZE
     world.enemies = [enemy]
     for _ in range(240):
@@ -234,6 +235,6 @@ def test_game_loop_converts_mouse_and_restart_snaps_camera(monkeypatch):
         assert not game.world.complete
         assert game.world.player.position == game.world.room.spawn
         assert game.camera.offset.x == 0
-        assert game.camera.offset.y == pytest.approx(game.world.room.spawn.y - S.WORLD_VIEW[3] / 2)
+        assert game.camera.offset.y == pytest.approx(game.world.room.spawn.y - game.camera.viewport.height / 2)
     finally:
         pygame.quit()

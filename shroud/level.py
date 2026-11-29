@@ -93,9 +93,11 @@ def bamboo_positions(data):
 
 
 class Camera:
-    def __init__(self, bounds, viewport=None):
+    def __init__(self, bounds, viewport=None, zoom=1):
         self.bounds = pygame.FRect(bounds)
         self.viewport = pygame.FRect(viewport or S.WORLD_VIEW)
+        self.display_view = self.viewport.copy()
+        self.viewport.size = tuple(round(v / zoom) for v in self.display_view.size)
         self.offset = Vector2()
 
     def follow(self, position, dt, snap=False):
@@ -108,11 +110,18 @@ class Camera:
         self.offset.x = max(self.bounds.left, min(maximum.x, self.offset.x))
         self.offset.y = max(self.bounds.top, min(maximum.y, self.offset.y))
 
-    def world_to_screen(self, position):
+    def world_to_scene(self, position):
         return Vector2(position) - self.offset + Vector2(self.viewport.topleft)
 
+    def world_to_screen(self, position):
+        delta = Vector2(position) - self.offset
+        return Vector2(self.display_view.topleft) + Vector2(
+            delta.x * self.display_view.w / self.viewport.w, delta.y * self.display_view.h / self.viewport.h)
+
     def screen_to_world(self, position):
-        return Vector2(position) + self.offset - Vector2(self.viewport.topleft)
+        delta = Vector2(position) - Vector2(self.display_view.topleft)
+        return self.offset + Vector2(delta.x * self.viewport.w / self.display_view.w,
+                                     delta.y * self.viewport.h / self.display_view.h)
 
     @property
     def visible_rect(self):
@@ -132,6 +141,7 @@ class Room:
         self.bamboo = []
         self.gates = []
         self.open_gates = set()
+        self.route_quotas = data.get("route_quotas", {}) if data else {}
         if data is None:
             # The original tiny arena remains a fixture for the existing combat tests.
             self.bounds = pygame.FRect(48, 140, S.WIDTH - 96, S.HEIGHT - 218)
@@ -178,13 +188,31 @@ class Room:
 
     def refresh_gates(self, enemies):
         if enemies:
-            self.open_gates = {name for name, _ in self.gates
-                               if not any(e.alive and e.group == name for e in enemies)}
+            if self.route_quotas:
+                defeats = sum(not enemy.alive for enemy in enemies)
+                self.open_gates = {name for name, quota in self.route_quotas.items() if defeats >= quota}
+            else:
+                self.open_gates = {name for name, _ in self.gates
+                                   if not any(e.alive and e.group == name for e in enemies)}
         self.walls = self.static_walls + [rect for name, rect in self.gates if name not in self.open_gates]
         self.collision_cells = {}
         for index, wall in enumerate(self.walls):
             for cell in self._cells(wall):
                 self.collision_cells.setdefault(cell, []).append(index)
+
+    def marks_guard(self, group):
+        if self.route_quotas:
+            return not self.gates_cleared
+        return group not in self.open_gates and any(name == group for name, _ in self.gates)
+
+    def guard_progress(self, enemies):
+        """Return earned and required marks for the exit, counting each defeat once."""
+        if self.route_quotas:
+            total = max(self.route_quotas.values())
+            return min(total, sum(not enemy.alive for enemy in enemies)), total
+        groups = {name for name, _ in self.gates}
+        guards = [enemy for enemy in enemies if enemy.group in groups]
+        return sum(not enemy.alive for enemy in guards), len(guards)
 
     @property
     def gates_cleared(self):

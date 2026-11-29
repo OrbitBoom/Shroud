@@ -51,7 +51,13 @@ def test_completion_reset_and_gate_collision(level_id):
     world.player.position = Vector2(room.exit_rect.center)
     world.step(S.SIMULATION_STEP, InputFrame())
     assert not world.complete
-    for group in dict.fromkeys(name for name, _ in room.gates):
+    if room.route_quotas:
+        total = max(room.route_quotas.values())
+        for count, enemy in enumerate(world.enemies[:total], 1):
+            deal_damage(world, enemy, 999, "slash")
+            assert room.guard_progress(world.enemies) == (count, total)
+            assert room.open_gates == {name for name, quota in room.route_quotas.items() if quota <= count}
+    for group in dict.fromkeys(name for name, _ in room.gates if not room.route_quotas):
         members = [e for e in world.enemies if e.group == group]
         assert members
         for enemy in members[:-1]:
@@ -221,19 +227,39 @@ def test_navigation_marks_live_visible_enemies_and_moves_with_player(display, co
     chart = nav.RoomMap(world.room, area, compact=compact)
     surface = pygame.Surface((S.WIDTH, S.HEIGHT))
     enemy = world.enemies[0]
-    enemy_pixel = tuple(int(v) for v in chart.point(enemy.position))
+    enemy_rect = chart.enemy_icon.get_rect(center=chart.point(enemy.position))
+    hood_pixel = (enemy_rect.centerx, enemy_rect.top + 3)
     chart.draw(surface, world)
-    assert surface.get_at(enemy_pixel)[:3] != nav.ENEMY
+    assert surface.get_at(hood_pixel)[:3] != nav.ENEMY
     world.player.position = enemy.position - Vector2(240, 0)
     chart.draw(surface, world)
-    assert surface.get_at(enemy_pixel)[:3] == nav.ENEMY
+    assert surface.get_at(hood_pixel)[:3] == nav.ENEMY
     player_pixel = tuple(round(v) for v in chart.point(world.player.position))
     assert surface.get_at(player_pixel)[:3] == nav.UI.PAPER
     enemy.health = 0
     world.player.position += Vector2(0, 160)
     chart.draw(surface, world)
-    assert surface.get_at(enemy_pixel)[:3] != nav.ENEMY
+    assert surface.get_at(hood_pixel)[:3] != nav.ENEMY
     assert surface.get_at(player_pixel)[:3] != nav.UI.PAPER
+
+
+@pytest.mark.parametrize("compact", [True, False])
+def test_navigation_shows_chest_until_claimed(display, compact):
+    from shroud import navigation as nav
+
+    world = Sandbox(room=Room(load_level("training_01")))
+    chest = next(cache for cache in world.caches if not cache.requires)
+    area = pygame.Rect(10, 10, 178, 116) if compact else pygame.Rect(50, 50, 1000, 600)
+    chart = nav.RoomMap(world.room, area, compact=compact)
+    surface = pygame.Surface((S.WIDTH, S.HEIGHT))
+    icon = chart.chest_icons[True]
+    rect = icon.get_rect(center=chart.point(chest.position))
+    lid_pixel = (rect.centerx, rect.top + (2 if compact else 4))
+    chart.draw(surface, world)
+    assert surface.get_at(lid_pixel)[:3] == nav.CHEST
+    chest.claimed = True
+    chart.draw(surface, world)
+    assert surface.get_at(lid_pixel)[:3] != nav.CHEST
 
 
 def test_signed_route_lengths_match_walkable_forks():

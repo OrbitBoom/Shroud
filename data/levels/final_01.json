@@ -352,7 +352,7 @@
         9,
         11
       ],
-      "Clear three court archers; both onward roads open."
+      "Three defeats on either approach open the onward roads."
     ],
     [
       "Marsh passage",
@@ -392,7 +392,7 @@
         12,
         6
       ],
-      "Clear the basin watch, then enter the shrine."
+      "Earn five guard marks to open the shrine."
     ],
     [
       "Joined seal",
@@ -402,7 +402,7 @@
         6,
         5
       ],
-      "Both encounters must be complete to leave."
+      "Follow the shrine lanterns to the exit."
     ]
   ],
   "signs": [
@@ -575,5 +575,9 @@
       ],
       "wind_acceleration": 450
     }
+  },
+  "route_quotas": {
+    "temple": 3,
+    "snow": 5
   }
 }

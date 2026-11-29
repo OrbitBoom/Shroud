@@ -394,7 +394,7 @@
         8,
         10
       ],
-      "Clear the island pair, then choose north or east."
+      "Two defeats open the island crossing."
     ],
     [
       "East meander",
@@ -414,7 +414,7 @@
         16,
         9
       ],
-      "Clear the three shrine archers to open the far seal."
+      "Defeat any three guards along your route to open the shrine."
     ]
   ],
   "signs": [
@@ -557,5 +557,9 @@
       ],
       "wind_acceleration": 400
     }
+  },
+  "route_quotas": {
+    "island": 2,
+    "seal": 3
   }
 }

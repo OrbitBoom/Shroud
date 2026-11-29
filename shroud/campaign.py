@@ -17,6 +17,12 @@ LEVEL_IDS = (
 )
 BIOME_IDS = tuple(BIOME_THEMES)
 SELECTOR_ROWS = (len(LEVEL_IDS) + 1) // 2
+# Paper Walls and the switchbacks break sight lines. The causeways offer firing lanes.
+TRIAL_LAYOUTS = {
+    "close": ("temple_02", "rooftop_02", "misty_03", "temple_04", "autumn_02"),
+    "throw": ("misty_01", "rooftop_01", "snow_01", "rooftop_03", "autumn_03"),
+    "regroup": ("misty_01", "snow_01", "temple_01", "rooftop_01"),
+}
 
 
 def load_level(level_id, biome="grounds"):
@@ -56,6 +62,32 @@ class Run:
     def following(self):
         return self.level_ids[self.index + 1] if self.index + 1 < len(self.level_ids) else None
 
-    def load_current(self):
+    def plan_next(self, trial):
+        """Swap an unused layout into the next slot without changing the run length."""
+        if not trial or self.following is None:
+            return
+        slot = self.index + 1
+        if slot == len(self.level_ids) - 1 and self.following.startswith("final_"):
+            return  # The finale can host either ward.
+        choices = [key for key in TRIAL_LAYOUTS[trial] if key not in self.level_ids[:slot]]
+        if choices:
+            choice = self.rng.choice(choices)
+            route = list(self.level_ids)
+            if choice in route:
+                route[route.index(choice)] = route[slot]
+            route[slot] = choice
+            self.level_ids = tuple(route)
+
+    def reserve_finale(self):
+        if len(self.level_ids) < 3 or self.current.startswith("final_"):
+            return
+        route = list(self.level_ids)
+        finale = "final_01"
+        if finale in route:
+            route[route.index(finale)] = route[-1]
+        route[-1] = finale
+        self.level_ids = tuple(route)
+
+    def load_current(self, biome=None):
         """Roll with Python's random library; independent draws may repeat a biome."""
-        return load_level(self.current, self.biome_override or self.rng.choice(BIOME_IDS))
+        return load_level(self.current, biome or self.biome_override or self.rng.choice(BIOME_IDS))
