@@ -1,0 +1,18 @@
+SHROUD
+Install Python 3.10 or newer from python.org if needed.
+Download the ZIP, extract it, and open a terminal inside the folder containing main.py.
+
+Windows (run these three lines)
+py -m venv .venv
+.venv\Scripts\python.exe -m pip install pygame-ce
+.venv\Scripts\python.exe main.py --seed 30
+
+Mac or Linux (run these three lines)
+python3 -m venv .venv
+.venv/bin/python -m pip install pygame-ce
+.venv/bin/python main.py --seed 30
+
+Next time run only the last line for your system.
+For the playtest, use one fresh named profile and Balanced. Play naturally.
+Quit and reopen between journeys. After three finishes choose My profile,
+then Export playtest data. The JSON appears in the folder you launched from.

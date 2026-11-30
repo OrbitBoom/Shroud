@@ -348,7 +348,7 @@ def test_actual_level_exit_and_advance_share_one_journey(tmp_path, monkeypatch):
         store.export_rooms(destination)
         samples = [json.loads(line) for line in destination.read_text().splitlines()]
         assert [sample["level_number"] for sample in samples] == [1, 2]
-        assert all(sample["rules"] == 2 and sample["run_id"] == original[0] for sample in samples)
+        assert all(sample["rules"] == 6 and sample["enemy_roles"] and sample["run_id"] == original[0] for sample in samples)
         row = store.db.execute("SELECT * FROM run_summary").fetchone()
         assert row["status"] == "completed" and row["attempts"] == 1 and row["seconds"] == pytest.approx(.02)
         assert store.db.execute("SELECT count(*) FROM events WHERE name='level_completed'").fetchone()[0] == 2

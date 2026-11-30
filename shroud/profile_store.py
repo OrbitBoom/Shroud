@@ -196,11 +196,16 @@ class ProfileStore:
                 if reading is None:
                     continue
                 sample = dict(run_id=record["run"], rules=details.get("journey_rules", 1),
-                              profile_visible=context.get("profile_visible"))
+                              profile_visible=context.get("profile_visible"),
+                              enemy_roles=details.get("enemy_roles"), roster=reading.get("roster"))
                 for key in ("level", "level_number", "biome", "difficulty"):
                     sample[key] = context[key]
                 for key in ("trial", "attacks", "melee", "distant", "throws", "aimed_bolts", "dodges", "injuries", "deaths"):
                     sample[key] = reading.get(key)
+                sample["point_adjustments"] = reading.get("adjustments")
+                sample["branch_index"] = reading.get("branch")
+                sample["power_pick"] = reading.get("power_pick")
+                sample["power_cache"] = reading.get("power_cache")
                 sample["trait_votes"] = reading["votes"]
                 file.write(json.dumps(sample) + "\n")
 

@@ -1,12 +1,13 @@
 # SHROUD
 
+[Download Shroud](https://github.com/TheUnknownBSYT/Shroud/archive/refs/heads/main.zip), extract the ZIP, then follow [PLAY.txt](PLAY.txt).
+
+
 SHROUD is a top-down action game built with Python and pygame-ce. Fight through
 handcrafted maps using slashes, shuriken, dashes and a Shadow Echo that repeats
 your next attack from the spot you left behind.
 
-Each run contains **five different layouts** sampled from a collection of 18.
-Every level independently receives a training grounds, snow, marsh, crosswind or bamboo
-biome. Clear the required enemy groups, open the seals and reach the exit.
+The default journey runs from **First Lantern** to **The Joined Roads** in five different maps. How you fight helps select the intervening maps and the guards you face. Each layout supports grounds, snow, marsh, crosswind and bamboo conditions. Clear the gold-marked guards to open the seals, then follow the map to the exit.
 
 ## Install and play
 
@@ -32,18 +33,20 @@ python main.py
 
 Run the game from the cloned source tree so the map data and artwork are available.
 
+Choose **New profile**, type a name and press **Create profile**. On your next visit, choose **Play as** with that name. Profiles are free and stored on this computer under `~/.shroud/players.sqlite3`. Anyone using the same operating-system account can select a name.
+
+Open **My profile** on the home screen to see Fortitude, Adaptability and Risk taking for your saved journey. After finishing a journey this screen shows its final traits. A new player starts at 50 in each.
+
 Start with **Tutorial** for a short practice session. Walk, slash, throw, then open one chest. Each step appears when you finish the previous one. Esc leaves practice. Training uses silent sentries and contributes no profile observations.
 
 The desktop soundtrack is an original, looping plucked melody. Slashes, throws, dashes, hits, and scroll choices have short sound cues. Controls → Sound toggles music and effects for the session.
 
-Normal launch opens a title screen. Choose **Play**, then **Gentle**, **Balanced**
+Choose **Play**, then **Gentle**, **Balanced**
 or **Demanding**. New journeys begin in First Lantern, where chests introduce
 upgrades. Balanced preserves the original combat pace. Gentle gives 40% longer
 enemy warnings, 25% longer firing cooldowns and 25% slower shots. Demanding uses
-20% shorter warnings, 15% shorter cooldowns and 15% faster shots. Player damage,
-health and movement are shared. Gentle uses an ordinary dash and offers one sword upgrade. Balanced uses E for nearby chests and otherwise for a stored burst. Demanding uses E for chests and Q for bursts. The chosen pace lasts
-through the run and retries and is included in event context; it never adapts
-silently. Choose New journey from pause to choose another pace.
+20% shorter warnings, 15% shorter cooldowns and 15% faster shots. You start with five health on Gentle, four on Balanced and three on Demanding. Retries remain available on every pace. Gentle uses an ordinary dash and offers one sword upgrade. Balanced uses E for nearby chests and otherwise for a stored burst. Demanding uses E for chests and Q for bursts. The chosen pace lasts
+through the run and retries. After First Lantern, some Balanced ninjas and all Demanding ninjas telegraph a three-bolt spread. The three aim lines show the gaps before the bolts leave. Gentle keeps single shots. The clearance screen explains changes to the next patrol.
 
 The resizable desktop window letterboxes the original play area. F11 or Controls → Toggle fullscreen switches display mode, and pointer coordinates follow the viewport. Interface text is rendered
 at window resolution. The supported resize minimum is 960×600; 1280×800 is
@@ -77,7 +80,7 @@ the SIL Open Font License. Their licence notices are in `assets/fonts/`.
 | 1 / 2 or click (scroll screen) | Select a scroll; Enter or Confirm applies it |
 | Left / Right / Tab (scroll screen) | Focus a card; Enter selects it, then confirms |
 | Enter | Continue after completion or retry after death |
-| R | Restart the current level with a newly rolled biome |
+| R | Restart the current level under its biome selection rule |
 | F2 | Choose the first layout and biome for a new run |
 | B (in F2 menu) | Cycle Random / Grounds / Snow / Marsh / Wind / Bamboo |
 | Tab | Pause and show the full map |
@@ -91,12 +94,17 @@ Space held for 0.18 seconds starts sprinting; a shorter press dashes on release.
 Sprinting blocks attacks. Slashing toward an incoming bolt during the opening
 attack window can reflect it. Dashes deal damage but do not grant invulnerability.
 
+## Recognizing the patrol
+
+- **Ninja** has 90 health. It strafes and locks its aim during the warning. Watch the aim lines before crossing its lane.
+- **Tank** has 120 health and approaches slowly. Its close swing takes two health. Shuriken and reflected bolts deal 30% damage, rounded to the nearest point. A slash or dash deals full damage.
+- **Chain skirmisher** has 60 health. It retreats when you approach within 235 pixels, and fires during its retreat. Lead it with a shuriken before it reaches cover.
+
+Gentle keeps enemies stationary. On the other paces guards stay near their posts and respect walls and bamboo. First Lantern introduces a single armed sentry beside practice targets. Later maps draw from four roles. Sword deflectors parry stars during their attack warning. Skirmishers retreat while winding up and shoot toward the position they marked. Shuriken deal 26 base damage. Melee-heavy maps lead to more skirmishers, distant throws to more deflectors, and regrouping trials to more normal guards. Hitting the same skirmisher first with melee and then with a throw from at least 150 pixels earns one positive Adaptability vote per map.
+
 ## Finding your way
 
-The upper-right minimap shows the whole layout with north at the top. The cream
-diamond follows the ninja, coral dots show living enemies, and a green outline
-marks the exit. In marsh mist, enemy dots appear inside the clear radius.
-Press Tab for a larger view. A gold ring identifies each enemy holding a seal.
+The camera magnifies the play area by 18%. A shuttered gate marks a sealed exit. The shutter clears and its lanterns glow when it opens. A shrine marks a refuge, with a second light when activated. The upper-right minimap shows the whole layout with north at the top. The cream diamond follows the ninja. Hooded faces mark live enemies, and chest icons show unclaimed rewards. A muted chest is still locked. A green outline marks the exit. In marsh mist, enemies appear inside the clear radius. Press Tab for a larger view with gold rings around guards who count toward the exit.
 
 At The Pilgrim Fork, Lantern Causeway, and Chimney Switchbacks, two wooden boards with compass bearings on a
 single post describe the routes before they split. Try
@@ -109,14 +117,14 @@ On Balanced and Demanding, a dash leaves one stationary Echo. Your next accepted
 repeat after **0.35 seconds**, preserving the attack direction and slash charge.
 An unused Echo expires after **3 seconds**; another dash replaces it.
 
-Gold markers identify enemies required to open a seal. Other encounters can be
-left unfinished. After opening all seals, reach the exit and press Enter to
+The top banner counts down the remaining guards. Each gold diamond fills when you earn a mark. On The Mountain Pass, three defeats anywhere on either approach open the summit. Maps labeled **Either route counts** use a shared tally. On other maps, look for the gold mark above each seal guard. After opening all seals, reach the exit and press Enter to
 continue. The run ends after its configured number of levels.
 
 Refuges restore health once and unlock a checkpoint retry. Enter after death
 retries that checkpoint with the same biome. R restarts the entire current level
-and rolls its biome again. F2 starts a fresh run. Progress is held in memory and
-is lost when the game closes.
+and preserves its biome. F2 lets you choose a layout. Starting a replacement journey on a named profile asks for confirmation.
+
+Named profiles autosave during play about every five seconds, when opening the pause menu, at map boundaries and on clean shutdown. **Pause → Save and switch profile** hands the device to another player. **Continue journey** restores position, health, enemies, open seals, chest contents, upgrades, biome, route and scoring evidence. On resume, guards give a fresh warning and transient attacks, flying bolts and the Echo clear. A death resumes at the Retry screen. A cleared map resumes at Continue. A completed journey leaves a **Last result** on the profile.
 
 ## Scroll caches and power-ups
 
@@ -128,8 +136,7 @@ python main.py --level training_01 --biome grounds --seed 7
 
 On Demanding, three technique caches and two burst caches reward the starting area, garden
 detour and cleared courtyard. Encounter caches unlock when the lesson seal opens.
-Other layouts do not have caches yet. The usual random starting-layout behavior
-is unchanged; choose First Lantern with the command above or F2 to try them.
+Caches are authored in First Lantern. Techniques carry to the next map.
 
 Press **E** nearby to pause and reveal two distinct scrolls from one category.
 Click or press **1/2** to select, then **Enter** or Confirm to take it. Hovering
@@ -168,7 +175,7 @@ stored slot requires a second confirmation; cancel keeps the old charge.
 All menus and focus loss freeze burst time. P resumes after focus loss. UI clicks
 never attack, and leaving a menu requires a fresh attack/Space press. Bursts clear
 on death, restart and final completion. The HUD shows acquired ranks, stored/active
-bursts, paused countdowns and expiry. No progress is saved to disk.
+bursts, paused countdowns and expiry. Named saves include the remaining duration of an active burst.
 
 Cooldowns cannot finish before their action: normal Rapid Throw I/II/III gives
 0.238/0.22/0.22 seconds. During Frenzy those become 0.1547/0.14/0.14 seconds.
@@ -182,46 +189,72 @@ Each run retains up to 4,096 detached in-memory event records: available choices
 confirmed picks, actual attacks/burst use, hits, parries and damage, with context.
 Records span level transitions and remain after completion/death until a new
 run or retry. Older records are discarded when full; `history.dropped` counts
-them. To retain journeys across launches, enable local recording.
+them. Named profiles keep a compact checkpoint and the last completed result. The optional research journal below retains the full event sequence.
 
-## Your playstyle in five minutes
+## How the world responds
 
-- Finish the last level to see **Your playstyle so far**. The three rows summarize the journeys in your current profile. A normal desktop launch keeps this session in memory. Closing the game clears it. Launch with `python main.py --profile` to keep building the same local profile across launches. Tutorial practice contributes no observations.
-- **Risk taking.** At the Pilgrim Fork, the sign offers a short causeway with two archers and a longer gallery with cover. Entering the guarded causeway gives +1. Taking the gallery gives −1. The rule checks that the choice was offered and both guards were alive. Skipping the fork supplies no vote.
-- **Adaptability.** Suppose you slash, take damage, switch to a throw and land it in the same area within the recovery window. That counts as revising your tactic. With Flow active, alternating attacks earns a damage bonus, so the rule leaves your intent undecided.
-- **Fortitude.** Two signals share the score. Persistence can be observed when you retry after a death and clear the setback area or finish the level. Restraint can be observed when you have an attack available at low health, wait through an enemy warning, then attack just after the shot. Dying or missing a shot alone gives neither signal a negative vote.
-- **How a number moves.** The game saves events, matches a rule, and links its vote to the events that explain it. Votes are averaged within a situation, then within a journey. Four neutral starting votes dampen early swings. One guarded shortcut moves Risk taking from 50 to 60. A sheltered choice on the next journey brings it back to 50.
-- **What coverage means.** One journey in one situation gives about 8% coverage. Four qualifying journeys across three different combinations of layout, biome and pace reach 100% for a signal. Fortitude uses the less-observed of its two signals for coverage. “No observation yet” means the rule has seen no qualifying example. A score describes play in SHROUD, and coverage describes how much the rules have seen.
-- **What changes today.** You pick the difficulty. The game draws layouts and biomes using its existing random rules. Gates respond to cleared encounters. Profile scores currently have no say in layouts, enemies, chest offers or difficulty.
+After each exit, the clearance screen shows the next map and any ward objective. The three traits are recorded in the background. Launch with `python main.py --developer` to inspect them during combat and on the results screens. The game counts accepted attacks aimed toward a visible, armed opponent in reach. Firing into empty space or practising on straw targets supplies no range preference.
 
-## Work for later
+| What happened on the map | What you encounter next |
+| --- | --- |
+| At least three eligible attacks, with two thirds or more using shuriken from at least 150 pixels | A map with broken sight lines when available. A required guard carries a mint ward. On maps with a shared defeat tally, the patrol shares one ward that you can break on either path. Close in and slash or dash into it to break the ward. |
+| At least three eligible attacks, with two thirds or more using slash or dash | A map with firing lanes when available. Open the marked guard’s ward with your own shuriken, then finish it with any attack. |
+| Two deaths on this map, or a negative Fortitude change with no dominant attack range | A regrouping patrol. Its guards fire single shots at the chosen pace. Two deaths take priority over weapon preference. |
+| Too little evidence or an otherwise mixed approach | The planned map and its regular patrol. |
 
-- [ ] Add a password-free local player picker with **New player** and **Continue as**. Give each player a stable ID so two people can share a device and keep separate histories.
-- [ ] Let a returning player attach their existing anonymous saved profile to their new account. Test switching, renaming and reopening accounts without mixing records.
-- [ ] Playtest the rules. Ask people why they chose a route or changed attacks, then compare their answers with the recorded reasons.
-- [ ] Next week, try one optional change driven by the profile, such as offering a guarded shortcut. Decide how much evidence it needs and keep a neutral route available.
-- [ ] Record what the adaptive system offered before scoring the response. Compare ordinary and adaptive runs to check whether the offer itself steered the choice.
-- [ ] Revisit the end screen after playtesting. Decide which scores and examples players actually find useful.
+After the opening roll, skip the two most recent terrains and take the first eligible preference in this order: two deaths favor grounds; at least three throws comprising two thirds of attacks favor wind; a melee majority with at least two melee attacks favors bamboo; at least two movement dodges covering half the aimed bolts favor snow; negative room Fortitude favors grounds. The first branch entered on the current layout then favors bamboo (first authored branch) or marsh (second). Other fallbacks are marsh, grounds, bamboo with combat evidence or grounds, bamboo, marsh without it. A manual biome pin takes precedence. Branch numbers identify map geometry and carry no automatic risk points.
 
-## Optional saved playstyle profile
+The final layout stays in place and can host any of these patrols. The full map marks a warded guard with a mint ring. Its first successful counter opens the ward permanently for that fight. Echo and reflected bolts cannot open it.
 
-Run `python main.py --profile` to keep an offline journal in `~/.shroud/profile.sqlite3`.
-A normal desktop launch keeps a temporary profile in memory. One file represents one player. To choose another
-file, add `--profile-db PATH` when playing and `--db PATH` before the inspection command.
-The journal includes gameplay decisions, their alternatives, actions, outcomes, and
-the event IDs behind each rule-based score. The three scores describe patterns seen
-in play. Coverage grows across journeys and situations. Level selection stays as authored.
+## Reading your scores
+
+At clearance, compare voluntary attacks across two consecutive rooms with at least three eligible attacks each. After a two-thirds throwing majority, Wind or a close-combat trial tests melee. After a two-thirds melee majority, a throwing trial tests shuriken. Using the requested range for at least two thirds earns +3 Adaptability. Keeping the old range for at least two thirds earns −3. A mixed or undersampled response earns zero. Breaking a ward is a separate one-contact observation.
+
+The game starts **Fortitude, Adaptability and Risk taking at 50/100** for each new journey. Combat and signed fork observations normally count five points. Injury, recovery speed and power choices have the weights below. Each map contributes at most ten points in either direction per trait, including its retries. Totals stay between 0 and 100. Unobserved traits stay at 50.
+
+| Trait | Raises it | Lowers it |
+| --- | --- | --- |
+| Fortitude | Land a new counter within 4 seconds (+5) or by 8 seconds (+2). | Each injury costs 2. Another injury during recovery, a fatal hit or a timeout costs an additional 5. |
+| Adaptability | Change attack type and land the recovery hit, or open a ward with the first direct contact. | Repeat the previous technique in the recovery response, or open with an attack the ward blocks. Breaking it later retains the original reading. |
+| Risk taking | Land a close hit on an armed guard, or choose the exposed path at the guarded Pilgrim Fork. | Land a shuriken from distance, or choose the sheltered path with both fork guards present. |
+
+The first confirmed choice per room between a sword upgrade (Sharpening, Reach or Quick Charge) and a shuriken upgrade (Rapid Throw or Long Throw) adds +2 Risk taking for sword or −2 for shuriken. Utility, burst and same-range offers carry zero. The Balanced opening chest offers Sharpening and Rapid Throw when both are eligible. The preference and its points survive retries. The final performance grade uses clearance, injuries and deaths.
+
+Each armed guard supplies at most one voluntary range vote per map. The signed fork also counts once per map, even across retries. The prompted ward-breaking hit is excluded from the range vote. Practice, Echo hits and rejected inputs cannot earn playstyle points. These rules describe observable choices inside Shroud.
+
+The last exit gives a separate **final performance score out of 100**. Each cleared map earns 50 clearance points. Defense starts at 30 per map and loses five for each hit taken. Survival starts at 20 per map and loses ten for each death. Each component bottoms out at zero on that map. The result adds the three rounded component averages across the journey. A skilled ranged player and a skilled melee player can both earn 100.
+
+## Optional research journal
+
+Launch with `python main.py --profile` to record a separate, single-player event journal in `~/.shroud/profile.sqlite3`. This diagnostic launch bypasses named saves. Add `--profile-db PATH` to choose a different journal. Existing journals remain readable. The inspection command shows the latest completed journey result and the historical cross-run evidence model. Older journals only contain historical evidence until you finish a journey with this version.
 
 With the game closed, use:
 
 ```sh
 python -m shroud.profile_store show
 python -m shroud.profile_store export ~/shroud-profile.json
+python -m shroud.profile_store rooms ~/shroud-rooms.jsonl
 python -m shroud.profile_store delete
 ```
 
 Export requires a new filename. Delete clears all sessions, journeys, events, and scores
 in the selected database. Existing exports remain separate files.
+
+### Data for model training and device transfers
+
+The raw JSON export contains events, attempts and runs. The `rooms` export gives one JSON object per completed map, with run ID, map number, biome, pace, profile visibility, trial, armed enemy roles, eligible attack counts, aimed shots, movement dodges, injuries, deaths and signed trait votes. The rules version distinguishes older observations. Missing counters from old journals export as null. Unfinished maps appear in the raw journal only. Named profiles also retain completed room readings for the playtest export. Enable the optional journal for event-by-event research.
+
+For a first experiment, join consecutive map numbers within each run and predict injuries on the next map from the previous map’s behavior and the upcoming conditions. Hold out entire runs, or entire players when you collect several sessions from each. Trait votes are labels assigned by the game rules. Measuring whether players actually enjoyed the adaptation requires separate playtest feedback.
+
+All storage is local SQLite. Shroud has no cloud service or cross-device sign-in. To move the complete named-profile collection to a fresh installation, close both games and copy `~/.shroud/players.sqlite3` to the same location on the destination. Use an empty destination or back up its existing database first. The copies progress independently afterward.
+
+### Three-run playtest
+
+Give each participant the same player ZIP and a fresh named profile. Have them launch with `python main.py --seed 30`, choose Balanced, and play naturally for five maps. Ask them to quit and relaunch with the same seed for journeys two and three, using the same profile. This controls the opening while allowing later maps to respond to behavior. Keep developer mode off and wait until the third finish to inspect the profile.
+
+After the third finish choose **My profile → Export playtest data**. Send the generated `shroud-playtest-*.json` from the launch folder to the organizer if participating. Each file contains that profile’s completed journeys recorded by this version, in order, including grade, traits, difficulty, developer visibility and one reading per map. The export omits the profile name. Collection takes place on the player’s device.
+
+For each player compare the lowest and highest value of each trait across the three runs. Inspect injuries, weapon counts, actual trials and ward encounters when scores differ. A player who took no damage had no Fortitude recovery opportunity. Check whether everyone improves on later attempts and whether within-player scores are closer than between-player scores. Three journeys per player give a pilot measure of repeatability. Human feedback and a larger sample are needed to interpret the labels beyond these game actions.
 
 ## Run options
 
@@ -234,12 +267,11 @@ python main.py --level temple_01 --biome bamboo --levels 1  # Try breakable cove
 ```
 
 Layouts do not repeat within a run; biome draws can repeat. A seed reproduces
-layout/biome choices for the same sequence of level loads. Combat spread and
+layout and biome choices for the same sequence of combat decisions and level loads. Combat spread and
 visual effects have their own randomness. Map names and IDs such as `snow_01`
 identify geometry and do not restrict the selected biome. `--biome` pins a biome
-for the run and restarts; omit it for random selection. In F2, press B to choose
-any biome or return to Random, then Enter to start. Random gives each biome a 20%
-chance per load, so a five-level run need not contain every biome. The selector
+for the run and restarts. Omit it to enable adaptive terrain. In F2, press B to choose
+any biome or return to Random, then Enter to start. The first unpinned map rolls among five biomes. Later maps use the preceding combat observations and recent terrain. The selector
 shows layout dimensions separately from the biome choice.
 
 ## Biomes
@@ -266,12 +298,11 @@ shown world direction; it never pushes the player.
 ## Current development status
 
 - All 18 layouts support five playable biomes, including authored bamboo walls.
-- Ranged enemies and practice targets are playable. Four additional enemy art
-  families are included for future behaviors.
+- Mixed ninja, heavy tank and chain-skirmisher encounters are playable alongside training targets.
 - Biome rules, planned enemy counterplay and 180 future encounter drafts are described in
   [design/biomes.json](design/biomes.json), [design/enemies.json](design/enemies.json)
   and [design/encounters.json](design/encounters.json).
-- Optional local profiling records journeys across launches. Starting the game begins a fresh journey.
+- Named player profiles resume active journeys on this device and retain the latest final score. The optional research journal stores detailed events separately.
 - All eight techniques and four bursts are implemented, with contextual event
   history. Authored caches remain in First Lantern; other maps await placement.
 
@@ -306,3 +337,5 @@ PATH`. Developer setup records are marked; normal `main.py` never imports the la
 The tests cover combat, Echo timing, input, run progression and route clearance
 across all 90 layout–biome combinations. The gallery exporter writes map and
 biome previews to the ignored `local/map_gallery/` directory.
+
+Each journey begins at 50. My profile also shows the mean of the latest three archived finishes (or all available when fewer). Five injury-free clears earn 100 Fortitude.

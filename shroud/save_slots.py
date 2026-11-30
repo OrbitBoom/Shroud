@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sqlite3
+from tempfile import NamedTemporaryFile
 
 DEFAULT_SLOTS = Path.home() / ".shroud" / "players.sqlite3"
 
@@ -18,6 +19,24 @@ class PlayerSlots:
         self.db.execute("""CREATE TABLE IF NOT EXISTS players(
             id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE,
             revision INTEGER NOT NULL DEFAULT 0, checkpoint TEXT, last_result TEXT)""")
+
+        self.db.execute("""CREATE TABLE IF NOT EXISTS finished_runs(
+            id INTEGER PRIMARY KEY, player_id INTEGER NOT NULL, report TEXT NOT NULL)""")
+
+    def recent_traits(self, player_id):
+        rows = self.db.execute("SELECT report FROM finished_runs WHERE player_id=? ORDER BY id DESC LIMIT 3",
+                               (player_id,))
+        return [json.loads(row[0])["result"]["traits"] for row in rows]
+
+    def export_runs(self, player_id):
+        rows = self.db.execute("SELECT report FROM finished_runs WHERE player_id=? ORDER BY id", (player_id,))
+        runs = [json.loads(row[0]) for row in rows]
+        if not runs:
+            raise ValueError("Complete a journey in this version to export playtest data.")
+        with NamedTemporaryFile("w", dir=Path.cwd(), prefix="shroud-playtest-", suffix=".json",
+                                encoding="utf8", delete=False) as output:
+            json.dump({"runs": runs}, output, indent=2)
+        return Path(output.name)
 
     def names(self):
         return [(row["id"], row["name"]) for row in self.db.execute(
@@ -38,7 +57,7 @@ class PlayerSlots:
         row = self.db.execute("SELECT * FROM players WHERE id=?", (player_id,)).fetchone()
         return row["revision"], json.loads(row["checkpoint"] or "null"), json.loads(row["last_result"] or "null")
 
-    def write(self, player_id, revision, checkpoint, result=None):
+    def write(self, player_id, revision, checkpoint, result=None, *, report=None):
         with self.db:
             update = self.db.execute("""UPDATE players SET revision=revision+1, checkpoint=?,
                 last_result=coalesce(?,last_result) WHERE id=? AND revision=?""",
@@ -46,6 +65,9 @@ class PlayerSlots:
                  json.dumps(result) if result is not None else None, player_id, revision))
             if update.rowcount != 1:
                 raise SaveConflict("Another window saved this profile. Reopen it to use the newer save.")
+            if report is not None:
+                self.db.execute("INSERT INTO finished_runs(player_id,report) VALUES(?,?)",
+                                (player_id, json.dumps(report)))
         return revision + 1
 
     def close(self):

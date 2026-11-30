@@ -53,6 +53,7 @@ class Menu:
         self.save_conflict = False
         self.save_location = ""
         self.last_result = self.result = None
+        self.rolling = []
         self.traits = dict.fromkeys(PILLARS, 50)
         self.sound_enabled = False
         self.reduced_motion = False
@@ -72,7 +73,7 @@ class Menu:
         return {
             'name': ['Create profile', 'Back'], 'replace': ['Keep journey', 'Start new journey'],
             'replace_layout': ['Keep journey', 'Use selected layout'],
-            'profile': ['Back'], 'last_result': ['Back'],
+            'profile': ['Back'] + (['Export playtest data'] if self.player_name else []), 'last_result': ['Back'],
             'title': ['Play', 'Tutorial', 'Controls', 'Quit'], 'trained': ['Play', 'Back'],
             'difficulty': ['Gentle', 'Balanced', 'Demanding', 'Back'],
             'pause': ['Resume', 'Techniques', 'Controls', 'Restart level', 'New journey'] +
@@ -80,7 +81,7 @@ class Menu:
                       ['Save and switch profile'] if self.player_name else []) + ['Quit'],
             'controls': ['Sound '+('on' if self.sound_enabled else 'off'), 'Toggle fullscreen', 'Reduce motion: '+('On' if self.reduced_motion else 'Off'), 'Back'], 'techniques': ['Back'],
             'complete': ['Continue', 'New journey', 'Quit'],
-            'finished': ['New journey'] + (['Switch profile'] if self.player_name else []) + ['Quit'],
+            'finished': ['New journey', 'My profile'] + (['Switch profile'] if self.player_name else []) + ['Quit'],
             'retry': ['Retry', 'New journey', 'Quit'],
             'restart': ['Restart level', 'Cancel'], 'quit': ['Quit game', 'Cancel'],
         }[self.page]
@@ -89,7 +90,9 @@ class Menu:
         options = self.options()
         if self.page == "controls":
             return [pygame.Rect(440, 534+i*51, 400, 44) for i in range(len(options))]
-        if self.page in ("finished", "last_result", "complete", "profile"):
+        if self.page == "finished":
+            return [pygame.Rect(440, 495+i*51, 400, 44) for i in range(len(options))]
+        if self.page in ("last_result", "complete", "profile"):
             return [pygame.Rect(440, 548+i*53, 400, 45) for i in range(len(options))]
         if self.page == "name":
             return [pygame.Rect(440, 398+i*64, 400, 52) for i in range(len(options))]
@@ -126,7 +129,7 @@ class Menu:
         titles={'title':'Shroud', 'difficulty':'Choose your pace', 'pause':'Paused',
                 'profiles':'Choose your profile', 'name':'New profile', 'replace':'Start a new journey?',
                 'replace_layout':'Start on the selected map?',
-                'profile':'My profile', 'last_result':'Your last journey',
+               'profile':'My profile', 'last_result':'Your last journey',
                 'trained':'Training complete', 'controls':'Controls', 'techniques':'Your techniques',
                 'restart':'Begin this level again?', 'quit':'Leave the shadows?',
                 'complete':'Path cleared', 'finished':'Journey complete', 'retry':'Back to the shadows'}
@@ -143,15 +146,23 @@ class Menu:
         text(surface,subtitle,(640,244),22,MUTED,center=True)
         if self.page == "profile":
             text(surface, self.player_name, (640, 244), 29, SAGE, serif=True, center=True)
-            source = self.save_location if self.has_save else ("Last completed journey" if self.last_result else "Starting traits")
-            text(surface, source, (640, 294), 22, MUTED, center=True)
+            source = ("Completed journey" if self.back == "finished" else self.save_location if self.has_save
+                      else "Last completed journey" if self.last_result else "Starting traits")
+            text(surface, source, (640, 284), 22, MUTED, center=True)
+            captions = ("Clean clear +10. Hit −2. Counter by 4s +5, by 8s +2. Timeout −5.",
+                        "Switch weapon range for a challenge, counter a ward or change tactics after injury.",
+                        "First hit on each guard: close +5, distant shuriken −5. Range upgrades can count ±2.")
             for index, (key, label) in enumerate(zip(PILLARS, LABELS)):
-                y = 347 + index * 52
+                y = 309 + index * 73
                 value = self.traits[key]
                 text(surface, label, (402, y), 22)
+                text(surface, captions[index], (640, y + 41), 18, MUTED, center=True)
                 pygame.draw.rect(surface, (64, 72, 62), (575, y + 13, 177, 5))
                 pygame.draw.rect(surface, SAGE, (575, y + 13, round(177 * value / 100), 5))
                 text(surface, f"{value} / 100", (786, y), 22, PAPER)
+                if self.rolling:
+                    mean = sum(run[key] for run in self.rolling) / len(self.rolling)
+                    text(surface, f"Last {len(self.rolling)} avg  {mean:.1f}", (907, y), 19, SAGE)
         if self.page == "name":
             rect = pygame.Rect(440, 300, 400, 56)
             pygame.draw.rect(surface, SAGE, rect, 2)
@@ -176,8 +187,18 @@ class Menu:
                 text(surface, f"{label}   {self.traits[key]}   ({world.reading.delta(key):+})",
                      (330 + 305*i, 305), 22, center=True)
             trial = world.reading.next_trial()
-            text(surface, f"Next  ·  {world.next_layout}", (640, 385), 29, serif=True, center=True)
+            text(surface, f"Next  ·  {world.next_layout}", (640, 375), 29, serif=True, center=True)
+            previous = world.journey.rooms[-2].biome if len(world.journey.rooms) > 1 else ""
+            biome, reason = world.reading.biome_decision(previous)
+            if world.biome_pin:
+                biome, reason = world.biome_pin, "manual biome selection"
+            text(surface, f"Terrain  ·  {biome.title()}", (640, 405), 19, SAGE, center=True)
             if self.developer:
+                reading = world.reading
+                route = str(reading.branch + 1) if reading.branch is not None else "unseen"
+                text(surface, f"Route {route}   ·   Melee {reading.melee}   ·   Throws {reading.throws}   ·   Dodges {reading.dodges}/{reading.aimed_bolts}",
+                     (640, 335), 19, MUTED, center=True)
+                text(surface, f"{biome.title()}  ·  {reason}", (640, 507), 20, MUTED, center=True)
                 text(surface, TRIAL_REASONS[trial], (640, 434), 22, MUTED, center=True)
             if trial:
                 text(surface, TRIAL_HINTS[trial], (640, 470), 22, SAGE, center=True)

@@ -52,6 +52,13 @@ def restore_scene(game, saved):
             enemy.position = Vector2(saved_enemy[2])
         if not enemy.alive:
             enemy.state = EnemyState.DEAD
+    # Older quota saves may have placed the ward on a single route.
+    if world.room.route_quotas and not world.complete:
+        ward = next((e.ward for e in world.enemies if e.alive and e.ward), "")
+        if ward:
+            for enemy in world.enemies:
+                if enemy.alive and enemy.shooting:
+                    enemy.ward = ward
     world.room.refresh_gates(world.enemies)
     for screen, hits in zip(world.room.bamboo, saved["bamboo"], strict=True):
         screen.shots_taken = hits

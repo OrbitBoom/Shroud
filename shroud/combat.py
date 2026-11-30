@@ -171,6 +171,9 @@ def deal_damage(world, target: Entity, amount: int, kind: str, owner="player", a
             world.impact(target.position, "parry")
             return
         target.ward = ""
+        if world.room.route_quotas:
+            for guard in world.enemies:
+                guard.ward = ""
     if (not is_player and target.role == "deflector" and kind == "shuriken"
             and target.state.name == "ATTACK" and not broke_ward):
         world.impact(target.position, "parry")

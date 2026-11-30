@@ -606,6 +606,10 @@ class Renderer:
             line = (f"Fortitude  {traits['fortitude']}     Adaptability  {traits['adaptability']}"
                     f"     Risk taking  {traits['risk_taking']}")
             self.text(screen, line, (380, 758), MINT, self.small)
+            remaining = world.reading.recovery_until - world.time
+            feedback = (f"Recovery  {remaining:.1f}s left" if remaining >= 0
+                        else world.reading.reasons.get("fortitude", ""))
+            self.text(screen, feedback, (380, 734), MINT, self.small)
         self.text(screen, "Esc  Pause", (896, 758), PAPER, self.small)
 
     def _objective(self, world):

@@ -4,8 +4,8 @@ from dataclasses import asdict, dataclass, field
 PILLARS = ("fortitude", "adaptability", "risk_taking")
 LABELS = ("Fortitude", "Adaptability", "Risk taking")
 TRIAL_HINTS = {
-    "close": "Break the marked guard’s ward with your own slash or dash.",
-    "throw": "Break the marked guard’s ward with your own shuriken.",
+    "close": "Break a marked guard’s ward with your own slash or dash.",
+    "throw": "Break a marked guard’s ward with your own shuriken.",
     "regroup": "Watch the single aim line and move after the guard commits.",
 }
 TRIAL_REASONS = {
@@ -41,20 +41,61 @@ class RoomReading:
     setback_action: int = 0
     ward_misses: int = 0
     ward_answered: bool = False
+    fork_scored: bool = False
     pursued_runners: list = field(default_factory=list)
     runner_switch: bool = False
     biome: str = ""
     roster: str = "legacy"
+    branch: int | None = None
+    adjustments: dict = field(default_factory=dict)
+    power_cache: str = ""
+    power_pick: str = ""
+    range_response: int = 0
+
+    def assess_range_switch(self, previous):
+        """One voluntary majority response to a changed weapon challenge at clearance."""
+        if self.range_response or self.attacks < 3 or previous.attacks < 3:
+            return
+        if previous.throws * 3 >= previous.attacks * 2 and (self.biome == "wind" or self.trial == "close"):
+            wanted, label = self.melee, "melee"
+        elif previous.melee * 3 >= previous.attacks * 2 and self.trial == "throw":
+            wanted, label = self.throws, "shuriken"
+        else:
+            return
+        if wanted * 3 >= self.attacks * 2:
+            self.range_response = 3
+        elif (self.attacks - wanted) * 3 >= self.attacks * 2:
+            self.range_response = -3
+        if self.range_response:
+            self.adjust("adaptability", self.range_response,
+                        f"Range challenge: {wanted}/{self.attacks} voluntary attacks used {label} ({self.range_response:+}).")
+
+    def adjust(self, pillar, points, reason):
+        self.adjustments[pillar] = self.adjustments.get(pillar, 0) + points
+        self.reasons[pillar] = reason
+
+    def power_choice(self, event):
+        # Only a genuine choice between weapon ranges reveals a preference.
+        close = {"sharpening", "reach", "quick_charge"}
+        ranged = {"rapid_throw", "long_throw"}
+        offers = set(event["offers"])
+        if self.power_cache or not (offers & close and offers & ranged):
+            return
+        self.power_cache = event["cache"]
+        self.power_pick = event["reward"]
+        points = 2 if self.power_pick in close else -2
+        self.adjust("risk_taking", points, f"Chose {event['reward']} in a sword versus shuriken offer ({points:+}).")
 
     def vote(self, pillar, direction, reason):
         self.votes[pillar] = self.votes.get(pillar, 0) + direction
         self.reasons[pillar] = reason
 
     def delta(self, pillar):
-        return max(-10, min(10, self.votes.get(pillar, 0) * 5))
+        return max(-10, min(10, self.votes.get(pillar, 0) * 5 + self.adjustments.get(pillar, 0)))
 
     def injured(self, now, fatal, action_serial):
         self.injuries += 1
+        self.adjust("fortitude", -2, "Took damage (−2).")
         if self.recovery_until >= 0 or fatal:
             self.vote("fortitude", -1, "Lost the recovery opportunity under pressure.")
             if self.setback_tactic and self.last_tactic == self.setback_tactic:
@@ -84,7 +125,9 @@ class RoomReading:
             else:
                 self.vote("risk_taking", -1, "Hit an armed guard with a distant shuriken.")
         if now <= self.recovery_until and action_id is not None and action_id > self.setback_action:
-            self.vote("fortitude", 1, "Landed a counterattack after taking damage.")
+            seconds = now - (self.recovery_until - RECOVERY_SECONDS)
+            points = 5 if seconds <= 4 else 2
+            self.adjust("fortitude", points, f"Countered after {seconds:.1f}s (+{points}).")
             if self.setback_tactic and not broke_ward:
                 changed = tactic != self.setback_tactic
                 self.vote("adaptability", 1 if changed else -1,
@@ -117,18 +160,32 @@ class RoomReading:
             self.vote("fortitude", -1, "No counter landed during the recovery window.")
             self.recovery_until = -1
 
-    def next_biome(self):
+    def biome_decision(self, previous_biome=""):
+        # Strong signals win. The first route entered breaks ties in mixed play.
         choices = []
-        if self.deaths >= 2 or self.delta("fortitude") < 0:
-            choices.append("grounds")
-        if self.dodges >= 2 and self.dodges * 2 >= self.aimed_bolts:
-            choices.append("snow")
+        if self.deaths >= 2:
+            choices.append(("grounds", "two or more deaths"))
         if self.throws >= 3 and self.throws * 3 >= self.attacks * 2:
-            choices.extend(("wind", "marsh"))
+            choices.append(("wind", f"{self.throws}/{self.attacks} attacks were throws"))
         if self.melee >= 2 and self.melee * 2 > self.attacks:
-            choices.extend(("bamboo", "marsh"))
-        choices.extend(("marsh", "grounds") if self.attacks else ("grounds", "bamboo"))
-        return next(biome for biome in choices if biome != self.biome)
+            choices.append(("bamboo", f"{self.melee}/{self.attacks} attacks were melee"))
+        if self.dodges >= 2 and self.dodges * 2 >= self.aimed_bolts:
+            choices.append(("snow", f"dodged {self.dodges}/{self.aimed_bolts} aimed bolts"))
+        if self.delta("fortitude") < 0:
+            choices.append(("grounds", "negative room Fortitude"))
+        if self.branch is not None:
+            choices.append((("bamboo", "marsh")[self.branch], f"took route {self.branch + 1} on {self.layout}"))
+        fallback = "first available fallback" if choices else ("mixed attacks" if self.attacks else "no eligible attacks")
+        for biome in (("marsh", "grounds", "bamboo") if self.attacks else ("grounds", "bamboo", "marsh")):
+            choices.append((biome, fallback))
+        for biome, reason in choices:
+            if biome not in (self.biome, previous_biome):
+                if biome != choices[0][0]:
+                    reason += f" ({choices[0][0]} played recently)"
+                return biome, reason
+
+    def next_biome(self, previous_biome=""):
+        return self.biome_decision(previous_biome)[0]
 
     def next_trial(self):
         if self.deaths >= 2:
@@ -152,6 +209,10 @@ class Journey:
     def enter(self, layout, trial=""):
         self.rooms.append(RoomReading(layout, trial, roster=trial or "mixed"))
         return self.rooms[-1]
+
+    def next_biome(self, completed_index):
+        previous = self.rooms[completed_index - 1].biome if completed_index else ""
+        return self.rooms[completed_index].next_biome(previous)
 
     def scores(self):
         return {key: max(0, min(100, 50 + sum(room.delta(key) for room in self.rooms)))

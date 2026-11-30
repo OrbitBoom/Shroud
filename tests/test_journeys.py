@@ -13,6 +13,7 @@ from shroud.journey import Journey
 from shroud.level import Room
 from shroud.level_validation import path_to, reachable
 from shroud.player import Command, InputFrame
+from shroud.rewards import nearby_cache
 from shroud.save_slots import PlayerSlots, SaveConflict
 
 
@@ -24,10 +25,10 @@ def desktop(monkeypatch, tmp_path):
     pygame.font.init()
     opened = []
 
-    def launch(length=5):
+    def launch(length=5, biome="grounds"):
         slots = PlayerSlots(tmp_path / "players.sqlite3")
         opened.append(slots)
-        return Game(seed=30, biome="grounds", run_length=length, title=True, desktop=True, slots=slots)
+        return Game(seed=30, biome=biome, run_length=length, title=True, desktop=True, slots=slots)
 
     yield launch
     for slots in opened:
@@ -105,14 +106,19 @@ def play_map(world, ranged):
     assert world.complete
 
 
-def test_full_balanced_journey_reopens_on_clearance_and_saves_final_score(desktop):
-    game = desktop()
+@pytest.mark.parametrize("biome", ["grounds", None])
+def test_full_balanced_journey_reopens_on_clearance_and_saves_final_score(desktop, biome):
+    game = desktop(biome=biome)
     create_player(game, "River")
     select(game, "Play")
     select(game, "Balanced")
     game.rewards.rng.seed(12)
-    for _ in range(22):
-        game.world.step(S.SIMULATION_STEP, InputFrame(movement=Vector2(1, 1).normalize()))
+    first_cache = next(cache for cache in game.world.caches if cache.key == "first-technique")
+    for _ in range(240):
+        if nearby_cache(game.world) is first_cache:
+            break
+        toward_cache = first_cache.position - game.world.player.position
+        game.world.step(S.SIMULATION_STEP, InputFrame(movement=toward_cache.normalize()))
     game.reward_input([pygame.event.Event(pygame.KEYDOWN, key=pygame.K_e)])
     assert game.choice
     game.reward_input([pygame.event.Event(pygame.KEYDOWN, key=pygame.K_1),
@@ -142,10 +148,17 @@ def test_full_balanced_journey_reopens_on_clearance_and_saves_final_score(deskto
     assert reopened.menu.page == "finished"
     assert reopened.run_state.current == "final_01"
     assert len(set(reopened.run_state.level_ids)) == 5
+    if biome is None:
+        terrains = [room.biome for room in reopened.journey.rooms]
+        assert all(len(set(terrains[i:i+3])) == 3 for i in range(len(terrains) - 2))
     result = reopened.menu.result
     assert result["clear"] == 50 and 50 <= result["score"] <= 100
     assert result == reopened.journey.result()
     assert reopened.journey.rooms[1].ward_answered
+    select(reopened, "My profile")
+    assert reopened.menu.traits == result["traits"]
+    select(reopened, "Back")
+    assert reopened.menu.page == "finished"
     final = desktop()
     select(final, "Play as River")
     assert "Continue journey" not in final.menu.options()
@@ -254,7 +267,8 @@ def test_signed_evidence_available_on_every_layout_and_biome(layout, biome):
             world.player.invulnerability = 0
             deal_damage(world, world.player, 1, "bolt", "enemy")
         expected = 0 if recover else -5
-        assert reading.delta("fortitude") == reading.delta("adaptability") == expected
+        assert reading.delta("adaptability") == expected
+        assert reading.delta("fortitude") == (-6 if recover else -9)
     assert reading.delta("risk_taking") == -5
     # Repeated contact with one opponent supplies only one voluntary range choice.
     deal_damage(world, guard, 1, "slash", distance=70)
@@ -313,9 +327,10 @@ def test_in_flight_hit_cannot_demonstrate_recovery_and_two_deaths_ease_patrol(de
     world.reading.approach("shuriken", 300, world.time)
     deal_damage(world, world.player, 1, "bolt", "enemy")
     deal_damage(world, guard, 1, "shuriken", action_id=old, distance=300)
-    assert world.reading.delta("fortitude") == 0
+    assert world.reading.delta("fortitude") == -2
     deal_damage(world, guard, 1, "slash", action_id=world.history.next_action())
-    assert world.reading.delta("fortitude") == world.reading.delta("adaptability") == 5
+    assert world.reading.delta("fortitude") == 3
+    assert world.reading.delta("adaptability") == 5
     for _ in range(2):
         world.player.invulnerability = 0
         deal_damage(world, world.player, 100, "bolt", "enemy")
@@ -390,6 +405,9 @@ def test_dodging_aimed_shots_and_using_stars_select_real_biomes(desktop):
                 observed = world.reading.dodges
                 resolve_enemy_projectile(world, bolt)
                 assert world.reading.dodges == observed
+            assert world.reading.next_biome() == "wind"  # Strong weapon habit wins a tie with dodging.
+            for _ in range(world.reading.throws):
+                world.reading.approach("slash", 50, world.time)
         assert game.advance()
         assert game.world.room.biome == expected
 
@@ -457,3 +475,135 @@ def test_skirmisher_fires_during_retreat_and_switch_scores_once():
     for _ in range(2):
         deal_damage(world, enemy, 1, "shuriken", distance=200)
     assert world.reading.delta("adaptability") == 5
+
+
+def test_restart_keeps_opening_biome_and_rng(desktop):
+    game = desktop(biome=None)
+    create_player(game, "Vale")
+    select(game, "Play")
+    select(game, "Balanced")
+    opening = game.world.room.biome
+    rng = game.run_rng.getstate()
+    game.restart_level()
+    assert game.world.room.biome == opening
+    assert game.run_rng.getstate() == rng
+
+
+@pytest.mark.parametrize("route", [(0, 1, 2), (3, 4, 6)])
+def test_mountain_ward_can_be_answered_on_either_route(route):
+    reading = Journey().enter("snow_04", "throw")
+    world = Sandbox(room=Room(load_level("snow_04")), reading=reading)
+    for index in route:
+        guard = world.enemies[index]
+        deal_damage(world, guard, 999, "slash")
+        assert guard.health == guard.max_health
+    assert world.room.guard_progress(world.enemies) == (0, 3)
+    deal_damage(world, world.enemies[route[0]], 26, "shuriken")
+    assert all(not guard.ward for guard in world.enemies)
+    for index in route:
+        deal_damage(world, world.enemies[index], 999, "slash")
+    assert world.room.gates_cleared
+
+
+@pytest.mark.parametrize("tile,delta", [((12, 7), -5), ((12, 16), 5)])
+def test_guarded_fork_counts_once_across_retries(tile, delta):
+    world = Sandbox(room=Room(load_level("temple_01", "grounds")))
+    for _ in range(2):
+        world.observe_environment()
+        assert world.route_state == "offered"
+        world.player.position = Vector2(tile) * S.TILE_SIZE
+        world.observe_environment()
+        assert world.route_state == "taken"
+        assert world.reading.delta("risk_taking") == delta
+        world.retry_checkpoint()
+
+
+@pytest.mark.parametrize("power,points", [("rapid_throw", -2), ("sharpening", 2)])
+def test_balanced_chest_measures_a_range_choice_once(desktop, power, points):
+    from shroud.rewards import Choice
+    game = desktop()
+    game.load("training_01")
+    for attempt in range(2):
+        world = game.world
+        chest = next(c for c in world.caches if c.key == "first-technique")
+        offers = chest.offer(world.rewards, world.events)
+        assert set(offers) == {"rapid_throw", "sharpening"}
+        choice = Choice(chest)
+        choice.select(offers.index(power))
+        assert choice.confirm(world.rewards, world.events)
+        assert world.reading.delta("risk_taking") == points
+        game.restart_level()
+
+
+@pytest.mark.parametrize("seconds,net", [(3, 3), (6, 0), (9, -7)])
+def test_recovery_speed_changes_fortitude_after_resume(seconds, net):
+    journey = Journey()
+    reading = journey.enter("training_01")
+    reading.injured(10, False, 1)
+    restored = Journey.restore(journey.snapshot()).rooms[0]
+    restored.expire_recovery(10 + seconds)
+    restored.contact("slash", 30, 10 + seconds, 2, target_id=1)
+    assert restored.delta("fortitude") == net
+
+
+@pytest.mark.parametrize("branch,expected", [(0, "bamboo"), (1, "marsh")])
+def test_first_walked_branch_guides_mixed_play(branch, expected):
+    world = Sandbox(room=Room(load_level("snow_04", "snow")))
+    rect = pygame.FRect(world.room.data["choices"][0]["branches"][branch])
+    world.player.position = Vector2(rect.center) * S.TILE_SIZE
+    world.step(S.SIMULATION_STEP, InputFrame())
+    assert world.reading.branch == branch
+    assert world.reading.biome_decision()[0] == expected
+    world.reading.approach("shuriken", 250, 1)
+    world.reading.approach("shuriken", 250, 2)
+    world.reading.approach("shuriken", 250, 3)
+    assert world.reading.biome_decision()[0] == "wind"
+
+
+@pytest.mark.parametrize("melee,throws,expected", [(2, 1, 3), (1, 2, -3), (2, 2, 0), (2, 0, 0)])
+def test_wind_switch_scores_the_voluntary_response_once(melee, throws, expected):
+    journey = Journey()
+    prior = journey.enter("training_01")
+    prior.attacks = prior.throws = 3
+    room = journey.enter("temple_02")
+    room.biome = "wind"
+    room.melee, room.throws, room.attacks = melee, throws, melee + throws
+    for _ in range(2):
+        room.assess_range_switch(prior)
+    assert room.delta("adaptability") == expected
+
+
+def test_three_named_runs_export_from_finish(desktop, tmp_path, monkeypatch):
+    import json
+    monkeypatch.chdir(tmp_path)
+    for n in range(3):
+        game = desktop(length=1)
+        if n == 0:
+            create_player(game, "Test Player")
+        else:
+            select(game, "Play as Test Player")
+        select(game, "Play")
+        select(game, "Balanced")
+        play_map(game.world, ranged=True)
+        game.run(1)
+        select(game, "My profile")
+    select(game, "Export playtest data")
+    report = next(tmp_path.glob("shroud-playtest-*.json")).read_text()
+    assert "Test Player" not in report
+    rows = json.loads(report)["runs"]
+    assert len(rows) == 3
+    assert all(r["rooms"][0]["cleared"] and r["difficulty"] == "balanced" for r in rows)
+    assert rows[-1]["result"]["traits"] == game.menu.traits
+
+
+def test_profile_uses_only_three_latest_completed_scores(tmp_path):
+    slots = PlayerSlots(tmp_path / "players.db")
+    try:
+        player = slots.create("River")
+        revision = 0
+        for value in (90, 55, 55, 55):
+            result = {"traits": dict.fromkeys(("fortitude", "adaptability", "risk_taking"), value)}
+            revision = slots.write(player, revision, None, result, report={"result": result})
+        assert [row["fortitude"] for row in slots.recent_traits(player)] == [55, 55, 55]
+    finally:
+        slots.close()

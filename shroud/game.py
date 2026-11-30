@@ -122,6 +122,7 @@ class Sandbox:
         self.developer_view = developer_view
         self.reading = reading or RoomReading(self.room.data["id"] if self.room.data else "arena")
         self.difficulty = difficulty
+        self.events.subscribe("reward_confirmed", self.score_power_choice)
         self.history.attach(self)
         self.reset(clear_rewards=False)
 
@@ -141,6 +142,8 @@ class Sandbox:
             elif self.difficulty == "balanced":
                 self.caches = [c for c in self.caches if c.key in ("first-technique", "lesson-burst")]
                 for cache in self.caches:
+                    if cache.key == "first-technique" and {"sharpening", "rapid_throw"} <= set(self.rewards.eligible("technique")):
+                        cache.pool = ("sharpening", "rapid_throw")
                     if cache.category == "burst":
                         cache.pool = ("haste", "smoke_veil")
         if self.practice:
@@ -182,8 +185,12 @@ class Sandbox:
             enemy.fan = (enemy.role == "ninja" and enemy.shooting and self.run_position > 1 and self.difficulty != "gentle"
                          and self.reading.trial != "regroup"
                          and (self.difficulty == "demanding" or enemy.entity_id % 2 == 1))
-            if ward and enemy.shooting and enemy.group in required:
-                enemy.ward, ward = ward, ""
+            if ward and enemy.shooting:
+                if self.room.route_quotas:
+                    enemy.ward = ward
+                elif enemy.group in required:
+                    enemy.ward = ward
+                    ward = ""
         self.room.open_gates.clear()
         self.room.refresh_gates(self.enemies)
         self.elapsed = 0.0
@@ -248,7 +255,8 @@ class Sandbox:
                         guard_count = sum(enemy.alive and enemy.group == "shortcut" for enemy in self.enemies)
                         self.observe("route_taken", fork=fork["name"], branch=branch,
                                      causeway_guards=guard_count, position=tuple(self.player.position))
-                        if self.assessed and guard_count == 2:
+                        if self.assessed and guard_count == 2 and not self.reading.fork_scored:
+                            self.reading.fork_scored = True
                             self.reading.vote("risk_taking", 1 if branch == "exposed" else -1,
                                               f"Chose the {branch} route with both archers on watch.")
                         self.route_state = "taken"
@@ -271,6 +279,9 @@ class Sandbox:
                 if cleared:
                     enemy.health = 0
                     enemy.state = EnemyState.DEAD
+            if self.room.route_quotas and any(not guard.alive for guard in self.enemies):
+                for guard in self.enemies:
+                    guard.ward = ""
             self.room.refresh_gates(self.enemies)
 
         self.sample_area_name = self.room.area_at(self.player.position)[0]
@@ -295,6 +306,19 @@ class Sandbox:
         self.impacts.append(Impact(position.copy(), kind))
         strength = {"hit": 2, "hurt": 4, "parry": 6, "defeat": 5}.get(kind, 0)
         self.shake = max(self.shake, strength)
+
+    def score_power_choice(self, event):
+        if self.assessed:
+            self.reading.power_choice(event)
+
+    def observe_branch(self):
+        forks = self.room.data.get("choices", []) if self.room.data else []
+        if self.reading.branch is None and forks:
+            tile = self.player.position / S.TILE_SIZE
+            for index, rect in enumerate(forks[0]["branches"]):
+                if pygame.FRect(rect).collidepoint(tile):
+                    self.reading.branch = index
+                    break
 
     def observe_attack(self, action, captured):
         player = self.player
@@ -389,6 +413,7 @@ class Sandbox:
         if self.history.recording or (self.room.data and self.room.data.get("id") == "temple_01" and self.route_state != "taken"):
             self.observe_environment()
         if self.assessed:
+            self.observe_branch()
             self.reading.expire_recovery(self.time)
         resolve_melee(self, self.player)
         if self.echo is not None:
@@ -446,8 +471,14 @@ class Sandbox:
               and self.room.gates_cleared):
             self.sample_area(force=True)
             self.complete = True
+            if self.assessed and not self.reading.cleared and self.reading.injuries == 0:
+                self.reading.adjust("fortitude", 10, "Cleared the map without taking damage (+10).")
             self.reading.cleared = True
-            self.observe("level_completed", journey_rules=2, reading=asdict(self.reading))
+            journey = getattr(self, "journey", None)
+            if self.assessed and journey and len(journey.rooms) >= 2:
+                self.reading.assess_range_switch(journey.rooms[-2])
+            self.observe("level_completed", journey_rules=6, reading=asdict(self.reading),
+                         enemy_roles=[e.role for e in self.enemies if e.shooting])
             self.player.cancel_hold()
             self.player.buffered = None
             self.echo = None
@@ -527,11 +558,12 @@ class Game:
     def _load_current(self, biome=None):
         """Restore, pin, adapt or roll the biome before constructing the room."""
         if biome is None and not self.biome_override and self.run_state.index:
-            biome = self.journey.rooms[-2].next_biome()
+            biome = self.journey.next_biome(self.run_state.index - 1)
         world = Sandbox(room=Room(self.run_state.load_current(biome)), rewards=self.rewards,
                         history=self.history, progress=(self.run_state.index + 1, len(self.run_state.level_ids)),
                         difficulty=self.menu.difficulty, practice=self.practice, reading=self.journey.rooms[-1],
                         developer_view=self.menu.developer)
+        world.biome_pin = self.biome_override
         world.reading.biome = world.room.biome
         following = self.run_state.following
         world.next_layout = load_level(following)["name"] if following else None
@@ -588,7 +620,7 @@ class Game:
             trial = self.world.reading.next_trial()
             self.run_state.plan_next(trial)
             self.world.next_layout = load_level(self.run_state.following)["name"]
-            self.world.events.emit("trial_offered", requested_biome=self.world.reading.next_biome(), trial=trial, layout=self.run_state.following,
+            self.world.events.emit("trial_offered", requested_biome=self.biome_override or self.journey.next_biome(self.run_state.index), trial=trial, layout=self.run_state.following,
                                    reason=TRIAL_REASONS[trial])
         self.save_progress()
 
@@ -636,7 +668,11 @@ class Game:
         saved = None if finished else checkpoint.capture(self)
         result = self.journey.result() if finished else None
         try:
-            self.revision = self.slots.write(self.player_id, self.revision, saved, result)
+            report = None
+            if finished:
+                report = dict(rules=6, difficulty=self.world.difficulty, developer=self.menu.developer,
+                              result=result, rooms=self.journey.snapshot())
+            self.revision = self.slots.write(self.player_id, self.revision, saved, result, report=report)
         except (sqlite3.Error, SaveConflict) as error:
             self.save_conflict = isinstance(error, SaveConflict)
             self.menu.save_conflict = self.save_conflict
@@ -810,13 +846,24 @@ class Game:
                 self.slot_active = False
                 self.menu.message = f"Could not resume this save. {error}"
         elif result == "My profile":
-            if self.saved and self.saved.get("version") == 1:
+            self.menu.back = page
+            self.menu.message = ""
+            if page == "finished":
+                self.menu.traits = self.menu.result["traits"].copy()
+            elif self.saved and self.saved.get("version") == 1:
                 self.menu.traits = Journey.restore(self.saved["rooms"]).scores()
             elif self.menu.last_result:
                 self.menu.traits = self.menu.last_result["traits"].copy()
             else:
                 self.menu.traits = Journey().scores()
+            self.menu.rolling = self.slots.recent_traits(self.player_id) if self.player_id is not None else []
             self.menu.page = "profile"
+        elif result == "Export playtest data":
+            try:
+                path = self.slots.export_runs(self.player_id)
+                self.menu.message = f"Saved {path.name} in the game launch folder."
+            except (ValueError, OSError, sqlite3.Error) as error:
+                self.menu.message = str(error)
         elif result == "Last result":
             self.menu.page = "last_result"
         elif result and result.startswith('Reduce motion:'):
@@ -873,7 +920,10 @@ class Game:
         elif result in ('back','Back','Cancel', 'Keep journey'):
             if page in ("profiles", "title"):
                 self.menu.back, self.menu.page = page, "quit"
-            elif page in ("last_result", "profile", "trained"):
+            elif page == "profile":
+                self.menu.page = self.menu.back
+                self.menu.message = ""
+            elif page in ("last_result", "trained"):
                 self.menu.page = "title"
             elif page == "restart":
                 self.menu.page = "pause"
@@ -888,7 +938,7 @@ class Game:
         self.rewards.reset()
         self.history.clear()
         self.world.reading.reset_attempt()
-        self._load_current()
+        self._load_current(self.world.room.biome)
         self.save_progress()
 
     def run(self, frame_limit: int | None = None, screenshot: str | None = None) -> None:
