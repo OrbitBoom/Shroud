@@ -1,6 +1,6 @@
 # SHROUD
 
-[Download Shroud](https://github.com/TheUnknownBSYT/Shroud/archive/refs/heads/main.zip), extract the ZIP, then follow [PLAY.txt](PLAY.txt).
+[Get Shroud for Windows or Mac](https://github.com/OrbitBoom/Shroud/releases/latest). Download your platform’s ZIP and extract it. Double-click **Play Shroud** on Windows or **Shroud.app** on Mac. Both downloads include Python.
 
 
 SHROUD is a top-down action game built with Python and pygame-ce. Fight through
@@ -9,7 +9,7 @@ your next attack from the spot you left behind.
 
 The default journey runs from **First Lantern** to **The Joined Roads** in five different maps. How you fight helps select the intervening maps and the guards you face. Each layout supports grounds, snow, marsh, crosswind and bamboo conditions. Clear the gold-marked guards to open the seals, then follow the map to the exit.
 
-## Install and play
+## Run from source
 
 Requires **Python 3.10 or newer**.
 
@@ -252,7 +252,7 @@ All storage is local SQLite. Shroud has no cloud service or cross-device sign-in
 
 Give each participant the same player ZIP and a fresh named profile. Have them launch with `python main.py --seed 30`, choose Balanced, and play naturally for five maps. Ask them to quit and relaunch with the same seed for journeys two and three, using the same profile. This controls the opening while allowing later maps to respond to behavior. Keep developer mode off and wait until the third finish to inspect the profile.
 
-After the third finish choose **My profile → Export playtest data**. Send the generated `shroud-playtest-*.json` from the launch folder to the organizer if participating. Each file contains that profile’s completed journeys recorded by this version, in order, including grade, traits, difficulty, developer visibility and one reading per map. The export omits the profile name. Collection takes place on the player’s device.
+After the third finish choose **My profile → Export playtest data**. Send the generated `shroud-playtest-*.json` from Downloads on Mac or from the game folder on Windows and source launches to the organizer if participating. Each file contains that profile’s completed journeys recorded by this version, in order, including grade, traits, difficulty, developer visibility and one reading per map. The export omits the profile name. Collection takes place on the player’s device.
 
 For each player compare the lowest and highest value of each trait across the three runs. Inspect injuries, weapon counts, actual trials and ward encounters when scores differ. A player who took no damage had no Fortitude recovery opportunity. Check whether everyone improves on later attempts and whether within-player scores are closer than between-player scores. Three journeys per player give a pilot measure of repeatability. Human feedback and a larger sample are needed to interpret the labels beyond these game actions.
 

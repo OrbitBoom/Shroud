@@ -1,4 +1,7 @@
 SHROUD
+Ready-to-run Windows and Mac downloads: https://github.com/OrbitBoom/Shroud/releases/latest
+
+These instructions are for running from the source ZIP.
 Install Python 3.10 or newer from python.org if needed.
 Download the ZIP, extract it, and open a terminal inside the folder containing main.py.
 

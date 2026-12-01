@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sqlite3
+import sys
 from tempfile import NamedTemporaryFile
 
 DEFAULT_SLOTS = Path.home() / ".shroud" / "players.sqlite3"
@@ -33,7 +34,11 @@ class PlayerSlots:
         runs = [json.loads(row[0]) for row in rows]
         if not runs:
             raise ValueError("Complete a journey in this version to export playtest data.")
-        with NamedTemporaryFile("w", dir=Path.cwd(), prefix="shroud-playtest-", suffix=".json",
+        folder = Path.cwd()
+        if getattr(sys, "frozen", False):
+            downloads = Path.home() / "Downloads"
+            folder = downloads if downloads.is_dir() else Path.home()
+        with NamedTemporaryFile("w", dir=folder, prefix="shroud-playtest-", suffix=".json",
                                 encoding="utf8", delete=False) as output:
             json.dump({"runs": runs}, output, indent=2)
         return Path(output.name)

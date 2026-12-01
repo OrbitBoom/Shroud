@@ -861,7 +861,7 @@ class Game:
         elif result == "Export playtest data":
             try:
                 path = self.slots.export_runs(self.player_id)
-                self.menu.message = f"Saved {path.name} in the game launch folder."
+                self.menu.message = f"Saved {path.name} in {path.parent.name}."
             except (ValueError, OSError, sqlite3.Error) as error:
                 self.menu.message = str(error)
         elif result == "Last result":
