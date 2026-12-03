@@ -1,9 +1,11 @@
 SHROUD
-Published playtest downloads (v0.1.1)
-Mac  https://github.com/OrbitBoom/Shroud/releases/download/playtest-v0.1.1/Shroud-Mac.zip
-Windows  https://github.com/OrbitBoom/Shroud/releases/download/playtest-v0.1.1/Shroud-Windows.zip
+Download Shroud (v0.2.0)
+Mac  https://github.com/OrbitBoom/Shroud/releases/download/v0.2.0/Shroud-Mac.zip
+Windows  https://github.com/OrbitBoom/Shroud/releases/download/v0.2.0/Shroud-Windows.zip
 
-These instructions are for running from the source ZIP.
+For a download above, extract the ZIP and open Shroud.app on Mac or Play Shroud in the Shroud folder on Windows.
+
+To run from source, follow the steps below.
 Install Python 3.10 or newer from python.org if needed.
 Download the ZIP, extract it, and open a terminal inside the folder containing main.py.
 
