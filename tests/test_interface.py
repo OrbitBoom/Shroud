@@ -274,7 +274,7 @@ def test_finished_journey_shows_run_result_and_journals_it(game):
         assert game.menu.page == "finished"
         assert game.menu.result == store.last_result()
         assert game.menu.result["score"] == 100
-        assert game.menu.result["traits"] == dict(fortitude=50, adaptability=50, risk_taking=75)
+        assert game.menu.result["traits"] == dict(fortitude=50, adaptability=50, risk_taking=50)
         game.menu_input([key(pygame.K_RETURN)])
         assert game.menu.page == "difficulty"
     finally:

@@ -360,6 +360,10 @@ class Sandbox:
                 if self.reading.rules < 9 or enemy.retreating:
                     self.hint_after_repeat(enemy, "pursuit", "This guard retreats. Aim ahead and throw a shuriken.")
             if not enemy.ward and not outside_reach:
+                if (self.reading.rules >= 10 and enemy.role == "ninja" and self.room.biome == "wind"
+                        and self.room.rules.wind_force(self.biome_elapsed).length_squared()):
+                    self.reading.gust_attacks += 1
+                    self.reading.gust_throws += int(action == "throw")
                 self.reading.approach("shuriken" if action == "throw" else action, distance, self.time, enemy.entity_id)
             elif enemy.ward and not outside_reach and self.reading.rules >= 9:
                 self.reading.pressure_attack(self.time)
@@ -384,15 +388,33 @@ class Sandbox:
         position = self.player.position
         away = position - origin
         if self.room.projectile_contact(origin, position, 6) is not None:
+            reading.advancing = 0
+            if reading.rules >= 10:
+                reading.withdrawing = 0
             reading.covered += dt
             if reading.covered >= .35:
+                if reading.rules >= 10:
+                    reading.risk_response(guard.entity_id, -1, "Took cover after this guard aimed.")
                 reading.answer_pressure("cover")
             return
         reading.covered = 0
+        if reading.rules >= 10:
+            if (movement.dot(away) < -.6 * away.length() and (position - before).dot(away) < 0
+                    and self.room.rules.visible_enemy(position, guard.position)):
+                reading.advancing += dt
+                if reading.advancing >= .35:
+                    reading.risk_response(guard.entity_id, 1, "Advanced in the open after this guard aimed.")
+            else:
+                reading.advancing = 0
         if (self.room.rules.visible_enemy(position, guard.position) and away.length_squared() <= S.SHURIKEN_RANGE ** 2
                 and movement.dot(away) > .6 * away.length()
                 and (position - before).dot(away) > 0):
             reading.withdrawing += dt
+            if (reading.rules >= 10 and reading.withdrawing >= 1
+                    and reading.first_response < 0 and not reading.pressure_attempted):
+                reading.answer_pressure("withdrawal")
+        elif reading.rules >= 10:
+            reading.withdrawing = 0
 
     def observe_guard_attempt(self):
         player = self.player

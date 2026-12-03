@@ -127,12 +127,14 @@ def test_full_balanced_journey_reopens_on_clearance_and_saves_final_score(deskto
     play_map(game.world, ranged=True)
     assert game.world.reading.next_trial() == "close"
     assert game.run_state.following in TRIAL_LAYOUTS["close"]
-    assert game.journey.scores()["risk_taking"] < 50
+    assert game.world.reading.throws >= 2
+    traits_at_clearance = game.journey.scores()
     plan = game.run_state.level_ids
 
     reopened = desktop()
     select(reopened, "Play as River")
     select(reopened, "Continue journey")
+    assert reopened.journey.scores() == traits_at_clearance
     assert reopened.world.complete and reopened.run_state.level_ids == plan
     assert reopened.rewards.ranks == kept_ranks
     assert reopened.journey.snapshot() == game.journey.snapshot()
@@ -188,6 +190,8 @@ def test_midcombat_save_profile_switch_retry_and_tutorial_isolation(desktop):
     world.rewards.activate(world.events)
     enemy = next(e for e in world.enemies if e.shooting)
     world.reading.approach("shuriken", 240, world.time, enemy.entity_id)
+    assert world.reading.delta("risk_taking") == 0
+    world.reading.risk_response(enemy.entity_id, -1, "Took cover.")
     deal_damage(world, enemy, 10, "shuriken", distance=240)
     deal_damage(world, world.player, 1, "bolt", "enemy")
     world.step(.1, InputFrame())
@@ -259,6 +263,8 @@ def test_signed_evidence_available_on_every_layout_and_biome(layout, biome):
     reading = world.reading
     reading.approach("shuriken", 250, 1, guard.entity_id)
     reading.approach("dash", 60, 2, guard.entity_id)
+    assert reading.delta("risk_taking") == 0
+    reading.risk_response(guard.entity_id, -1, "Took cover.")
     assert reading.delta("risk_taking") == -5
     guard.ward = "throw"
     for action_id in (1, 1, 2):
@@ -267,11 +273,11 @@ def test_signed_evidence_available_on_every_layout_and_biome(layout, biome):
     deal_damage(world, guard, 1, "shuriken", action_id=3)
     assert reading.delta("adaptability") == 5
     reading.open_pressure(3, guard.entity_id, guard.position)
-    reading.withdrawing = 1.1
-    reading.finish_pressure(12)
+    reading.answer_pressure("withdrawal")
     assert reading.delta("fortitude") == -5
     fresh = RoomReading(layout, biome=biome)
     fresh.approach("slash", 60, 1, guard.entity_id)
+    fresh.risk_response(guard.entity_id, 1, "Advanced.")
     fresh.open_pressure(2, guard.entity_id, guard.position)
     fresh.injured(3, False, 2)
     fresh.approach("slash", 60, 3.1, guard.entity_id)
@@ -537,8 +543,8 @@ def test_guarded_fork_counts_once_across_retries(tile, delta):
         world.retry_checkpoint()
 
 
-@pytest.mark.parametrize("power,points", [("rapid_throw", -2), ("sharpening", 2)])
-def test_balanced_chest_measures_a_range_choice_once(desktop, power, points):
+@pytest.mark.parametrize("power", ["rapid_throw", "sharpening"])
+def test_chest_records_weapon_preference_without_risk_points(desktop, power):
     from shroud.rewards import Choice
     game = desktop()
     game.load("training_01")
@@ -550,7 +556,8 @@ def test_balanced_chest_measures_a_range_choice_once(desktop, power, points):
         choice = Choice(chest)
         choice.select(offers.index(power))
         assert choice.confirm(world.rewards, world.events)
-        assert world.reading.delta("risk_taking") == points
+        assert world.reading.delta("risk_taking") == 0
+        assert world.reading.power_pick == power
         game.restart_level()
 
 
@@ -587,6 +594,7 @@ def test_wind_switch_scores_the_voluntary_response_once(melee, throws, expected)
     prior.attacks = prior.throws = 3
     room = journey.enter("temple_02")
     room.biome = "wind"
+    room.gust_attacks, room.gust_throws = melee + throws, throws
     room.melee, room.throws, room.attacks = melee, throws, melee + throws
     for _ in range(2):
         room.assess_range_switch(prior)
@@ -728,7 +736,7 @@ def test_length_controls_pages_and_resume(desktop):
     assert old.enter("temple_01", planned_rooms=3).rules == 6
 
 
-@pytest.mark.parametrize("answer", ["cover", "withdrawal", "guard", "idle", "wrong_facing", "sideways", "miss_while_leaving"])
+@pytest.mark.parametrize("answer", ["cover", "withdrawal", "guard", "idle", "wrong_facing", "sideways", "miss_while_leaving", "advance"])
 def test_response_to_an_actual_warning(answer):
     from shroud.combat import Projectile
     world = Sandbox(room=Room(load_level("training_01", "grounds")), progress=(1, 5), difficulty="gentle")
@@ -750,11 +758,16 @@ def test_response_to_an_actual_warning(answer):
     if answer == "cover":
         for _ in range(33):
             world.step(.01, InputFrame(movement=Vector2(0, -1)))
+    elif answer == "advance":
+        for _ in range(40):
+            world.step(.01, InputFrame(movement=Vector2(-1, 0)))
     elif answer in ("withdrawal", "miss_while_leaving"):
-        for _ in range(106):
+        for step in range(106):
             world.step(.01, InputFrame(movement=Vector2(1, 0)))
-        if answer == "miss_while_leaving":
-            world.step(.01, InputFrame(commands=[Command("slash", Vector2(0, -1))]))
+            if step == 20 and answer == "miss_while_leaving":
+                world.step(.01, InputFrame(commands=[Command("slash", Vector2(0, -1))]))
+        if answer == "withdrawal":
+            assert reading.delta("fortitude") == -5
     elif answer in ("guard", "wrong_facing", "sideways"):
         pos = world.player.position - Vector2(202, 65 if answer == "sideways" else 0)
         bolt = Projectile(pos, Vector2(800, 0), 1, "enemy", 700, "bolt", 6, source_id=guard.entity_id)
@@ -766,6 +779,7 @@ def test_response_to_an_actual_warning(answer):
     if answer in ("cover", "guard", "withdrawal"):
         assert reading.pressure_counts == {"offered": 1, answer: 1}
     assert reading.delta("fortitude") == {"cover": 5, "guard": 5, "withdrawal": -5}.get(answer, 0)
+    assert reading.delta("risk_taking") == {"advance": 5, "cover": -5}.get(answer, 0)
     if answer == "guard":
         assert world.stats["deflections"] == 0 and reading.injuries == 1
 
@@ -854,3 +868,41 @@ def test_eventual_ward_gate_keeps_persistence_evidence_after_visible_hint():
     deal_damage(world, guard, 15, "slash", action_id=world.history.next_action())
     assert not guard.ward and world.reading.ward_answered
     assert world.reading.delta("adaptability") == pytest.approx(-10/3)
+
+def test_rules_nine_preserve_scoring_when_resumed():
+    room = Journey.restore([dict(layout="training_01", rules=9)]).rooms[0]
+    room.approach("shuriken", 200, 0, 1)
+    room.power_choice(dict(cache="a", offers=["reach", "rapid_throw"], reward="rapid_throw"))
+    assert room.delta("risk_taking") == -7
+    room.open_pressure(0, 1, (0, 0))
+    room.withdrawing = 1
+    room.finish_pressure(2)
+    assert room.delta("fortitude") == 0
+    room.finish_pressure(9)
+    assert room.delta("fortitude") == -5
+
+
+def test_only_free_attacks_in_an_active_gust_count():
+    from shroud.combat import make_shuriken
+    world = Sandbox(room=Room(load_level("training_01", "wind")), progress=(2, 5))
+    guard = next(e for e in world.enemies if e.shooting)
+    world.enemies = [guard]
+    world.player.position = guard.position - Vector2(35, 0)
+    world.player.facing = Vector2(1, 0)
+    star = make_shuriken(world.player.position, world.player.facing)
+    world.observe_attack("throw", star)
+    assert world.reading.gust_attacks == 0
+    world.biome_elapsed = world.room.rules.period_seconds - 1
+    guard.configure("skirmisher")
+    world.observe_attack("throw", star)
+    guard.configure("ninja")
+    guard.ward = "throw"
+    world.observe_attack("throw", star)
+    assert world.reading.gust_attacks == 0
+    guard.ward = ""
+    world.observe_attack("throw", star)
+    world.observe_attack("throw", star)
+    prior = RoomReading("first", throws=2, attacks=2)
+    world.reading.biome = "wind"
+    world.reading.assess_range_switch(prior)
+    assert world.reading.delta("adaptability") == -3

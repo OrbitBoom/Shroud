@@ -14,7 +14,7 @@ TRIAL_REASONS = {
     "regroup": "Pressure eased for the next patrol. Its archers fire single shots.",
     "": "No dominant range this time. The next patrol uses its usual defenses.",
 }
-JOURNEY_RULES = 9
+JOURNEY_RULES = 10
 CLOSE_DISTANCE = 150
 RECOVERY_SECONDS = 8
 
@@ -65,6 +65,9 @@ class RoomReading:
     pressure_counts: dict = field(default_factory=dict)
     pressure_hurt: bool = False
     pressure_attempted: bool = False
+    advancing: float = 0
+    gust_attacks: int = 0
+    gust_throws: int = 0
     covered: float = 0
     enemy_responses: dict = field(default_factory=dict)
     evidence_weight: dict = field(default_factory=dict)
@@ -77,6 +80,19 @@ class RoomReading:
     def assess_range_switch(self, previous):
         """One voluntary majority response to a changed weapon challenge at clearance."""
         minimum = 2 if self.rules >= 9 else 3
+        if self.rules >= 10 and self.biome == "wind" and previous.attacks >= 2 and previous.throws * 3 >= previous.attacks * 2:
+            # Only ordinary fights during a real gust show a free response to wind.
+            if self.range_response or self.gust_attacks < 2:
+                return
+            melee = self.gust_attacks - self.gust_throws
+            if melee * 3 >= self.gust_attacks * 2:
+                self.range_response = 3
+            elif self.gust_throws * 3 >= self.gust_attacks * 2:
+                self.range_response = -3
+            if self.range_response:
+                self.adjust("adaptability", self.range_response,
+                            f"After a throw-heavy room, used melee on {melee}/{self.gust_attacks} free attacks in gusts.")
+            return
         # If we saw how the player handled a guard, skip the guess based on weapon totals.
         if self.rules >= 9 and self.evidence_weight.get("adaptability"):
             return
@@ -113,6 +129,8 @@ class RoomReading:
             return
         self.power_cache = event["cache"]
         self.power_pick = event["reward"]
+        if self.rules >= 10:
+            return
         points = 2 if self.power_pick in close else -2
         name = self.power_pick.replace("_", " ").title()
         self.adjust("risk_taking", points, f"Chose {name} in a sword versus shuriken offer.")
@@ -165,7 +183,7 @@ class RoomReading:
         self.distant += int(tactic == "shuriken" and distance >= CLOSE_DISTANCE)
         self.last_tactic = self.technique(tactic)
         self.last_attack_time = now
-        if self.rules >= 9 and target_id is not None:
+        if self.rules == 9 and target_id is not None:
             self.engage(tactic, distance, target_id)
         self.pressure_attack(now)
 
@@ -188,7 +206,7 @@ class RoomReading:
         self.pressure_guard = guard
         self.pressure_origin = list(origin)
         self.first_response = -1
-        self.withdrawing = self.covered = 0
+        self.withdrawing = self.covered = self.advancing = 0
         self.pressure_hurt = False
         self.pressure_attempted = False
         self.pressure_counts["offered"] = self.pressure_counts.get("offered", 0) + 1
@@ -200,6 +218,8 @@ class RoomReading:
                    "guard": "Met an incoming shot with a facing slash.",
                    "recovery": "Kept engaging after a setback over at least one second.",
                    "withdrawal": "Moved away in the open and stayed disengaged through the warning."}
+        if self.rules >= 10 and answer == "withdrawal":
+            reasons[answer] = "Kept backing away in the open without attacking."
         self.vote("fortitude", -1 if answer == "withdrawal" else 1, reasons[answer])
         self.pressure_counts[answer] = self.pressure_counts.get(answer, 0) + 1
         self.pressure_until = -1
@@ -207,7 +227,7 @@ class RoomReading:
     def finish_pressure(self, now):
         if 0 <= self.pressure_until < now:
             minimum = 1 if self.rules >= 9 else 2
-            if self.first_response < 0 and not self.pressure_attempted and self.withdrawing >= minimum:
+            if self.rules < 10 and self.first_response < 0 and not self.pressure_attempted and self.withdrawing >= minimum:
                 self.answer_pressure("withdrawal")
             self.pressure_until = -1
 
@@ -228,6 +248,11 @@ class RoomReading:
         elif state == "tried":
             self.enemy_responses[key] = "repeated"
             self.vote("adaptability", -1, f"Repeated the challenged range against the {challenge}.")
+
+    def risk_response(self, guard_id, direction, reason):
+        if guard_id not in self.risk_targets:
+            self.risk_targets.append(guard_id)
+            self.vote("risk_taking", direction, reason)
 
     def engage(self, tactic, distance, target_id):
         if target_id in self.risk_targets:
