@@ -4,17 +4,13 @@
 
 Shroud isn’t just an ordinary Ninja game; it’s a really fun and addictive Ninja game with a shrouded secret. The premise is that when people play games, they don’t really shroud their personality, they are the most authentic version of themselves, making games the perfect platform to actually track the player’s authentic personality based on how they play without them even realising or creating bias in the decision. Shroud does this for the 3 pillars of Risk Taking, Adaptability and Fortitude, 3 essential skills to navigate ourselves IRL.
 
-## 2. What you learned:
-
-*concepts, tools or skills you did not have at the start. Be specific (for example, how you structured modules, how you debugged a particular problem, what a library taught you) and link each to something you did in the project.*
+## 2. What I learned:
 
 I learnt that a simple idea and just a simple thought process of how to implement something isn’t enough to make it work. For example, initially I’d just considered a ranged attack like a shuriken to be considered ‘less risk’, however, that’s not true. Only by actually implementing and testing a lot and getting feedback from other people who aren’t me, I realized that sometimes, using melee attacks isn’t risky but just stupid. A smart player would recognise that and choose to use shurikens and while this increased adaptability, in the older version of this game it would reduce risk taking. Now, even something as simple as shuriken attacking after the enemy has locked on to me also contributes to risk taking.
 
 Also, I’d never built a game this large scale across multiple files and connecting them, documenting using Github, and seeing through the whole project in a timed deadline was new for me.
 
 ## 3. How it connects to the course.
-
-*The Explorer Track learning objectives are applying Python beyond the basics, designing a modular structure for a real application, integrating external tools (libraries, frameworks, APIs or services), and testing and debugging systematically. Say where you did or did not meet each.*
 
 I used Python to track how someone played during a level and use that information to choose the next biome. I learnt to organise the code by giving different parts different jobs and connecting them so they would make sense to a 2nd person when going over it on GitHub. As mentioned, I could change how shurikens affected risk taking without changing how they worked in combat. I used pygame-ce to draw the game and handle keyboard and mouse input.
 
