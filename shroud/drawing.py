@@ -7,6 +7,7 @@ from pygame import Vector2
 from shroud import settings as S
 from shroud.player import PlayerState, EchoState, AnimationController, SpriteLibrary
 from shroud.enemy import EnemyState
+from shroud.tutorial import DRILLS
 from shroud.journey import TRIAL_HINTS
 from shroud.level import Camera, Prop
 from shroud.assets import CATALOG, BIOME_NAMES, asset_path
@@ -256,6 +257,9 @@ class Renderer:
                 position = Vector2(rect.center)
                 position[1 if vertical else 0] = (rect.top if vertical else rect.left) + (i + .5) * S.TILE_SIZE
                 self._prop(Prop(world.room.palette["fence"], position, 90 if vertical else 0), world)
+        if world.practice and world.tutorial.stage == "Block with cover":
+            spot = self.point(world.tutorial.shelter)
+            pygame.draw.ellipse(self.scene, MINT, pygame.Rect(spot.x-23, spot.y-10, 46, 20), 3)
         self._weather(world)
         # Telegraphs and every incoming projectile stay readable above the mist.
         for enemy in world.enemies:
@@ -528,16 +532,37 @@ class Renderer:
             image = pygame.transform.rotate(image, -Vector2(1, 0).angle_to(direction))
         self.scene.blit(image, image.get_rect(center=self.point(position)))
 
+    def field_note(self, screen, title, message):
+        width = min(830, max(390, UI.font(23).size(message)[0] + 56))
+        lines = [""]
+        for word in message.split():
+            line = (lines[-1] + " " + word).strip()
+            if lines[-1] and UI.font(23).size(line)[0] > width - 48:
+                lines.append(word)
+            else:
+                lines[-1] = line
+        panel = pygame.Rect(0, 0, width, 42 + 26 * len(lines))
+        panel.midbottom = (640, 665)
+        pygame.draw.rect(screen, INK, panel, border_radius=5)
+        pygame.draw.rect(screen, (148, 130, 93), panel, 1, border_radius=5)
+        pygame.draw.line(screen, GOLD, (panel.x + 2, panel.y + 9), (panel.x + 2, panel.bottom - 9), 3)
+        UI.text(screen, title, (panel.x + 20, panel.y + 5), 18, GOLD)
+        for index, line in enumerate(lines):
+            UI.text(screen, line, (panel.x + 20, panel.y + 28 + 26 * index), 23, PAPER)
+
     def _hud(self, screen: pygame.Surface, world) -> None:
-        pygame.draw.rect(screen, INK, (0, 0, S.WIDTH, 160))
+        pygame.draw.rect(screen, INK, (0, 0, S.WIDTH, 128))
         pygame.draw.rect(screen, INK, (0, 737, S.WIDTH, 63))
         brass = (198, 159, 93)
         lacquer = (50, 40, 37)
-        pygame.draw.line(screen, brass, (0, 157), (S.WIDTH, 157))
+        pygame.draw.line(screen, brass, (0, 127), (S.WIDTH, 127))
         if world.practice:
             UI.text(screen, "Training courtyard", (48, 33), 36, PAPER, serif=True)
-            self.text(screen, world.practice_hint, (48, 113), PAPER)
-            self.text(screen, "Esc   Leave tutorial", (48, 758), MUTED, self.small)
+            training = world.tutorial
+            if not training.done:
+                title, detail = DRILLS[training.index]
+                self.field_note(screen, f"{training.index+1} / {len(DRILLS)}   ·   {title}", detail)
+            self.text(screen, "Enter   Skip this drill       Esc   Leave tutorial", (48, 758), MUTED, self.small)
             return
         # A hanging seal, a room heading, and a separate objective cartouche.
         pygame.draw.polygon(screen, RED, [(27, 0), (72, 0), (72, 83), (50, 72), (27, 83)])
@@ -595,21 +620,31 @@ class Renderer:
             for y, label in ((11, "You"), (32, "Enemy"), (53, "Chest"), (74, "Exit")):
                 UI.text(screen, label, (1190, y), 17, PAPER)
             UI.text(screen, "Tab  Map", (1169, 100), 18, MUTED)
-        if world.reading.trial == "regroup" and not world.room.gates_cleared and world.elapsed < 12:
-            hint = "Single-shot patrol  ·  " + TRIAL_HINTS["regroup"]
-        elif world.reading.trial and any(e.alive and e.ward for e in world.enemies):
-            hint = "Mint ring  ·  " + TRIAL_HINTS[world.reading.trial]
-        self.text(screen, hint, (48, 132), PAPER, self.small)
-        self.text(screen, "WASD  Move    ·    Space  Dash / run", (48, 758), PAPER, self.small)
+        if world.time < world.counter_hint_until:
+            self.field_note(screen, "Guard counter", world.counter_hint)
+        elif getattr(world, "reward_notice", ""):
+            self.field_note(screen, "Scrolls", world.reward_notice)
+        elif world.elapsed < 4:
+            effect = {"snow": "Release movement early. Ice takes longer to brake.",
+                      "wind": "Gusts bend shots. Watch the wind arrow before throwing.",
+                      "bamboo": "Slash through bamboo cover to open a path.",
+                      "marsh": "Move into the mist to reveal the next guard.",
+                      "grounds": "Firm footing and open sightlines."}
+            self.field_note(screen, BIOME_NAMES[world.room.biome], effect[world.room.biome])
+        elif world.reading.trial and world.elapsed < 9 and not world.room.gates_cleared:
+            self.field_note(screen, "Next patrol", TRIAL_HINTS[world.reading.trial])
+        if not world.developer_view:
+            self.text(screen, self._objective(world) if world.elapsed < 4 else hint, (32, 758), PAPER, self.small)
         if getattr(world, "developer_view", False):
             traits = world.journey.scores()
             line = (f"Fortitude  {traits['fortitude']}     Adaptability  {traits['adaptability']}"
                     f"     Risk taking  {traits['risk_taking']}")
             self.text(screen, line, (380, 758), MINT, self.small)
-            remaining = world.reading.recovery_until - world.time
-            feedback = (f"Recovery  {remaining:.1f}s left" if remaining >= 0
+            deadline = world.reading.pressure_until if world.reading.rules >= 8 else world.reading.recovery_until
+            remaining = deadline - world.time
+            feedback = (f"Pressure  {remaining:.1f}s left" if remaining >= 0
                         else world.reading.reasons.get("fortitude", ""))
-            self.text(screen, feedback, (380, 734), MINT, self.small)
+            self.text(screen, feedback, (380, 778), MINT, self.small)
         self.text(screen, "Esc  Pause", (896, 758), PAPER, self.small)
 
     def _objective(self, world):

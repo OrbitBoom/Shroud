@@ -186,19 +186,43 @@ def test_tutorial_teaches_actions_and_stays_outside_profile(game, tmp_path):
         game.menu.focus = game.menu.options().index("Tutorial")
         game.menu_input([key(pygame.K_RETURN)])
         world = game.world
+        lesson = world.tutorial
         assert world.practice and not world.caches and not any(e.shooting for e in world.enemies)
-        for _ in range(40):
-            world.step(.01, InputFrame(movement=pygame.Vector2(1, 0)))
-        assert world.lesson == 1
-        world.step(.01, InputFrame(commands=[Command("slash")]))
-        assert world.lesson == 2
-        for _ in range(60):
+        def until(stage, controls=InputFrame()):
+            for _ in range(600):
+                if lesson.stage == stage:
+                    return
+                world.step(.01, controls)
+            pytest.fail(f"Stuck at {lesson.stage} on the way to {stage}")
+
+        until("Blade", InputFrame(movement=pygame.Vector2(1, 0)))
+        until("Shuriken", InputFrame(commands=[Command("slash")]))
+        until("Sprint", InputFrame(commands=[Command("throw")]))
+        until("Dash", InputFrame(movement=pygame.Vector2(1, 0), sprint=True))
+        until("Shadow Echo", InputFrame(commands=[Command("dash")]))
+        until("Deflect", InputFrame(commands=[Command("slash")]))
+        for _ in range(400):
             world.step(.01, InputFrame())
-        world.step(.01, InputFrame(commands=[Command("throw")]))
-        assert world.lesson == 3 and len(world.caches) == 1
+        assert world.player.health == world.player.max_health and lesson.stage == "Deflect"
+        for _ in range(500):
+            incoming = any(p.team == "enemy" and p.position.distance_to(world.player.position) < 75
+                           for p in world.projectiles)
+            commands = [Command("slash", pygame.Vector2(-1, 0))] if incoming else []
+            world.step(.01, InputFrame(commands=commands))
+            if lesson.stage == "Block with cover":
+                break
+        assert lesson.stage == "Block with cover" and world.stats["deflections"] >= 1
+        for _ in range(33):
+            world.step(.01, InputFrame(movement=pygame.Vector2(0, -1)))
+        until("Break a ward")
+        until("Technique", InputFrame(commands=[Command("throw", pygame.Vector2(-1, 0))]))
         game.reward_input([key(pygame.K_e)])
         assert set(game.choice.cache.offers) == {"sharpening", "reach"}
         game.reward_input([key(pygame.K_1), key(pygame.K_RETURN)])
+        until("Burst")
+        game.reward_input([key(pygame.K_e)])
+        world.step(.01, InputFrame())
+        assert lesson.done and not world.reading.votes
         game.run(1)
         assert game.menu.page == "trained" and store.run is None
         game.menu_input([key(pygame.K_RETURN)])
@@ -241,6 +265,8 @@ def test_finished_journey_shows_run_result_and_journals_it(game):
         game.load("training_01", biome_override="grounds", length=1)
         game.menu_open = False
         for enemy in game.world.enemies:
+            if enemy.shooting:
+                game.world.reading.approach("slash", 65, game.world.time, enemy.entity_id)
             deal_damage(game.world, enemy, 100, "slash")
         game.world.player.position = pygame.Vector2(game.world.room.exit_rect.center)
         game.world.step(.01, InputFrame())
@@ -248,7 +274,7 @@ def test_finished_journey_shows_run_result_and_journals_it(game):
         assert game.menu.page == "finished"
         assert game.menu.result == store.last_result()
         assert game.menu.result["score"] == 100
-        assert game.menu.result["traits"] == dict(fortitude=60, adaptability=50, risk_taking=55)
+        assert game.menu.result["traits"] == dict(fortitude=50, adaptability=50, risk_taking=75)
         game.menu_input([key(pygame.K_RETURN)])
         assert game.menu.page == "difficulty"
     finally:

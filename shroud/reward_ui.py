@@ -95,51 +95,37 @@ class RewardUI:
             screen.blit(cue, cue.get_rect(center=(point.x - 38, point.y - 18)))
             self.text(screen, "E  Open cache", (point.x, point.y + 30), MINT, self.small, True)
 
-    def status(self, screen, world, paused=False, notice=""):
+    def status(self, screen, world, paused=False):
         rewards = world.rewards
-        # Fixed rows leave the existing objective and controls in their own space.
-        pygame.draw.rect(screen, INK, (0, 688, 1280, 49))
-        if world.practice:
+        if not rewards.ranks and not (rewards.active or rewards.stored or rewards.expired_time):
             return
-        if world.difficulty == "gentle":
-            for key in rewards.ranks:
-                self.text(screen, REWARDS[key].name + "   ·   " + TECHNIQUE_HELP[key], (32, 697))
-            return
-        x, hover = 32, ""
-        for key, definition in REWARDS.items():
-            if definition.category != "technique":
-                continue
-            rank = rewards.ranks.get(key, 0)
-            if not rank: continue
-            pygame.draw.rect(screen, PAPER if rank else MUTED, (x, 691, 24, 24))
-            screen.blit(self.small_icons[key], (x, 691))
-            self.text(screen, RANKS[rank], (x + 28, 697), PAPER, self.small)
-            if pygame.Rect(x, 691, 60, 24).collidepoint(getattr(self,"pointer",pygame.mouse.get_pos())):
-                hover = f"{definition.name}   ·   {TECHNIQUE_HELP[key]}"
-            x += 66
-        self.text(screen, "P Details", (560, 697), MUTED, self.small)
-        if rewards.active:
-            state = f"{'PAUSED' if paused else 'ACTIVE'}  {REWARDS[rewards.active].name}  {rewards.remaining:.1f}s"
+        pygame.draw.rect(screen, INK, (0, 688, 1280, 65))
+        pygame.draw.line(screen, (82, 96, 81), (32, 690), (1248, 690))
+        for i, (key, rank) in enumerate(rewards.ranks.items()):
+            x, y = 32 + (i % 4) * 190, 696 + (i // 4) * 27
+            screen.blit(self.small_icons[key], (x, y))
+            UI.text(screen, f"{REWARDS[key].name} {RANKS[rank]}", (x+30, y), 18, PAPER)
+        x = 804
+        key = rewards.active or rewards.stored
+        if key:
+            screen.blit(self.small_icons[key], (x, 699))
+            activation = {"gentle": "Auto", "balanced": "E", "demanding": "Q"}[world.difficulty]
+            if rewards.active:
+                label = f"{REWARDS[key].name}   ·   {rewards.remaining:.1f}s"
+                if paused:
+                    label += "   ·   Paused"
+                pygame.draw.rect(screen, (67, 78, 69), (x+32, 730, 170, 3))
+                pygame.draw.rect(screen, MINT, (x+32, 730, round(170*rewards.remaining/10), 3))
+                if rewards.stored:
+                    UI.text(screen, f"Stored: {REWARDS[rewards.stored].name}", (x+215, 724), 17, PAPER)
+                if key == "flow":
+                    next_move = {"slash": "Throw next", "throw": "Slash next"}.get(rewards.flow_previous, "Alternate attacks")
+                    UI.text(screen, next_move, (x+215, 697), 18, MINT)
+            else:
+                label = f"{REWARDS[key].name}   ·   {activation} to use" if activation != "Auto" else f"{REWARDS[key].name}   ·   Automatic"
+            UI.text(screen, label, (x+32, 696), 22, MINT)
         elif rewards.expired_time > 0:
-            state = f"EXPIRED  {REWARDS[rewards.expired].name}"
-        else:
-            state = "STORED" if rewards.stored else "BURST"
-        key = {"gentle": "Auto", "balanced": "E", "demanding": "Q"}[world.difficulty]
-        stored = f"{key}  {REWARDS[rewards.stored].name}" if rewards.stored else "No burst stored"
-        if rewards.active and rewards.stored:
-            stored += " (waiting)"
-        icon_key = rewards.active or rewards.stored
-        if icon_key:
-            pygame.draw.rect(screen, PAPER, (640, 691, 24, 24))
-            screen.blit(self.small_icons[icon_key], (640, 691))
-        self.text(screen, state + "  |  " + stored, (670, 697), MINT, self.small)
-        cache = nearby_cache(world)
-        message = hover or notice or (f"E  Open {cache.category} cache / choose one scroll" if cache else "")
-        self.text(screen, message, (32, 719), MUTED, self.small)
-        if rewards.active == "flow":
-            next_action = "throw" if rewards.flow_previous == "slash" else "slash"
-            hint = f"FLOW: next {next_action.upper()} +40%" if rewards.flow_previous else "FLOW: first attack sets sequence"
-            self.text(screen, hint, (936, 719), MINT, self.small)
+            UI.text(screen, f"{REWARDS[rewards.expired].name} expired", (x, 698), 20, MUTED)
 
     def button(self, screen, rect, text, enabled=True):
         pygame.draw.rect(screen, MINT if enabled else (76, 91, 83), rect, border_radius=4)
@@ -152,7 +138,9 @@ class RewardUI:
         screen.blit(shade, (0, 0))
         rewards = world.rewards
         self.text(screen, "Choose a scroll", (640, 142), font=self.title, center=True)
-        self.text(screen, "Choose one for this journey.", (640, 184), MUTED, center=True)
+        category = choice.cache.category
+        instruction = "Equip one technique. It carries to the next map." if category == "technique" else "Store one burst for a ten-second effect."
+        self.text(screen, instruction, (640, 184), MUTED, center=True)
         for index, (key, rect) in enumerate(zip(choice.cache.offers, card_rects())):
             definition = REWARDS[key]
             screen.blit(self.images["ui_scroll_card_background"], rect)
@@ -164,30 +152,22 @@ class RewardUI:
                 screen.blit(self.images["ui_selection_border"], rect.inflate(16, 16))
             icon = self.images[f"icon_{key}"]
             screen.blit(icon, icon.get_rect(center=(rect.centerx, rect.y + 84)))
-            self.text(screen, f"{index + 1}  {definition.name}", (rect.centerx, rect.y + 145), INK, center=True)
+            paper = pygame.Rect(rect.x+17, rect.y+125, rect.w-34, 210)
+            pygame.draw.rect(screen, (230, 220, 190), paper, border_radius=3)
+            self.text(screen, f"{index + 1}  {definition.name}", (rect.centerx, rect.y + 150), INK, center=True)
             if definition.category == "technique":
                 rank = rewards.ranks.get(key, 0)
                 current, upgraded = rewards.preview(key)
-                if world.difficulty != "demanding":
-                    self.wrapped(screen, TECHNIQUE_HELP[key], pygame.Rect(rect.x+36, rect.y+190, 264, 80))
-                    if choice.selected == index:
-                        self.text(screen, "Selected", (rect.centerx, rect.y+309), INK, self.small, True)
-                    continue
-                lines = [f"Rank {RANKS[rank]}  ->  {RANKS[min(3, rank + 1)]}",
-                         f"{STAT_LABELS[definition.stat]} {bonus_text(key, min(3, rank + 1))} total",
-                         f"{value_text(key, current)}  ->  {value_text(key, upgraded)}",
-                         TECHNIQUE_HELP[key]]
-                if key == "sharpening":
-                    lines[2] = "Quick slash: " + lines[2]
-                self.wrapped(screen, lines.pop(), pygame.Rect(rect.x+30, rect.y+258, 276, 65))
-                for offset, line in enumerate(lines):
-                    self.text(screen, line, (rect.centerx, rect.y + 185 + offset * 30), INK, self.small, True)
+                self.wrapped(screen, TECHNIQUE_HELP[key], pygame.Rect(rect.x+37, rect.y+176, 262, 65))
+                self.text(screen, STAT_LABELS[definition.stat], (rect.centerx, rect.y+249), INK, self.small, True)
+                self.text(screen, f"{value_text(key, current)}  →  {value_text(key, upgraded)}",
+                          (rect.centerx, rect.y+277), INK, center=True)
             else:
                 self.text(screen, "One charge  /  10 seconds", (rect.centerx, rect.y + 185), INK, self.small, True)
                 self.wrapped(screen, definition.description, pygame.Rect(rect.x + 34, rect.y + 212, 268, 90))
                 self.text(screen, {"gentle":"Activates when an enemy aims", "balanced":"Store now · E to activate", "demanding":"Store now · Q to activate"}[world.difficulty], (rect.centerx, rect.y + 309), INK, self.small, True)
             if definition.category == "technique":
-                label = "Selected" if choice.selected == index else ""
+                label = f"Rank {RANKS[rank+1]}" + ("   ·   Selected" if choice.selected == index else "")
                 self.text(screen, label, (rect.centerx, rect.y + 309), INK, self.small, True)
         message = choice.message or ("Click a scroll or press 1 or 2." if choice.selected is None else "Press Enter or click Take scroll.")
         if choice.replacing:

@@ -200,7 +200,10 @@ class ProfileStore:
                               enemy_roles=details.get("enemy_roles"), roster=reading.get("roster"))
                 for key in ("level", "level_number", "biome", "difficulty"):
                     sample[key] = context[key]
-                for key in ("trial", "attacks", "melee", "distant", "throws", "aimed_bolts", "dodges", "injuries", "deaths"):
+                for key in ("trial", "attacks", "attacks_by_weapon", "hits_by_weapon", "damage_by_weapon", "melee",
+                            "distant", "throws", "aimed_bolts", "dodges", "injuries", "deaths", "planned_rooms",
+                            "pressure_counts", "enemy_responses", "evidence_weight", "ward_misses", "ward_answered",
+                            "ward_after_hint"):
                     sample[key] = reading.get(key)
                 sample["point_adjustments"] = reading.get("adjustments")
                 sample["branch_index"] = reading.get("branch")

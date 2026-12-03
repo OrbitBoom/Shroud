@@ -12,3 +12,8 @@ __pycache__/
 # Retain exclusions for old paths to prevent accidental reintroduction.
 CODE_WALKTHROUGH.local.md
 /.github-upload/
+
+# Private playtester exports and local player saves.
+/playtests/
+shroud-playtest-*.json
+*.sqlite3*

@@ -24,10 +24,20 @@ class PlayerSlots:
         self.db.execute("""CREATE TABLE IF NOT EXISTS finished_runs(
             id INTEGER PRIMARY KEY, player_id INTEGER NOT NULL, report TEXT NOT NULL)""")
 
-    def recent_traits(self, player_id):
-        rows = self.db.execute("SELECT report FROM finished_runs WHERE player_id=? ORDER BY id DESC LIMIT 3",
+    def recent_traits(self, player_id, rules=None):
+        rows = self.db.execute("SELECT report FROM finished_runs WHERE player_id=? ORDER BY id DESC",
                                (player_id,))
-        return [json.loads(row[0])["result"]["traits"] for row in rows]
+        recent = []
+        for row in rows:
+            report = json.loads(row[0])
+            version = report.get("rules", 6)
+            if rules is None:
+                rules = version
+            if version == rules:
+                recent.append(report["result"]["traits"])
+                if len(recent) == 3:
+                    break
+        return recent
 
     def export_runs(self, player_id):
         rows = self.db.execute("SELECT report FROM finished_runs WHERE player_id=? ORDER BY id", (player_id,))
@@ -63,6 +73,7 @@ class PlayerSlots:
         return row["revision"], json.loads(row["checkpoint"] or "null"), json.loads(row["last_result"] or "null")
 
     def write(self, player_id, revision, checkpoint, result=None, *, report=None):
+        # Save the checkpoint and finished run together so a failed save can be retried.
         with self.db:
             update = self.db.execute("""UPDATE players SET revision=revision+1, checkpoint=?,
                 last_result=coalesce(?,last_result) WHERE id=? AND revision=?""",

@@ -1,5 +1,7 @@
 SHROUD
-Ready-to-run Windows and Mac downloads: https://github.com/OrbitBoom/Shroud/releases/latest
+Published playtest downloads (v0.1.1)
+Mac  https://github.com/OrbitBoom/Shroud/releases/download/playtest-v0.1.1/Shroud-Mac.zip
+Windows  https://github.com/OrbitBoom/Shroud/releases/download/playtest-v0.1.1/Shroud-Windows.zip
 
 These instructions are for running from the source ZIP.
 Install Python 3.10 or newer from python.org if needed.
@@ -16,6 +18,7 @@ python3 -m venv .venv
 .venv/bin/python main.py --seed 30
 
 Next time run only the last line for your system.
-For the playtest, use one fresh named profile and Balanced. Play naturally.
-Quit and reopen between journeys. After three finishes choose My profile,
-then Export playtest data. The JSON appears in the folder you launched from.
+Create a named profile. Open Tutorial to try the controls. Under Play, choose
+two maps and Balanced for a short journey with moving guards and a terrain change.
+One finish gives you a result. From My profile choose Export playtest data
+to save the JSON in the folder where you launched this source version.

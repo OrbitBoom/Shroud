@@ -44,6 +44,11 @@ def restore_scene(game, saved):
         world.history.status = "death"
     for key in ("time", "elapsed", "biome_elapsed", "route_state", "stats", "complete", "checkpoint"):
         setattr(world, key, saved[key])
+    if world.reading.rules >= 9 and not world.complete:
+        # Bolts and guard warnings restart on load. Only a fresh warning can be answered.
+        world.reading.pressure_until = -1
+        if not world.reading.ward_answered:
+            world.reading.ward_hint_serial = None
     world.refuge_defeats = saved.get("refuge_defeats")
     for enemy, saved_enemy in zip(world.enemies, saved["enemies"], strict=True):
         enemy.health, enemy.ward = saved_enemy[:2]

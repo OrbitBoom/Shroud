@@ -30,6 +30,7 @@ class Enemy(Entity):
         self.role = "ninja"
         self.home = position.copy()
         self.moving = False
+        self.retreating = False
         self.locked_target = position.copy()
 
     def configure(self, role):
@@ -39,6 +40,7 @@ class Enemy(Entity):
 
     def reposition(self, room, player, dt):
         self.moving = False
+        self.retreating = False
         offset = player - self.position
         distance = offset.length()
         if not self.alive or not self.shooting or (self.state == EnemyState.ATTACK and self.role != "skirmisher") or not 0 < distance <= S.ENEMY_ACTIVATION_RANGE:
@@ -57,6 +59,7 @@ class Enemy(Entity):
         step = (desired - self.position).clamp_magnitude(abs(speed) * dt)
         moved = room.move(self.position, step, self.radius)
         self.moving = moved.distance_squared_to(self.position) > .00001
+        self.retreating = self.moving and speed < 0 and (moved - self.position).dot(offset) < 0
         self.position = moved
 
     def shot_angles(self):

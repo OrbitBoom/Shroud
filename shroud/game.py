@@ -8,7 +8,7 @@ from pygame import Vector2
 from shroud import settings as S
 from shroud.player import Player, PlayerState, Command, InputFrame, ShadowEcho, EchoState
 from shroud.enemy import Enemy, EnemyState
-from shroud.combat import Projectile, deal_damage, in_arc, resolve_melee, resolve_projectiles
+from shroud.combat import Projectile, deal_damage, in_arc, segment_circle, resolve_melee, resolve_projectiles
 from shroud.drawing import Renderer
 from shroud.rewards import RunRewards, Choice, load_caches, nearby_cache
 from shroud.history import RunHistory
@@ -16,9 +16,10 @@ from shroud.interface import Menu, DIFFICULTIES
 from shroud.desktop import Desktop
 from shroud.level import Camera, Room
 from shroud.campaign import LEVEL_IDS, BIOME_IDS, SELECTOR_ROWS, load_level, Run
-from shroud.journey import Journey, RoomReading, TRIAL_HINTS, TRIAL_REASONS
+from shroud.journey import CLOSE_DISTANCE, Journey, RoomReading, TRIAL_HINTS, TRIAL_REASONS
 from shroud.save_slots import SaveConflict
 from shroud import checkpoint
+from shroud.tutorial import Tutorial
 
 class EventBus:
     """Synchronous callbacks; RunHistory optionally retains detached event snapshots."""
@@ -102,14 +103,6 @@ class Impact:
     remaining: float = 0.32
 
 
-PRACTICE_HINTS = (
-    "Walk a few steps with W, A, S or D.",
-    "Aim with the mouse. Click and release the left button to slash.",
-    "Click and release the right mouse button to throw a shuriken.",
-    "Press E by the chest. Pick the scroll you like and confirm.",
-)
-
-
 class Sandbox:
     def __init__(self, events: EventBus | None = None, room=None, rewards=None, history=None, progress=(1, 1), difficulty="balanced", practice=False, reading=None, developer_view=False) -> None:
         self.events = events if events is not None else EventBus()
@@ -120,7 +113,8 @@ class Sandbox:
         self.run_position, self.run_length = progress
         self.practice = practice
         self.developer_view = developer_view
-        self.reading = reading or RoomReading(self.room.data["id"] if self.room.data else "arena")
+        self.reading = reading or RoomReading(self.room.data["id"] if self.room.data else "arena",
+                                               planned_rooms=self.run_length)
         self.difficulty = difficulty
         self.events.subscribe("reward_confirmed", self.score_power_choice)
         self.history.attach(self)
@@ -132,7 +126,6 @@ class Sandbox:
             self.sample_area(force=True)
             self.history.clear(reason)
             self.reading.reset_attempt()
-        self.lesson = 0
         self.caches = load_caches(self.room.data)
         if self.room.data and self.room.data["id"] == "training_01":
             if self.difficulty == "gentle":
@@ -193,6 +186,10 @@ class Sandbox:
                     ward = ""
         self.room.open_gates.clear()
         self.room.refresh_gates(self.enemies)
+        self.tutorial = Tutorial(self) if self.practice else None
+        self.counter_attempts = {}
+        self.counter_hint = ""
+        self.counter_hint_until = 0.0
         self.elapsed = 0.0
         self.complete = False
         self.stats = {"targets": 0, "damage": 0, "deflections": 0, "echo_hits": 0}
@@ -208,10 +205,6 @@ class Sandbox:
     @property
     def assessed(self):
         return not self.practice and not self.history.developer
-
-    @property
-    def practice_hint(self):
-        return PRACTICE_HINTS[self.lesson]
 
     def observe(self, name, **details):
         if self.history.recording or name in ("route_offered", "route_taken", "level_completed"):
@@ -320,6 +313,17 @@ class Sandbox:
                     self.reading.branch = index
                     break
 
+    def hint_after_repeat(self, enemy, kind, message):
+        key = (enemy.entity_id, kind)
+        count = self.counter_attempts.get(key, 0) + 1
+        self.counter_attempts[key] = count
+        if count >= 2:
+            self.counter_hint = message
+            self.counter_hint_until = self.time + 5
+            if kind == "ward" and self.reading.rules >= 9 and self.reading.ward_hint_serial is None:
+                # Ignore shots that were already in flight when help appeared.
+                self.reading.ward_hint_serial = self.history.action_serial
+
     def observe_attack(self, action, captured):
         player = self.player
         reach = (captured.max_range + 24 if action == "throw" else
@@ -328,20 +332,86 @@ class Sandbox:
         for enemy in self.enemies:
             offset = enemy.position - player.position
             distance = offset.length()
-            if (enemy.alive and enemy.shooting and distance <= reach + enemy.radius
-                    and player.facing.dot(offset) >= distance * .65
-                    and self.room.rules.visible_enemy(player.position, enemy.position)
-                    and not self.room.projectile_blocked(player.position, enemy.position, 0)):
-                candidates.append((distance, enemy.entity_id, enemy))
+            in_reach = distance <= reach + enemy.radius
+            chasing = enemy.role == "skirmisher" and action != "throw" and distance < 235
+            if (not enemy.alive or not enemy.shooting or not (in_reach or chasing)
+                    or player.facing.dot(offset) < distance * .65
+                    or not self.room.rules.visible_enemy(player.position, enemy.position)):
+                continue
+            if self.reading.rules >= 9:
+                blocked = self.room.projectile_contact(player.position, enemy.position, 0) is not None
+            else:
+                blocked = self.room.projectile_blocked(player.position, enemy.position, 0)
+            if not blocked:
+                candidates.append((not in_reach, distance, enemy.entity_id, enemy))
         if candidates:
-            distance, _, enemy = min(candidates)
-            if not enemy.ward:
-                self.reading.approach("shuriken" if action == "throw" else action, distance, self.time)
+            outside_reach, distance, _, enemy = min(candidates)
+            if self.reading.rules >= 9 and not enemy.ward:
+                if enemy.role == "skirmisher" and self.difficulty != "gentle":
+                    if action != "throw" and distance < 235 and enemy.retreating:
+                        self.reading.enemy_response(enemy.entity_id, False, "retreating guard")
+                    elif action == "throw" and distance >= CLOSE_DISTANCE and not outside_reach:
+                        self.reading.enemy_response(enemy.entity_id, True, "retreating guard")
+                elif enemy.role in ("deflector", "tank") and action != "throw" and not outside_reach:
+                    self.reading.enemy_response(enemy.entity_id, True, enemy.role)
+            if enemy.role == "skirmisher" and not enemy.ward and action != "throw" and self.difficulty != "gentle":
+                if self.reading.rules == 8:
+                    self.reading.pursue_runner(enemy.entity_id)
+                if self.reading.rules < 9 or enemy.retreating:
+                    self.hint_after_repeat(enemy, "pursuit", "This guard retreats. Aim ahead and throw a shuriken.")
+            if not enemy.ward and not outside_reach:
+                self.reading.approach("shuriken" if action == "throw" else action, distance, self.time, enemy.entity_id)
+            elif enemy.ward and not outside_reach and self.reading.rules >= 9:
+                self.reading.pressure_attack(self.time)
+
+    def track_pressure(self, before, movement, dt):
+        reading = self.reading
+        if reading.rules == 8 and movement.length_squared():
+            threats = (e for e in self.enemies if e.alive and e.shooting
+                       and self.room.rules.visible_enemy(before, e.position)
+                       and before.distance_to(e.position) <= S.ENEMY_ACTIVATION_RANGE
+                       and not self.room.projectile_blocked(before, e.position, 0))
+            nearest = min(threats, key=lambda e: before.distance_squared_to(e.position), default=None)
+            if nearest and (before - nearest.position).dot(self.player.position - before) > 0:
+                self.reading.withdrawing += dt
+        if reading.rules < 9:
+            return
+        guard = next((e for e in self.enemies if e.entity_id == reading.pressure_guard), None)
+        if not guard or not guard.alive or not self.player.alive or self.rewards.active == "smoke_veil":
+            reading.pressure_until = -1
+            return
+        origin = Vector2(reading.pressure_origin)
+        position = self.player.position
+        away = position - origin
+        if self.room.projectile_contact(origin, position, 6) is not None:
+            reading.covered += dt
+            if reading.covered >= .35:
+                reading.answer_pressure("cover")
+            return
+        reading.covered = 0
+        if (self.room.rules.visible_enemy(position, guard.position) and away.length_squared() <= S.SHURIKEN_RANGE ** 2
+                and movement.dot(away) > .6 * away.length()
+                and (position - before).dot(away) > 0):
+            reading.withdrawing += dt
+
+    def observe_guard_attempt(self):
+        player = self.player
+        for bolt in self.projectiles:
+            if bolt.team != "enemy" or bolt.source_id is None:
+                continue
+            if player.facing.dot(bolt.position - player.position) <= 0:
+                continue
+            end = bolt.position + bolt.velocity * .24
+            arrives = segment_circle(bolt.position, end, player.position, player.radius + bolt.radius)
+            if arrives is not None and not self.room.projectile_contact(bolt.position, bolt.position.lerp(end, arrives), bolt.radius):
+                self.reading.answer_pressure("guard")
+                break
 
     def step(self, dt: float, inputs: InputFrame) -> None:
         if dt <= 0 or self.complete:
             return
         self.time += dt
+        self.reading.finish_pressure(self.time)
         if self.history.status == "playing":
             self.history.elapsed += dt
         self.biome_elapsed += dt
@@ -374,6 +444,11 @@ class Sandbox:
         if action:
             captured = self.player.projectile if action == "throw" else self.player.attack
             if self.assessed:
+                if self.reading.rules >= 9 and self.reading.pressure_until >= self.time:
+                    if action in ("slash", "throw"):
+                        self.reading.pressure_attempted = True
+                    if action == "slash":
+                        self.observe_guard_attempt()
                 self.observe_attack(action, captured)
             captured.action_id = self.history.next_action()
             name = {"slash": "player_slash", "dash": "player_dash", "throw": "player_throw_shuriken"}[action]
@@ -396,17 +471,8 @@ class Sandbox:
         before = self.player.position.copy()
         displacement = self.player.velocity * dt
         self.player.position = self.room.move(before, displacement, self.player.radius)
-        if self.practice:
-            if self.lesson == 0 and self.player.position.distance_to(self.room.spawn) >= 48:
-                self.lesson = 1
-            elif self.lesson == 1 and action == "slash":
-                self.lesson = 2
-            elif self.lesson == 2 and action == "throw":
-                self.lesson = 3
-                chest = load_caches(self.room.data)[0]
-                chest.position = self.player.position.copy()
-                chest.pool = ("reach", "sharpening")
-                self.caches = [chest]
+        if self.assessed and self.reading.pressure_until >= self.time:
+            self.track_pressure(before, inputs.movement, dt)
         for axis in (0, 1):
             if abs(self.player.position[axis] - before[axis] - displacement[axis]) > .001:
                 self.player.velocity[axis] = 0  # No stored ice momentum pushing into a wall.
@@ -422,11 +488,17 @@ class Sandbox:
             can_attack = self.player.alive and self.rewards.active != "smoke_veil" and self.room.rules.visible_enemy(self.player.position, enemy.position)
             if self.room.data and can_attack:
                 can_attack = not self.room.projectile_blocked(enemy.position, self.player.position, 0)
-            if self.room.data and self.room.data.get("enemies") and can_attack and self.difficulty != "gentle":
+            if self.room.data and self.room.data.get("enemies") and can_attack and self.difficulty != "gentle" and not self.practice:
                 enemy.reposition(self.room, self.player.position, dt)
+            else:
+                enemy.retreating = False
             previous_state = enemy.state
             projectile = enemy.tick(dt, self.player.position, can_attack)
-            if self.history.recording and enemy.state == EnemyState.ATTACK and previous_state != enemy.state:
+            warning = enemy.state == EnemyState.ATTACK and previous_state != enemy.state
+            if (warning and self.assessed and self.reading.rules >= 9 and self.reading.pressure_until < 0
+                    and self.room.projectile_contact(enemy.position, self.player.position, 6) is None):
+                self.reading.open_pressure(self.time, enemy.entity_id, enemy.position)
+            if self.history.recording and warning:
                 reach = self.rewards.effective()
                 distance = self.player.position.distance_to(enemy.position)
                 slash_ready = self.player.cooldowns["slash"] == 0 and distance <= reach.slash_reach + enemy.radius
@@ -442,6 +514,9 @@ class Sandbox:
                     and in_arc(enemy.position, enemy.aim, self.player.position, self.player.radius, 105)):
                 deal_damage(self, self.player, 2, "heavy_strike", "enemy")
             if projectile:
+                projectile.source_id = enemy.entity_id
+                if self.practice:
+                    projectile.damage = 0
                 if self.assessed:
                     projectile.aimed_at = enemy.locked_target.copy()
                     self.reading.aimed_bolts += 1
@@ -452,10 +527,12 @@ class Sandbox:
                         direction = enemy.aim.rotate(angle)
                         self.projectiles.append(Projectile(enemy.position + direction * 30,
                             projectile.velocity.rotate(angle), projectile.damage, "enemy",
-                            projectile.max_range, "bolt", projectile.radius))
+                            projectile.max_range, "bolt", projectile.radius, source_id=enemy.entity_id))
         if self.history.recording:
             self.before_move = before
         resolve_projectiles(self, dt)
+        if self.tutorial:
+            self.tutorial.update(self, action, dt)
         self.update_checkpoint()
         was_haste = self.rewards.active == "haste"
         self.rewards.tick(dt, self.events)
@@ -471,13 +548,15 @@ class Sandbox:
               and self.room.gates_cleared):
             self.sample_area(force=True)
             self.complete = True
-            if self.assessed and not self.reading.cleared and self.reading.injuries == 0:
+            if self.reading.rules >= 9:
+                self.reading.pressure_until = -1
+            if self.assessed and self.reading.rules < 8 and not self.reading.cleared and self.reading.injuries == 0:
                 self.reading.adjust("fortitude", 10, "Cleared the map without taking damage (+10).")
             self.reading.cleared = True
             journey = getattr(self, "journey", None)
             if self.assessed and journey and len(journey.rooms) >= 2:
                 self.reading.assess_range_switch(journey.rooms[-2])
-            self.observe("level_completed", journey_rules=6, reading=asdict(self.reading),
+            self.observe("level_completed", journey_rules=self.reading.rules, reading=asdict(self.reading),
                          enemy_roles=[e.role for e in self.enemies if e.shooting])
             self.player.cancel_hold()
             self.player.buffered = None
@@ -533,12 +612,12 @@ class Game:
         self.choice = None
         self.reward_notice = ""
         self.reward_notice_time = 0.0
-        self.run_length = run_length
+        self.menu.run_length = self.run_length = run_length
         self.launch_biome = biome
         self.biome_override = biome
         self.run_state = Run(run_length, first=level_id, rng=self.run_rng, biome=biome)
         self.journey = Journey()
-        self.journey.enter(self.run_state.current)
+        self.journey.enter(self.run_state.current, planned_rooms=run_length)
         self.input = InputHandler()
         self.debug = False
         self._load_current()
@@ -596,7 +675,7 @@ class Game:
         previous_history = self.history
         previous_journey = self.journey
         self.journey = Journey()
-        self.journey.enter(new_run.current)
+        self.journey.enter(new_run.current, planned_rooms=len(new_run.level_ids))
         self.history = RunHistory()
         self.rewards = RunRewards(self.rewards.rng)
         self.run_state, self.biome_override = new_run, chosen
@@ -617,6 +696,7 @@ class Game:
 
     def level_cleared(self, payload):
         if self.world.assessed and self.run_state.following:
+            # Plan from the room just cleared so the result screen can preview the next challenge.
             trial = self.world.reading.next_trial()
             self.run_state.plan_next(trial)
             self.world.next_layout = load_level(self.run_state.following)["name"]
@@ -628,7 +708,7 @@ class Game:
         if not self.world.complete or self.run_state.following is None:
             return False
         self.run_state.index += 1
-        self.journey.enter(self.run_state.current, self.world.reading.next_trial() if self.world.assessed else "")
+        self.journey.enter(self.run_state.current, self.world.reading.next_trial() if self.world.assessed else "", len(self.run_state.level_ids))
         try:
             self._load_current()
         except Exception:
@@ -670,7 +750,7 @@ class Game:
         try:
             report = None
             if finished:
-                report = dict(rules=6, difficulty=self.world.difficulty, developer=self.menu.developer,
+                report = dict(rules=self.world.reading.rules, difficulty=self.world.difficulty, developer=self.menu.developer,
                               result=result, rooms=self.journey.snapshot())
             self.revision = self.slots.write(self.player_id, self.revision, saved, result, report=report)
         except (sqlite3.Error, SaveConflict) as error:
@@ -698,6 +778,7 @@ class Game:
         self.menu.difficulty = saved["difficulty"]
         self.biome_override = saved["biome_override"]
         route = saved["layouts"]
+        self.menu.run_length = self.run_length = len(route)
         run = Run(len(route), first=route[0], rng=self.run_rng, biome=self.biome_override)
         run.level_ids, run.index = tuple(route), saved["index"]
         self.run_state = run
@@ -726,10 +807,10 @@ class Game:
         else:
             suffix = " activated / 10 seconds" if name == "burst_activated" else " expired"
         self.reward_notice = reward.name + suffix
-        if self.world.difficulty != "demanding" and reward.category == "technique":
+        if reward.category == "technique":
             from shroud.rewards import TECHNIQUE_HELP
-            self.reward_notice = TECHNIQUE_HELP[payload["reward"]]
-        self.reward_notice_time = 3.0
+            self.reward_notice += "  ·  " + TECHNIQUE_HELP[payload["reward"]]
+        self.reward_notice_time = 4.0
 
     def open_cache(self):
         self.reward_notice_time = 3.0
@@ -849,14 +930,15 @@ class Game:
             self.menu.back = page
             self.menu.message = ""
             if page == "finished":
-                self.menu.traits = self.menu.result["traits"].copy()
+                profile = self.menu.result
             elif self.saved and self.saved.get("version") == 1:
-                self.menu.traits = Journey.restore(self.saved["rooms"]).scores()
-            elif self.menu.last_result:
-                self.menu.traits = self.menu.last_result["traits"].copy()
+                profile = Journey.restore(self.saved["rooms"]).result()
             else:
-                self.menu.traits = Journey().scores()
-            self.menu.rolling = self.slots.recent_traits(self.player_id) if self.player_id is not None else []
+                profile = self.menu.last_result or {}
+            self.menu.traits = profile.get("traits", Journey().scores())
+            self.menu.profile_reasons = profile.get("reasons", {})
+            self.menu.room_changes = profile.get("room_changes", {})
+            self.menu.rolling = self.slots.recent_traits(self.player_id, profile.get("rules")) if self.player_id is not None else []
             self.menu.page = "profile"
         elif result == "Export playtest data":
             try:
@@ -878,7 +960,7 @@ class Game:
             if not self.practice:
                 self.practice_prior_biome = self.biome_override
             self.practice = True
-            self.menu.difficulty = "gentle"
+            self.menu.difficulty = "balanced"
             self.load("training_01", biome_override="grounds")
             self.menu_open = self.paused = False
         elif result in ("Play", "New journey"):
@@ -896,7 +978,9 @@ class Game:
             if self.practice:
                 self.biome_override = self.practice_prior_biome
                 self.practice = False
-            self.load('training_01', finale=True)
+            self.run_length = self.menu.run_length
+            opening = "temple_01" if self.run_length == 1 else "training_01"
+            self.load(opening, finale=True)
             self.menu_open = self.paused = False
         elif result == 'Continue':
             self.advance(); self.menu_open = self.paused = False
@@ -1025,7 +1109,9 @@ class Game:
                     blocked_frame = True
                     break
                 elif command.action == "confirm":
-                    if not self.world.player.alive:
+                    if self.practice:
+                        self.world.tutorial.advance(self.world)
+                    elif not self.world.player.alive:
                         self.world.retry_checkpoint()
                         self.renderer.reset()
                         self.camera.follow(self.world.player.position, 0, snap=True)
@@ -1041,6 +1127,7 @@ class Game:
                     pending.append(command)
             if (not blocked_frame and getattr(self, "choice", None) is None
                     and not self.paused and not self.selecting and not self.map_open and not self.world.complete):
+                # A slow frame can need several ticks. Only the first gets the queued presses.
                 accumulator += dt
                 while accumulator + 1e-9 >= S.SIMULATION_STEP:
                     aim = None
@@ -1058,7 +1145,8 @@ class Game:
             # Presentation clock only: opening art can animate while the choice pauses play.
             for cache in self.world.caches:
                 cache.opening = max(0.0, cache.opening - dt)
-            if getattr(self, "reward_notice_time", 0) > 0:
+            if (getattr(self, "reward_notice_time", 0) > 0 and not self.paused
+                    and not self.choice and not self.map_open and not self.selecting):
                 self.reward_notice_time = max(0.0, self.reward_notice_time - dt)
                 if self.reward_notice_time == 0:
                     self.reward_notice = ""
@@ -1066,6 +1154,7 @@ class Game:
                 self.world.shake = 0
                 self.renderer.trails.clear()
             if hasattr(self.renderer, "reward_ui"): self.renderer.reward_ui.pointer = self.desktop.point(pygame.mouse.get_pos()) if getattr(self,"desktop",None) else pygame.mouse.get_pos()
+            self.world.reward_notice = getattr(self, "reward_notice", "")
             self.renderer.draw(self.screen, self.world, self.debug, self.clock.get_fps(), self.paused)
             if self.selecting:
                 self.renderer.draw_selector(self.screen, self.selection, self.selector_biome)
@@ -1073,12 +1162,12 @@ class Game:
                 self.renderer.draw_map(self.screen, self.world)
             if hasattr(self.renderer, "reward_ui"):
                 modal = self.paused or self.selecting or self.map_open or self.world.complete or getattr(self, "choice", None) is not None
-                self.renderer.reward_ui.status(self.screen, self.world, modal, getattr(self, "reward_notice", ""))
+                self.renderer.reward_ui.status(self.screen, self.world, modal)
                 if getattr(self, "choice", None) is not None:
                     self.renderer.reward_ui.overlay(self.screen, self.world, self.choice)
                 elif self.paused and not self.selecting and not self.map_open:
                     self.renderer.reward_ui.details(self.screen, self.world)
-            if getattr(self, "practice", False) and not self.menu_open and any(c.claimed for c in self.world.caches):
+            if getattr(self, "practice", False) and not self.menu_open and self.world.tutorial.done:
                 self.menu.page, self.menu.focus = "trained", 0
                 self.menu_open = self.paused = True
             if getattr(self,"desktop",None) and not self.menu_open and (self.world.complete or not self.world.player.alive):

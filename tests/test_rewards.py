@@ -343,10 +343,11 @@ def test_pending_input_before_open_and_rendering_cannot_change_rewards(game, mon
     game.rewards.activate(game.world.events)
     labels = []
     ui = game.renderer.reward_ui
-    monkeypatch.setattr(ui, "text", lambda screen, text, *args, **kwargs: labels.append(text))
+    from shroud import interface
+    monkeypatch.setattr(interface, "text", lambda screen, text, *args, **kwargs: labels.append(text))
     before = (game.rewards.rng.getstate(), game.rewards.remaining, choice.cache.opening)
     for _ in range(10):
         ui.overlay(game.screen, game.world, choice)
         ui.status(game.screen, game.world, paused=True)
     assert before == (game.rewards.rng.getstate(), game.rewards.remaining, choice.cache.opening)
-    assert any("PAUSED" in label and "10.0s" in label for label in labels)
+    assert any("paused" in label.lower() and "10.0s" in label for label in labels)
