@@ -32,7 +32,8 @@ def test_every_planned_assignment_preserves_authored_anchors_and_targets():
     assert len({m['purpose'] for m in plan['maps']}) == 18
     for info in plan['maps']:
         choices = load_level(info['id']).get('choices', [])
-        assert info['decision'] == (choices[0] if choices else None)
+        decision = info['decision']
+        assert {key: choices[0][key] for key in decision} == decision
     assert {b['id'] for b in biomes} == set(BIOME_IDS)
     families = {e['id'] for e in enemies}
     assert len(families) == 5

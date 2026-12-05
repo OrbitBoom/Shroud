@@ -29,6 +29,8 @@ REWARDS = {
     "frenzy": Reward("Frenzy", "burst", description="Recover twice as fast. Slash and throw cooldowns fall by 35%."),
     "flow": Reward("Flow", "burst", description="Alternate slash and throw for +40% damage. Your first attack starts the chain."),
 }
+COMMIT_POWERS = {"sharpening", "quick_charge", "parry", "lingering_echo", "frenzy", "flow"}
+
 TECHNIQUE_HELP = {
     "sharpening": "Your sword hits harder.",
     "reach": "Your sword reaches farther.",
@@ -197,6 +199,7 @@ class Cache:
     offer_id: int | None = None
     offer_details: tuple | None = None
     pool: tuple | None = None
+    contrast_risk: bool = False
 
     def available(self, world):
         return not self.claimed and set(self.requires) <= world.room.open_gates
@@ -210,6 +213,11 @@ class Cache:
                 pool = [key for key in pool if key in self.pool]
             if len(pool) < 2:
                 return None  # Leave the cache usable if eligibility changes later.
+            if self.contrast_risk:
+                commit = [key for key in pool if key in COMMIT_POWERS]
+                safe = [key for key in pool if key not in COMMIT_POWERS]
+                if commit and safe:
+                    pool = [rewards.rng.choice(commit), rewards.rng.choice(safe)]
             self.offers = tuple(rewards.rng.sample(pool, 2))
             rewards.offer_serial += 1
             self.offer_id = rewards.offer_serial
@@ -276,6 +284,22 @@ class Choice:
 def load_caches(data):
     return [Cache(item["id"], item["category"], Vector2(item["position"]) * S.TILE_SIZE,
                   tuple(item.get("requires", []))) for item in (data or {}).get("caches", [])]
+
+
+def trail_cache(room, number, mastery, difficulty):
+    category = "technique" if number % 2 else "burst"
+    offsets = (Vector2(62, 0), Vector2(-62, 0), Vector2(0, 62), Vector2(0, -62))
+    position = next((room.spawn + shift for shift in offsets
+                     if not room.movement_blocked(room.spawn, room.spawn + shift, 16)), room.spawn.copy())
+    key = "first-technique" if number == 1 else "trail-" + category
+    cache = Cache(key, category, position)
+    if category == "technique":
+        cache.pool = ("sharpening", "rapid_throw") if number == 1 else ("reach", "long_throw", "footwork", "parry")
+        if mastery >= 3 and difficulty != "gentle":
+            cache.pool += ("lingering_echo",)
+    else:
+        cache.pool = ("haste", "smoke_veil") + (("flow", "frenzy") if mastery >= 3 else ())
+    return cache
 
 
 def nearby_cache(world):

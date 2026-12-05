@@ -88,7 +88,7 @@ def test_difficulty_sets_enemy_pressure_and_chests(game,difficulty):
         assert caches[0].pool == ('reach', 'sharpening')
     if difficulty == 'balanced':
         burst = next(c for c in caches if c.category == 'burst')
-        assert burst.requires and set(burst.pool) == {'haste', 'smoke_veil'}
+        assert burst.requires and set(burst.pool) == {'haste', 'smoke_veil', 'frenzy'}
     enemy=next(e for e in game.world.enemies if e.shooting)
     enemy.timer=0;enemy.activation_range=None
     enemy.tick(0,enemy.position+pygame.Vector2(200,0),True)

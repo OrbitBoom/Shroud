@@ -1,5 +1,7 @@
 """Run-local observations and scoring. Evidence survives retries and save/resume."""
 from dataclasses import asdict, dataclass, field
+from uuid import uuid4
+from shroud.rewards import COMMIT_POWERS
 
 PILLARS = ("fortitude", "adaptability", "risk_taking")
 LABELS = ("Fortitude", "Adaptability", "Risk taking")
@@ -14,7 +16,10 @@ TRIAL_REASONS = {
     "regroup": "Pressure eased for the next patrol. Its archers fire single shots.",
     "": "No dominant range this time. The next patrol uses its usual defenses.",
 }
-JOURNEY_RULES = 10
+JOURNEY_RULES = 14
+MELEE_POWERS = {"sharpening", "quick_charge", "reach"}
+RANGE_POWERS = {"rapid_throw", "long_throw"}
+VOLLEY_GAP = 0.85
 CLOSE_DISTANCE = 150
 RECOVERY_SECONDS = 8
 
@@ -76,6 +81,39 @@ class RoomReading:
     attacks_by_weapon: dict = field(default_factory=dict)
     hits_by_weapon: dict = field(default_factory=dict)
     damage_by_weapon: dict = field(default_factory=dict)
+    previous_range: str = ""
+    dodged_guard: bool = False
+    engaged_at: float = -1
+    exposed_hits: list = field(default_factory=list)
+    seconds_played: float = 0
+    used_touch: bool = False
+    actions_used: dict = field(default_factory=dict)
+    powers_taken: dict = field(default_factory=dict)
+    mastery_at_entry: int = 0
+
+    scored_caches: list = field(default_factory=list)
+    last_unanswered_hit: float = -1
+    volley: int = 0
+    last_throw_at: float = -1
+    resisted_volleys: dict = field(default_factory=dict)
+
+    def weapon_volley(self, action, now):
+        if action != "throw":
+            self.last_throw_at = -1
+            return None
+        if self.last_throw_at < 0 or now - self.last_throw_at >= VOLLEY_GAP:
+            self.volley += 1
+        self.last_throw_at = now
+        return self.volley
+
+    def fresh_resistance(self, challenge, volley):
+        if self.rules < 13 or volley is None:
+            return True
+        key = str(challenge)
+        if volley <= self.resisted_volleys.get(key, 0):
+            return False
+        self.resisted_volleys[key] = volley
+        return True
 
     def assess_range_switch(self, previous):
         """One voluntary majority response to a changed weapon challenge at clearance."""
@@ -121,10 +159,29 @@ class RoomReading:
         self.reasons[pillar] = reason
 
     def power_choice(self, event):
-        # Only a genuine choice between weapon ranges reveals a preference.
-        close = {"sharpening", "reach", "quick_charge"}
-        ranged = {"rapid_throw", "long_throw"}
+        key = event["reward"]
+        self.powers_taken[key] = self.powers_taken.get(key, 0) + 1
         offers = set(event["offers"])
+        if self.rules >= 14 and event["cache"] not in self.scored_caches and key in offers and len(offers) >= 2:
+            self.scored_caches.append(event["cache"])
+            if offers & COMMIT_POWERS and offers - COMMIT_POWERS:
+                direction = 1 if key in COMMIT_POWERS else -1
+                self.vote("risk_taking", direction, f"Picked {key.replace('_', ' ')} from the chest.")
+            wanted, opposed = set(), set()
+            situation = self.trial or self.biome
+            if self.trial == "regroup" or self.injuries >= 2:
+                situation = "regrouping after pressure"
+                wanted = {"smoke_veil", "haste", "footwork", "parry"}
+                opposed = {"flow", "frenzy", "sharpening"}
+            elif self.trial == "throw":
+                wanted, opposed = RANGE_POWERS, MELEE_POWERS
+            elif self.trial == "close" or self.biome == "wind":
+                wanted, opposed = MELEE_POWERS, RANGE_POWERS
+            if wanted & offers and opposed & offers and key in wanted | opposed:
+                self.vote("adaptability", 1 if key in wanted else -1,
+                          f"Picked {key.replace('_', ' ')} with {situation} as the challenge.")
+        # Only a genuine choice between weapon ranges reveals a preference.
+        close, ranged = MELEE_POWERS, RANGE_POWERS
         if self.power_cache or not (offers & close and offers & ranged) or event["reward"] not in close | ranged:
             return
         self.power_cache = event["cache"]
@@ -143,6 +200,7 @@ class RoomReading:
         self.reasons[pillar] = reason
 
     def delta(self, pillar):
+        """Historical room-budget scale, used to reproduce reports through rules 10."""
         signed = self.votes.get(pillar, 0) * 5 + self.adjustments.get(pillar, 0)
         if self.rules < 9:
             return max(-10, min(10, signed))
@@ -150,9 +208,33 @@ class RoomReading:
         weight = max(10, self.evidence_weight.get(pillar, 0))
         return (50 / self.planned_rooms) * max(-1, min(1, signed / weight))
 
-    def injured(self, now, fatal, action_serial):
+    def evidence(self, pillar):
+        weight = self.evidence_weight.get(pillar, 0)
+        signed = self.votes.get(pillar, 0) * 5 + self.adjustments.get(pillar, 0)
+        # Three full observations per room keep one farmable patrol from defining the run.
+        cap = min(15, weight)
+        return (max(-1, min(1, signed / weight)) * cap if weight else 0), cap
+
+    def injured(self, now, fatal, action_serial, guard=None):
         self.injuries += 1
         self.deaths += int(fatal)
+        if self.rules >= 14 and guard is not None:
+            if 0 <= self.last_unanswered_hit <= now and now - self.last_unanswered_hit <= 6:
+                self.vote("fortitude", -1, "Took two guard hits within six seconds without a defensive recovery.")
+                self.pressure_counts["unanswered_hits"] = self.pressure_counts.get("unanswered_hits", 0) + 1
+                self.last_unanswered_hit = self.pressure_until = -1
+                return
+            self.last_unanswered_hit = -1 if fatal else now
+        if self.rules >= 11 and self.pressure_until >= now:
+            if guard != self.pressure_guard:
+                if fatal:
+                    self.pressure_until = -1
+                return
+            if self.engaged_at >= 0 and now - self.engaged_at <= 1.2:
+                if guard in self.exposed_hits:
+                    self.answer_pressure("overcommit")
+                else:
+                    self.exposed_hits.append(guard)
         if fatal:
             self.pressure_until = -1
         if self.rules >= 9:
@@ -185,10 +267,17 @@ class RoomReading:
         self.last_attack_time = now
         if self.rules == 9 and target_id is not None:
             self.engage(tactic, distance, target_id)
-        self.pressure_attack(now)
+        self.pressure_attack(now, target_id)
 
-    def pressure_attack(self, now):
+    def pressure_attack(self, now, target_id=None):
         if now <= self.pressure_until:
+            if self.rules >= 11:
+                if target_id != self.pressure_guard:
+                    return
+                self.engaged_at = now
+                if self.dodged_guard:
+                    self.answer_pressure("counter")
+                    return
             if self.first_response < 0:
                 self.first_response = now
             elif now - self.first_response >= 1 and (self.rules == 8 or self.pressure_hurt):
@@ -209,6 +298,8 @@ class RoomReading:
         self.withdrawing = self.covered = self.advancing = 0
         self.pressure_hurt = False
         self.pressure_attempted = False
+        self.dodged_guard = False
+        self.engaged_at = -1
         self.pressure_counts["offered"] = self.pressure_counts.get("offered", 0) + 1
 
     def answer_pressure(self, answer):
@@ -220,7 +311,11 @@ class RoomReading:
                    "withdrawal": "Moved away in the open and stayed disengaged through the warning."}
         if self.rules >= 10 and answer == "withdrawal":
             reasons[answer] = "Kept backing away in the open without attacking."
-        self.vote("fortitude", -1 if answer == "withdrawal" else 1, reasons[answer])
+        reasons["counter"] = "Evaded an aimed bolt and re-engaged the guard who fired it."
+        reasons["overcommit"] = "Attacked through warnings and took a hit twice from the same guard."
+        if answer in ("guard", "cover", "recovery", "counter", "overcommit"):
+            self.last_unanswered_hit = -1
+        self.vote("fortitude", -1 if answer in ("withdrawal", "overcommit") else 1, reasons[answer])
         self.pressure_counts[answer] = self.pressure_counts.get(answer, 0) + 1
         self.pressure_until = -1
 
@@ -232,15 +327,20 @@ class RoomReading:
             self.pressure_until = -1
 
     def enemy_response(self, target_id, changed, challenge):
-        """One decision per guard. First try is exploratory; a correction replaces persistence."""
+        """One decision per guard. The first mismatch is exploratory. A late counter ends the encounter."""
         key = str(target_id)
         state = self.enemy_responses.get(key)
         if state == "answered":
             return
         if changed:
             if state is None:
-                return
+                wanted = "shuriken" if challenge == "retreating guard" else "melee"
+                prior = self.last_tactic or self.previous_range
+                if self.rules < 11 or not prior or prior == wanted:
+                    return
             self.enemy_responses[key] = "answered"
+            if self.rules >= 12 and state == "repeated":
+                return
             self.vote("adaptability", 2 if state == "repeated" else 1,
                       f"Changed weapon range against the {challenge}.", correction=state == "repeated")
         elif state is None:
@@ -302,6 +402,8 @@ class RoomReading:
             return
         if answered:
             self.ward_answered = True
+            if self.rules >= 12 and self.ward_misses >= 2:
+                return
             if self.rules >= 9 and self.ward_after_hint >= 2:
                 self.vote("adaptability", 1, "Opened the ward after repeated blocks before and after its hint.")
                 return
@@ -399,9 +501,12 @@ class RoomReading:
                 return "close"
             if self.melee * 3 >= self.attacks * 2:
                 return "throw"
-        return "regroup" if self.delta("fortitude") < 0 else ""
+        signed = self.evidence("fortitude")[0] if self.rules >= 11 else self.delta("fortitude")
+        return "regroup" if signed < 0 else ""
 
     def reset_attempt(self):
+        self.last_unanswered_hit = -1
+        self.last_throw_at = -1
         self.blocked_ward_actions.clear()
         self.ward_hint_serial = None
         self.pressure_until = -1
@@ -412,19 +517,50 @@ class RoomReading:
 @dataclass
 class Journey:
     rooms: list = field(default_factory=list)
+    run_id: str = field(default_factory=lambda: uuid4().hex)
 
     def enter(self, layout, trial="", planned_rooms=5):
         rules = self.rooms[-1].rules if self.rooms else JOURNEY_RULES
-        self.rooms.append(RoomReading(layout, trial, roster=trial or "mixed", planned_rooms=planned_rooms, rules=rules))
+        prior = ""
+        if self.rooms:
+            previous = self.rooms[-1]
+            if previous.attacks >= 2:
+                if previous.throws * 3 >= previous.attacks * 2:
+                    prior = "shuriken"
+                elif previous.melee * 3 >= previous.attacks * 2:
+                    prior = "melee"
+        self.rooms.append(RoomReading(layout, trial, roster=trial or "mixed", planned_rooms=planned_rooms,
+                                      rules=rules, previous_range=prior))
         return self.rooms[-1]
 
     def next_biome(self, completed_index):
         previous = self.rooms[completed_index - 1].biome if completed_index else ""
         return self.rooms[completed_index].next_biome(previous)
 
+    def score_trail(self, key):
+        values = [50]
+        signed = weight = 0
+        for room in self.rooms:
+            if room.rules >= 11:
+                points, strength = room.evidence(key)
+                signed += points
+                weight += strength
+                value = 50 + 50 * signed / max(30, weight)
+            else:
+                value = values[-1] + room.delta(key)
+            values.append(value)
+        return values
+
     def scores(self):
-        return {key: round(max(0, min(100, 50 + sum(room.delta(key) for room in self.rooms))))
-                for key in PILLARS}
+        if self.rooms and self.rooms[0].rules < 11:
+            return {key: round(max(0, min(100, 50 + sum(r.delta(key) for r in self.rooms)))) for key in PILLARS}
+        return {key: round(max(0, min(100, self.score_trail(key)[-1]))) for key in PILLARS}
+
+    def room_changes(self, key):
+        if self.rooms and self.rooms[0].rules < 11:
+            return [room.delta(key) for room in self.rooms]
+        trail = self.score_trail(key)
+        return [after - before for before, after in zip(trail, trail[1:])]
 
     def result(self):
         """A style-neutral grade. Each completed map is weighted equally."""
@@ -436,7 +572,9 @@ class Journey:
                              "No qualifying observation.") for key in PILLARS}
         return dict(rules=self.rooms[-1].rules, score=clear + defense + survival, clear=clear, defense=defense,
                     survival=survival, maps=count, traits=self.scores(),
-                    room_changes={key: [r.delta(key) for r in self.rooms] for key in PILLARS},
+                    room_changes={key: self.room_changes(key) for key in PILLARS},
+                    evidence=({key: sum(r.evidence_weight.get(key, 0) for r in self.rooms) / 5 for key in PILLARS}
+                              if self.rooms[-1].rules >= 11 else {}),
                     reasons=reasons,
                     injuries=sum(r.injuries for r in self.rooms), deaths=sum(r.deaths for r in self.rooms))
 

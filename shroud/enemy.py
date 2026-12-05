@@ -35,12 +35,14 @@ class Enemy(Entity):
 
     def configure(self, role):
         self.role = role
-        self.max_health = {"ninja": S.ENEMY_HEALTH, "tank": 120, "skirmisher": 60, "deflector": 80}[role]
+        self.max_health = {"ninja": S.ENEMY_HEALTH, "tank": 120, "skirmisher": 60, "deflector": 80, "warden": 180}[role]
         self.health = self.max_health
 
     def reposition(self, room, player, dt):
         self.moving = False
         self.retreating = False
+        if self.role == "warden":
+            return
         offset = player - self.position
         distance = offset.length()
         if not self.alive or not self.shooting or (self.state == EnemyState.ATTACK and self.role != "skirmisher") or not 0 < distance <= S.ENEMY_ACTIVATION_RANGE:
@@ -65,6 +67,10 @@ class Enemy(Entity):
     def shot_angles(self):
         return (-14, 0, 14) if self.fan else (0,)
 
+    @property
+    def warning_duration(self):
+        return S.ENEMY_TELEGRAPH * self.difficulty[0] * (1.5 if self.role == "warden" else 1)
+
     def tick(self, dt: float, target: Vector2, target_alive: bool) -> Projectile | None:
         self.flash = max(0.0, self.flash - dt)
         self.timer = max(0.0, self.timer - dt)
@@ -82,11 +88,13 @@ class Enemy(Entity):
         if self.timer > 0:
             return None
         if self.state in (EnemyState.IDLE, EnemyState.COOLDOWN):
+            if self.role == "warden":
+                self.fan = self.health * 2 <= self.max_health and self.difficulty[0] <= 1
             self.locked_target = target.copy()
             delta = target - self.position
             if delta.length_squared():
                 self.aim = delta.normalize()
-            self.state, self.timer = EnemyState.ATTACK, S.ENEMY_TELEGRAPH * self.difficulty[0]
+            self.state, self.timer = EnemyState.ATTACK, self.warning_duration
         elif self.state == EnemyState.ATTACK:
             self.state, self.timer = EnemyState.COOLDOWN, S.ENEMY_COOLDOWN * self.difficulty[1]
             if self.role == "tank":

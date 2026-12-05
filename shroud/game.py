@@ -10,16 +10,18 @@ from shroud.player import Player, PlayerState, Command, InputFrame, ShadowEcho, 
 from shroud.enemy import Enemy, EnemyState
 from shroud.combat import Projectile, deal_damage, in_arc, segment_circle, resolve_melee, resolve_projectiles
 from shroud.drawing import Renderer
-from shroud.rewards import RunRewards, Choice, load_caches, nearby_cache
+from shroud.rewards import RunRewards, Choice, load_caches, nearby_cache, trail_cache
 from shroud.history import RunHistory
 from shroud.interface import Menu, DIFFICULTIES
 from shroud.desktop import Desktop
 from shroud.level import Camera, Room
 from shroud.campaign import LEVEL_IDS, BIOME_IDS, SELECTOR_ROWS, load_level, Run
 from shroud.journey import CLOSE_DISTANCE, Journey, RoomReading, TRIAL_HINTS, TRIAL_REASONS
-from shroud.save_slots import SaveConflict
+from shroud.save_slots import OUTFITS, SaveConflict
+from shroud.playtest import Delivery, room_event, service_config
 from shroud import checkpoint
 from shroud.tutorial import Tutorial
+from shroud.touch import TouchControls
 
 class EventBus:
     """Synchronous callbacks; RunHistory optionally retains detached event snapshots."""
@@ -104,18 +106,23 @@ class Impact:
 
 
 class Sandbox:
-    def __init__(self, events: EventBus | None = None, room=None, rewards=None, history=None, progress=(1, 1), difficulty="balanced", practice=False, reading=None, developer_view=False) -> None:
+    def __init__(self, events: EventBus | None = None, room=None, rewards=None, history=None, progress=(1, 1), difficulty="balanced", practice=False, reading=None, developer_view=False, mastery=0) -> None:
         self.events = events if events is not None else EventBus()
         self.room = room if room is not None else Room()
         self.time = 0.0
         self.rewards = rewards if rewards is not None else RunRewards()
+        self.entry_ranks = self.rewards.ranks.copy()
         self.history = history if history is not None else RunHistory()
         self.run_position, self.run_length = progress
         self.practice = practice
         self.developer_view = developer_view
         self.reading = reading or RoomReading(self.room.data["id"] if self.room.data else "arena",
                                                planned_rooms=self.run_length)
+        self.reading.mastery_at_entry = mastery
         self.difficulty = difficulty
+        self.mastery = mastery
+        self.outfit = "Ink"
+        self.study_id = None
         self.events.subscribe("reward_confirmed", self.score_power_choice)
         self.history.attach(self)
         self.reset(clear_rewards=False)
@@ -123,6 +130,8 @@ class Sandbox:
     def reset(self, clear_rewards=True, reason="restart") -> None:
         if clear_rewards:
             self.rewards.reset()
+            if self.reading.rules >= 11:
+                self.rewards.ranks.update(self.entry_ranks)
             self.sample_area(force=True)
             self.history.clear(reason)
             self.reading.reset_attempt()
@@ -141,6 +150,13 @@ class Sandbox:
                         cache.pool = ("haste", "smoke_veil")
         if self.practice:
             self.caches = []
+        elif self.room.data and not self.caches and self.reading.rules >= 11:
+            self.caches = [trail_cache(self.room, self.run_position, self.mastery, self.difficulty)]
+        if self.reading.rules >= 14:
+            for cache in self.caches:
+                cache.contrast_risk = True
+                if cache.category == "burst" and cache.pool and "frenzy" not in cache.pool:
+                    cache.pool += ("frenzy",)
         self.checkpoint = None
         self.refuge_defeats = None
         for screen in self.room.bamboo:
@@ -184,6 +200,17 @@ class Sandbox:
                 elif enemy.group in required:
                     enemy.ward = ward
                     ward = ""
+        self.warden = None
+        if (self.reading.rules >= 11 and not self.practice and self.run_position == self.run_length >= 3
+                and self.room.data and self.room.data["id"].startswith("final_")):
+            self.warden = Enemy(len(self.enemies) + 1, Vector2(self.room.exit_rect.center), 1.2,
+                                respawn=False, group="shrine", sprite="enemy_bell_idle",
+                                activation_range=S.ENEMY_ACTIVATION_RANGE)
+            self.warden.configure("warden")
+            self.warden.difficulty = DIFFICULTIES[self.difficulty][2:]
+            if self.difficulty == "gentle":
+                self.warden.health = self.warden.max_health = 120
+            self.enemies.append(self.warden)
         self.room.open_gates.clear()
         self.room.refresh_gates(self.enemies)
         self.tutorial = Tutorial(self) if self.practice else None
@@ -205,6 +232,10 @@ class Sandbox:
     @property
     def assessed(self):
         return not self.practice and not self.history.developer
+
+    @property
+    def exit_open(self):
+        return self.room.gates_cleared and not (self.warden and self.warden.alive)
 
     def observe(self, name, **details):
         if self.history.recording or name in ("route_offered", "route_taken", "level_completed"):
@@ -248,7 +279,7 @@ class Sandbox:
                         guard_count = sum(enemy.alive and enemy.group == "shortcut" for enemy in self.enemies)
                         self.observe("route_taken", fork=fork["name"], branch=branch,
                                      causeway_guards=guard_count, position=tuple(self.player.position))
-                        if self.assessed and guard_count == 2 and not self.reading.fork_scored:
+                        if self.assessed and self.reading.rules < 14 and guard_count == 2 and not self.reading.fork_scored:
                             self.reading.fork_scored = True
                             self.reading.vote("risk_taking", 1 if branch == "exposed" else -1,
                                               f"Chose the {branch} route with both archers on watch.")
@@ -311,6 +342,11 @@ class Sandbox:
             for index, rect in enumerate(forks[0]["branches"]):
                 if pygame.FRect(rect).collidepoint(tile):
                     self.reading.branch = index
+                    if self.reading.rules >= 14 and "exposed_branch" in forks[0] and any(e.alive and e.shooting for e in self.enemies):
+                        self.reading.fork_scored = True
+                        exposed = index == forks[0]["exposed_branch"]
+                        self.reading.vote("risk_taking", 1 if exposed else -1,
+                                          "Took the alert patrol route." if exposed else "Took the quiet approach.")
                     break
 
     def hint_after_repeat(self, enemy, kind, message):
@@ -334,7 +370,7 @@ class Sandbox:
             distance = offset.length()
             in_reach = distance <= reach + enemy.radius
             chasing = enemy.role == "skirmisher" and action != "throw" and distance < 235
-            if (not enemy.alive or not enemy.shooting or not (in_reach or chasing)
+            if (not enemy.alive or not enemy.shooting or (enemy is self.warden and not self.room.gates_cleared) or not (in_reach or chasing)
                     or player.facing.dot(offset) < distance * .65
                     or not self.room.rules.visible_enemy(player.position, enemy.position)):
                 continue
@@ -346,6 +382,18 @@ class Sandbox:
                 candidates.append((not in_reach, distance, enemy.entity_id, enemy))
         if candidates:
             outside_reach, distance, _, enemy = min(candidates)
+            if (self.reading.rules >= 14 and not outside_reach and not enemy.ward
+                    and enemy.state == EnemyState.ATTACK):
+                self.reading.risk_response(enemy.entity_id, 1, "Engaged a guard during its live attack warning.")
+            if (self.reading.rules >= 14 and not outside_reach and not enemy.ward and enemy.role == "ninja"
+                    and enemy.state == EnemyState.IDLE and distance < CLOSE_DISTANCE and self.room.biome != "wind"):
+                self.reading.risk_response(enemy.entity_id, 1, "Chose close range against a ready, unwarded archer.")
+            if (self.reading.rules >= 11 and not outside_reach and not enemy.ward
+                    and enemy.entity_id == self.reading.pressure_guard and self.time <= self.reading.pressure_until):
+                if enemy.state == EnemyState.ATTACK:
+                    self.reading.risk_response(enemy.entity_id, 1, "Attacked in the open while this guard had aim locked.")
+                elif enemy.state == EnemyState.COOLDOWN and self.reading.dodged_guard and self.clear_to_counter():
+                    self.reading.risk_response(enemy.entity_id, -1, "Waited for the aimed shot to pass before countering.")
             if self.reading.rules >= 9 and not enemy.ward:
                 if enemy.role == "skirmisher" and self.difficulty != "gentle":
                     if action != "throw" and distance < 235 and enemy.retreating:
@@ -366,7 +414,16 @@ class Sandbox:
                     self.reading.gust_throws += int(action == "throw")
                 self.reading.approach("shuriken" if action == "throw" else action, distance, self.time, enemy.entity_id)
             elif enemy.ward and not outside_reach and self.reading.rules >= 9:
-                self.reading.pressure_attack(self.time)
+                self.reading.pressure_attack(self.time, enemy.entity_id)
+
+    def clear_to_counter(self):
+        position = self.player.position
+        for guard in self.enemies:
+            if (guard.alive and guard.state == EnemyState.ATTACK and self.room.rules.visible_enemy(position, guard.position)
+                    and self.room.projectile_contact(guard.position, position, 6) is None):
+                return False
+        return not any(bolt.team == "enemy" and segment_circle(bolt.position, bolt.position + bolt.velocity * .35,
+                       position, self.player.radius + bolt.radius) is not None for bolt in self.projectiles)
 
     def track_pressure(self, before, movement, dt):
         reading = self.reading
@@ -398,6 +455,14 @@ class Sandbox:
                 reading.answer_pressure("cover")
             return
         reading.covered = 0
+        if reading.rules >= 11 and guard.state != EnemyState.ATTACK:
+            incoming = any(bolt.team == "enemy" and bolt.source_id == guard.entity_id
+                           and bolt.velocity.dot(position - bolt.position) > 0 for bolt in self.projectiles)
+            if not incoming:
+                reading.withdrawing = reading.advancing = 0
+                if not reading.dodged_guard and not reading.pressure_hurt:
+                    reading.pressure_until = -1
+                return
         if reading.rules >= 10:
             if (movement.dot(away) < -.6 * away.length() and (position - before).dot(away) < 0
                     and self.room.rules.visible_enemy(position, guard.position)):
@@ -406,11 +471,16 @@ class Sandbox:
                     reading.risk_response(guard.entity_id, 1, "Advanced in the open after this guard aimed.")
             else:
                 reading.advancing = 0
-        if (self.room.rules.visible_enemy(position, guard.position) and away.length_squared() <= S.SHURIKEN_RANGE ** 2
+        if (self.room.rules.visible_enemy(position, guard.position)
+                and (reading.rules >= 11 or away.length_squared() <= S.SHURIKEN_RANGE ** 2)
                 and movement.dot(away) > .6 * away.length()
                 and (position - before).dot(away) > 0):
             reading.withdrawing += dt
-            if (reading.rules >= 10 and reading.withdrawing >= 1
+            if (reading.rules >= 11 and reading.withdrawing >= .6
+                    and (reading.engaged_at < 0 or self.time - reading.engaged_at >= .9)):
+                reading.risk_response(guard.entity_id, -1, "Opened distance while a guard threatened the open lane.")
+                reading.answer_pressure("withdrawal")
+            elif (reading.rules == 10 and reading.withdrawing >= 1
                     and reading.first_response < 0 and not reading.pressure_attempted):
                 reading.answer_pressure("withdrawal")
         elif reading.rules >= 10:
@@ -439,6 +509,8 @@ class Sandbox:
         self.biome_elapsed += dt
         if self.player.alive:
             self.elapsed += dt
+            if self.assessed:
+                self.reading.seconds_played += dt
         for effect in self.impacts:
             effect.remaining -= dt
         self.impacts = [effect for effect in self.impacts if effect.remaining > 0]
@@ -466,12 +538,16 @@ class Sandbox:
         if action:
             captured = self.player.projectile if action == "throw" else self.player.attack
             if self.assessed:
+                self.reading.actions_used[action] = self.reading.actions_used.get(action, 0) + 1
                 if self.reading.rules >= 9 and self.reading.pressure_until >= self.time:
                     if action in ("slash", "throw"):
                         self.reading.pressure_attempted = True
-                    if action == "slash":
+                    if action == "slash" and self.reading.rules < 11:
                         self.observe_guard_attempt()
                 self.observe_attack(action, captured)
+            volley = self.reading.weapon_volley(action, self.time)
+            if action == "throw":
+                captured.volley = volley
             captured.action_id = self.history.next_action()
             name = {"slash": "player_slash", "dash": "player_dash", "throw": "player_throw_shuriken"}[action]
             self.events.emit(name, timestamp=self.time, position=tuple(self.player.position),
@@ -510,12 +586,18 @@ class Sandbox:
             can_attack = self.player.alive and self.rewards.active != "smoke_veil" and self.room.rules.visible_enemy(self.player.position, enemy.position)
             if self.room.data and can_attack:
                 can_attack = not self.room.projectile_blocked(enemy.position, self.player.position, 0)
+            if enemy is self.warden and not self.room.gates_cleared:
+                can_attack = False
             if self.room.data and self.room.data.get("enemies") and can_attack and self.difficulty != "gentle" and not self.practice:
                 enemy.reposition(self.room, self.player.position, dt)
             else:
                 enemy.retreating = False
             previous_state = enemy.state
             projectile = enemy.tick(dt, self.player.position, can_attack)
+            if (previous_state == EnemyState.ATTACK and enemy.state == EnemyState.COOLDOWN
+                    and self.reading.rules >= 14 and self.reading.fork_scored):
+                exposed = self.room.data["choices"][0]["exposed_branch"]
+                enemy.timer *= .8 if self.reading.branch == exposed else 1.2
             warning = enemy.state == EnemyState.ATTACK and previous_state != enemy.state
             if (warning and self.assessed and self.reading.rules >= 9 and self.reading.pressure_until < 0
                     and self.room.projectile_contact(enemy.position, self.player.position, 6) is None):
@@ -534,7 +616,7 @@ class Sandbox:
                              position=tuple(enemy.position), attack_available=ready)
             if (enemy.role == "tank" and previous_state == EnemyState.ATTACK and enemy.state == EnemyState.COOLDOWN
                     and in_arc(enemy.position, enemy.aim, self.player.position, self.player.radius, 105)):
-                deal_damage(self, self.player, 2, "heavy_strike", "enemy")
+                deal_damage(self, self.player, 2, "heavy_strike", "enemy", source_id=enemy.entity_id)
             if projectile:
                 projectile.source_id = enemy.entity_id
                 if self.practice:
@@ -567,7 +649,7 @@ class Sandbox:
             self.echo = None
             self.rewards.reset()
         elif (not self.practice and self.room.data and self.room.exit_rect.collidepoint(self.player.position)
-              and self.room.gates_cleared):
+              and self.exit_open):
             self.sample_area(force=True)
             self.complete = True
             if self.reading.rules >= 9:
@@ -608,12 +690,16 @@ class Game:
     def __init__(self, level_id=None, run_length=S.RUN_LENGTH, seed=None, biome=None, title=False, desktop=False, difficulty="balanced", profile_store=None, slots=None, developer=False) -> None:
         pygame.display.set_caption("Shroud")
         self.desktop = Desktop() if desktop else None
+        self.touch = TouchControls() if desktop else None
         from shroud.audio import Audio
         self.audio = Audio() if desktop else None
         self.practice = False
         self.menu = Menu()
         self.menu.developer = developer
         self.slots = slots
+        config = service_config() if slots else None
+        self.delivery = Delivery(config) if config else None
+        self.menu.study_available = bool(config)
         self.player_id = None
         self.slot_active = False
         self.save_timer = 0.
@@ -622,6 +708,15 @@ class Game:
         if slots and title:
             self.open_profiles()
         self.menu.sound_enabled = bool(self.audio and self.audio.enabled)
+        if slots:
+            self.menu.music_volume = slots.preference(0, "music", 75)
+            self.menu.effects_volume = slots.preference(0, "effects", 75)
+            self.menu.reduced_motion = slots.preference(0, "motion", False)
+            if self.audio and self.audio.enabled and not slots.preference(0, "sound", True):
+                self.audio.toggle()
+                self.menu.sound_enabled = self.audio.enabled
+        if self.audio:
+            self.audio.levels(self.menu.music_volume, self.menu.effects_volume)
         if difficulty not in DIFFICULTIES: raise ValueError("Unknown difficulty")
         self.menu.difficulty = difficulty
         self.menu_open = title
@@ -656,14 +751,19 @@ class Game:
             for row in self.history.records:
                 self.history.forward("record", row)
 
-    def _load_current(self, biome=None):
+    def _load_current(self, biome=None, mastery=None):
         """Restore, pin, adapt or roll the biome before constructing the room."""
         if biome is None and not self.biome_override and self.run_state.index:
             biome = self.journey.next_biome(self.run_state.index - 1)
+        if mastery is None:
+            mastery = self.menu.completed_rooms if self.player_id is not None else self.run_state.index
         world = Sandbox(room=Room(self.run_state.load_current(biome)), rewards=self.rewards,
                         history=self.history, progress=(self.run_state.index + 1, len(self.run_state.level_ids)),
                         difficulty=self.menu.difficulty, practice=self.practice, reading=self.journey.rooms[-1],
-                        developer_view=self.menu.developer)
+                        developer_view=self.menu.developer, mastery=mastery)
+        world.outfit = self.menu.outfit
+        if self.delivery and self.player_id is not None and not self.practice and not self.menu.developer:
+            world.study_id = self.slots.participant(self.player_id)
         world.biome_pin = self.biome_override
         world.reading.biome = world.room.biome
         following = self.run_state.following
@@ -702,7 +802,8 @@ class Game:
         self.rewards = RunRewards(self.rewards.rng)
         self.run_state, self.biome_override = new_run, chosen
         try:
-            self._load_current()
+            first_biome = "grounds" if finale and not self.biome_override and not self.menu.last_result else None
+            self._load_current(first_biome)
         except Exception:
             self.run_state, self.biome_override = previous, previous_biome
             self.rewards = previous_rewards
@@ -760,8 +861,14 @@ class Game:
             name = load_level(saved["layouts"][index])["name"]
             self.menu.save_location = f"Map {index + 1}/{len(saved['layouts'])}  ·  {name}"
         self.menu.last_result = result
+        self.refresh_wardrobe()
+        self.menu.sharing = bool(self.slots.participant(player_id))
         self.menu.message = ""
         self.menu.page, self.menu.focus = "title", 0
+
+    def refresh_wardrobe(self):
+        (self.menu.seals, self.menu.completed_rooms, self.menu.owned,
+         self.menu.outfit) = self.slots.wardrobe(self.player_id)
 
     def save_progress(self):
         if not self.slot_active or self.practice or self.save_conflict:
@@ -772,9 +879,22 @@ class Game:
         try:
             report = None
             if finished:
-                report = dict(rules=self.world.reading.rules, difficulty=self.world.difficulty, developer=self.menu.developer,
+                report = dict(run_id=self.journey.run_id, rules=self.world.reading.rules, difficulty=self.world.difficulty, developer=self.menu.developer,
                               result=result, rooms=self.journey.snapshot())
-            self.revision = self.slots.write(self.player_id, self.revision, saved, result, report=report)
+            award = study = None
+            if self.world.reading.rules >= 11:
+                if self.world.complete:
+                    bonus = min(2, self.world.run_length - 1) if finished else 0
+                    award = (self.journey.run_id, self.world.run_position, 1 + bonus)
+                if self.world.study_id and not self.menu.developer and self.world.assessed:
+                    stage = ("clear" if self.world.complete else "death" if not self.world.player.alive else
+                             "enter" if self.world.reading.seconds_played == 0 else None)
+                    if stage:
+                        study = (self.world.study_id, room_event(self.world, self.journey.run_id, stage))
+            self.revision = self.slots.write(self.player_id, self.revision, saved, result, report=report,
+                                             award=award, study=study)
+            if award:
+                self.refresh_wardrobe()
         except (sqlite3.Error, SaveConflict) as error:
             self.save_conflict = isinstance(error, SaveConflict)
             self.menu.save_conflict = self.save_conflict
@@ -806,14 +926,19 @@ class Game:
         self.run_state = run
         self.history = RunHistory()
         self.journey = Journey.restore(saved["rooms"])
+        if "run_id" in saved:
+            self.journey.run_id = saved["run_id"]
         self.rewards = RunRewards(self.rewards.rng)
-        self._load_current(saved["biome"])
+        self._load_current(saved["biome"], mastery=saved.get("mastery", 0))
+        self.world.study_id = saved.get("study_id") if self.delivery else None
         checkpoint.restore_scene(self, saved)
         self.menu_open = self.paused = False
         self.slot_active = True
         self.save_timer = 0.
 
     def cancel_combat_input(self):
+        if getattr(self, "touch", None):
+            self.touch.reset()
         self.world.player.cancel_hold()
         self.world.player.buffered = None
         self.world.player.set_sprint(False)
@@ -928,6 +1053,8 @@ class Game:
             try:
                 key = self.slots.create(self.menu.name_input)
                 self.select_profile(key)
+                if self.menu.study_available and not self.menu.developer:
+                    self.menu.page = "study_invite"
                 pygame.key.stop_text_input()
             except (ValueError, sqlite3.Error) as error:
                 self.menu.message = str(error)
@@ -960,6 +1087,7 @@ class Game:
             self.menu.traits = profile.get("traits", Journey().scores())
             self.menu.profile_reasons = profile.get("reasons", {})
             self.menu.room_changes = profile.get("room_changes", {})
+            self.menu.evidence = profile.get("evidence", {})
             self.menu.rolling = self.slots.recent_traits(self.player_id, profile.get("rules")) if self.player_id is not None else []
             self.menu.page = "profile"
         elif result == "Export playtest data":
@@ -970,14 +1098,53 @@ class Game:
                 self.menu.message = str(error)
         elif result == "Last result":
             self.menu.page = "last_result"
+        elif result in ("Settings", "Wardrobe"):
+            self.menu.back, self.menu.page = page, result.lower()
+            self.menu.message = ""
+        elif result == "Playtest sharing":
+            self.menu.page = "sharing"
+            self.menu.study_status = self.slots.study_status(self.player_id)
+        elif page == "study_invite" and result in ("Play locally", "back"):
+            self.menu.page, self.menu.message = "title", ""
+        elif page in ("sharing", "study_invite") and result in ("Stop sharing", "Share future rooms"):
+            self.slots.share(self.player_id, result == "Share future rooms")
+            self.menu.sharing = bool(self.slots.participant(self.player_id))
+            self.menu.study_status = self.slots.study_status(self.player_id)
+            self.world.study_id = None
+            self.menu.message = "Sharing starts with your next room." if self.menu.sharing else "Sharing is off."
+            if page == "study_invite":
+                self.menu.page = "title"
+        elif page == "sharing" and result in ("Back", "back"):
+            self.menu.page, self.menu.message = "settings", ""
+        elif page == "wardrobe" and result and result.split("  ·")[0] in OUTFITS:
+            name = result.split("  ·")[0]
+            if self.slots.equip(self.player_id, name):
+                self.refresh_wardrobe()
+                self.world.outfit = self.menu.outfit
+                self.menu.message = name + " equipped."
+            else:
+                self.menu.message = f"Earn {OUTFITS[name][0] - self.menu.seals} more seals to unlock {name}."
+        elif page == "settings" and result and result.split()[0] in ("Music", "Effects"):
+            key = result.split()[0].lower()
+            field = key + "_volume"
+            level = (getattr(self.menu, field) + 25) % 125
+            setattr(self.menu, field, level)
+            if self.audio:
+                self.audio.levels(self.menu.music_volume, self.menu.effects_volume)
+            if self.slots:
+                self.slots.set_preference(0, key, level)
         elif result and result.startswith('Reduce motion:'):
             self.menu.reduced_motion = not self.menu.reduced_motion
+            if self.slots:
+                self.slots.set_preference(0, "motion", self.menu.reduced_motion)
         elif result == 'Toggle fullscreen' and self.desktop:
             self.desktop.toggle_fullscreen()
         elif result and result.startswith("Sound"):
             if self.audio:
                 self.audio.toggle()
                 self.menu.sound_enabled = self.audio.enabled
+                if self.slots:
+                    self.slots.set_preference(0, "sound", self.audio.enabled)
         elif result == "Tutorial":
             if not self.practice:
                 self.practice_prior_biome = self.biome_override
@@ -1001,7 +1168,7 @@ class Game:
                 self.biome_override = self.practice_prior_biome
                 self.practice = False
             self.run_length = self.menu.run_length
-            opening = "temple_01" if self.run_length == 1 else "training_01"
+            opening = "temple_01" if not self.menu.last_result else self.run_rng.choice(("rooftop_01", "misty_01", "snow_01"))
             self.load(opening, finale=True)
             self.menu_open = self.paused = False
         elif result == 'Continue':
@@ -1035,16 +1202,21 @@ class Game:
                 self.menu.page = "pause"
             else:
                 self.menu.page = self.menu.back
-        if result: self.menu.focus = 0
+        if result and (page != self.menu.page or page not in ("settings", "controls", "wardrobe")):
+            self.menu.focus = 0
         self.cancel_combat_input()
         return True
 
     def restart_level(self):
         self.world.sample_area(force=True)
         self.rewards.reset()
+        if self.world.reading.rules >= 11:
+            self.rewards.ranks.update(self.world.entry_ranks)
         self.history.clear()
         self.world.reading.reset_attempt()
-        self._load_current(self.world.room.biome)
+        study_id = self.world.study_id
+        self._load_current(self.world.room.biome, self.world.mastery)
+        self.world.study_id = study_id
         self.save_progress()
 
     def run(self, frame_limit: int | None = None, screenshot: str | None = None) -> None:
@@ -1056,15 +1228,28 @@ class Game:
             if getattr(self, "desktop", None):
                 events = self.desktop.events(events)
                 self.desktop.begin()
+                if getattr(self, "touch", None):
+                    playing = not (self.menu_open or self.map_open or self.selecting or self.choice or self.paused)
+                    events = self.touch.events(events, self.desktop, playing, self.practice, self.map_open)
+                    self.menu.touch_used = self.touch.visible
+                    self.world.touch_mode = self.touch.visible
             focus_lost = any(event.type == pygame.WINDOWFOCUSLOST for event in events)
             if focus_lost:
                 self.paused = True
                 self.cancel_combat_input()
                 self.input.cursor = None
+                if getattr(self, "touch", None) and self.touch.visible and not self.menu_open:
+                    self.menu.page, self.menu.focus, self.menu_open = "pause", 0, True
+                    self.save_progress()
             blocked_frame = focus_lost or self.menu_input(events) or self.reward_input(events)
             if any(event.type == pygame.QUIT for event in events):
                 running = False
             inputs = InputFrame() if blocked_frame else self.input.read(events, self.world.player.position)
+            if not blocked_frame and getattr(self, "touch", None) and self.touch.visible:
+                if self.touch.commands or self.touch.fingers:
+                    self.world.reading.used_touch = True
+                    self.input.cursor = inputs.aim_target = None
+                self.touch.apply(inputs, self.camera.world_to_screen(self.world.player.position))
             if blocked_frame:
                 pending.clear()
                 accumulator = 0
@@ -1208,9 +1393,13 @@ class Game:
             if getattr(self, "menu_open", False):
                 self.menu.draw(self.screen, self.world, self.renderer.reward_ui,
                                self.renderer.sprites.frames["south/idle"][0])
+            elif getattr(self, "touch", None) and self.touch.visible and not (self.choice or self.paused or self.map_open or self.selecting):
+                self.touch.draw(self.screen, self.practice)
             if getattr(self, "exit_requested", False): running = False
             if getattr(self, "desktop", None): self.desktop.present()
             else: pygame.display.flip()
+            if getattr(self, "delivery", None):
+                self.delivery.pump(self.slots)
             frames += 1
             if frame_limit is not None and frames >= frame_limit:
                 running = False

@@ -189,7 +189,7 @@ class Room:
     def refresh_gates(self, enemies):
         if enemies:
             if self.route_quotas:
-                defeats = sum(not enemy.alive for enemy in enemies)
+                defeats = sum(not enemy.alive for enemy in enemies if getattr(enemy, "group", "") != "shrine")
                 self.open_gates = {name for name, quota in self.route_quotas.items() if defeats >= quota}
             else:
                 self.open_gates = {name for name, _ in self.gates
@@ -209,7 +209,7 @@ class Room:
         """Return earned and required marks for the exit, counting each defeat once."""
         if self.route_quotas:
             total = max(self.route_quotas.values())
-            return min(total, sum(not enemy.alive for enemy in enemies)), total
+            return min(total, sum(not enemy.alive for enemy in enemies if getattr(enemy, "group", "") != "shrine")), total
         groups = {name for name, _ in self.gates}
         guards = [enemy for enemy in enemies if enemy.group in groups]
         return sum(not enemy.alive for enemy in guards), len(guards)

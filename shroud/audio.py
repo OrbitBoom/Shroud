@@ -33,6 +33,10 @@ class Audio:
                 for name in EFFECTS.values():
                     self.sounds[name].stop()
 
+    def levels(self, music, effects):
+        for name, sound in self.sounds.items():
+            sound.set_volume(.28 * music / 100 if name == "lantern" else .52 * effects / 100)
+
     def attach(self, events):
         for event, name in EFFECTS.items():
             events.subscribe(event, lambda payload, cue=name: self.play(cue))

@@ -12,7 +12,7 @@ def main() -> None:
     parser.add_argument("--list-levels", action="store_true", help="List available layouts and exit")
     parser.add_argument("--levels", type=int, default=RUN_LENGTH, help="Layouts per run (1–18; default: %(default)s)")
     parser.add_argument("--biome", choices=BIOME_IDS, help="Pin the biome for testing, overriding adaptive terrain")
-    parser.add_argument("--seed", type=int, default=30 if getattr(sys, "frozen", False) else None, help="Reproduce layout and biome choices")
+    parser.add_argument("--seed", type=int, help="Reproduce layout and biome choices")
     parser.add_argument("--headless", action="store_true", help="Use SDL's dummy display for smoke checks")
     parser.add_argument("--frames", type=int, help="Exit after this many rendered frames")
     parser.add_argument("--screenshot", help="Save the final rendered frame as a PNG")

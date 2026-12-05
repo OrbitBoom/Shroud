@@ -9,6 +9,8 @@ Shroud is a desktop action game built with Python and pygame-ce. Fight through u
 
 Both packages include the game and its runtime. Create a profile and open **Tutorial** to learn the controls. Then choose **Play**, select **2 maps** and **Balanced**, and reach the first exit to see how your play changes the next map.
 
+The downloads above are release **v0.2.0**. The rules 14 playtest, Bell Warden, wardrobe and optional study upload are available in the updated source.
+
 ![First Lantern showing a guard objective, player actions and the minimap](docs/first-lantern.png)
 
 ## Run from source
@@ -51,6 +53,14 @@ This starts a reproducible two-map demo. Make at least two aimed throws from a d
 
 Launch without arguments to use named profiles. Saves live in `~/.shroud/players.sqlite3`. After a finish, **My profile → Export playtest data** writes a JSON report. For a checked-in sample map, see [First Lantern](data/levels/training_01.json).
 
+## The new playtest
+
+Start a three-map journey on a named profile to fight the Bell Warden at the last shrine. The first journey opens at a real patrol on the Pilgrim Fork. Later journeys can open on the rooftops, in the marsh layout or on the pass. Every map offers an upgrade and a signed fork between an alert patrol and a quieter approach. Techniques earned on earlier maps survive a retry. Clear three rooms across journeys to expand the trail chest offers. Seals buy ninja colours in **Wardrobe**. **Settings** saves separate music and effect levels.
+
+Each journey starts all three readings at 50. One observed choice can move a reading to 58 or 42, whatever the journey length. Repeated choices from one room have limited influence. The profile distinguishes mixed evidence from a trait the game barely observed. The grade for clearing maps and surviving stays separate.
+
+The optional playtest service receives room summaries only for players who turn on sharing. Setup, exact scoring rules, export instructions and the first dataset target are in the [playtest guide](docs/PLAYTEST.md).
+
 ## Tests
 
 ```sh
@@ -69,14 +79,16 @@ The test suite covers combat, scoring, adaptive progression and save restoration
 | `shroud/journey.py`, `campaign.py`, `biomes.py`, `level.py` | Behaviour observations and scores, next-map selection, terrain and collision geometry |
 | `shroud/drawing.py`, `interface.py`, `tutorial.py` | Rendering, menus and guided practice |
 | `shroud/checkpoint.py`, `save_slots.py` | Local profiles, resume and finished-run export |
+| `shroud/playtest.py`, `backend/playtest.sql`, `tools/prepare_playtest.py` | Opt-in delivery, private study storage and dataset preparation |
+| `shroud/touch.py` | Landscape movement and drag-to-aim controls on SDL touch displays |
 | `shroud/history.py`, `profiling.py`, `profile_store.py` | Optional diagnostic journal |
 | `data/levels/`, `assets/`, `tests/`, `tools/` | Map data, art and audio, automated checks and build tools |
 
 ## Known limitations
 
-- Profiles and progress are stored on the current device. The interface uses keyboard and mouse.
-- The playstyle scores describe actions observed in Shroud. Two earlier playtests informed the design. Score consistency across repeat human runs still needs testing.
-- Upgrade chests are concentrated in the opening map.
+- Profiles and wardrobe progress live on the current device. Study sharing is optional and requires a configured service.
+- The readings describe decisions in Shroud. Repeatability, difficulty effects and whether the new encounters improve replayability need human playtests on rules 14.
+- Touch controls share the desktop simulation. An iOS build, hardware tests and App Store submission are still pending.
 
 ## Credits
 

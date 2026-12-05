@@ -5,6 +5,7 @@ import pygame
 from shroud.assets import BIOME_NAMES
 from shroud.campaign import LEVEL_IDS
 from shroud.settings import RUN_LENGTH
+from shroud.save_slots import OUTFITS
 from shroud.journey import PILLARS, LABELS, TRIAL_HINTS, TRIAL_REASONS
 
 INK = (23, 31, 30)
@@ -12,6 +13,16 @@ PAPER = (238, 229, 210)
 SAGE = (171, 191, 163)
 MUTED = (184, 190, 175)
 RED = (181, 70, 59)
+
+@lru_cache(maxsize=160)
+def outfit_frame(frame, name):
+    color = OUTFITS.get(name, OUTFITS["Ink"])[1]
+    if color is None:
+        return frame
+    tinted = frame.copy()
+    tinted.fill(tuple(c // 5 for c in color), special_flags=pygame.BLEND_RGB_ADD)
+    tinted.fill(color, special_flags=pygame.BLEND_RGB_MULT)
+    return tinted
 
 @lru_cache(maxsize=32)
 def font(size=22, serif=False):
@@ -51,6 +62,13 @@ class Menu:
         self.profile_page = 0
         self.profile_reasons = {}
         self.room_changes = {}
+        self.evidence = {}
+        self.completed_rooms = self.seals = 0
+        self.outfit, self.owned = "Ink", {"Ink"}
+        self.study_available = self.sharing = False
+        self.touch_used = False
+        self.study_status = (0, 0, 0)
+        self.music_volume = self.effects_volume = 75
         self.has_save = False
         self.save_conflict = False
         self.save_location = ""
@@ -71,14 +89,25 @@ class Menu:
             return names + pages + ["New profile", "Quit"]
         if self.page == "title" and self.player_name:
             start = ["Continue journey", "New journey"] if self.has_save else ["Play"]
-            return start + ["My profile", "Tutorial"] + (["Last result"] if self.last_result else []) + ["Controls", "Switch profile", "Quit"]
+            return start + ["My profile", "Tutorial", "Wardrobe", "Settings"] + (["Last result"] if self.last_result else []) + ["Controls", "Switch profile", "Quit"]
+        if self.page == "wardrobe":
+            return [name + ("  ·  equipped" if name == self.outfit else "  ·  equip" if name in self.owned
+                            else f"  ·  {price} seals") for name, (price, _) in OUTFITS.items()] + ["Back"]
+        if self.page == "settings":
+            return [f"Music   {self.music_volume}%", f"Effects   {self.effects_volume}%", "Sound " + ("on" if self.sound_enabled else "off"),
+                    "Reduce motion: " + ("On" if self.reduced_motion else "Off")] + (
+                    ["Playtest sharing"] if self.player_name and self.study_available else []) + ["Back"]
+        if self.page == "sharing":
+            return ["Stop sharing" if self.sharing else "Share future rooms", "Back"]
+        if self.page == "study_invite":
+            return ["Play locally", "Share future rooms"]
         return {
             'name': ['Create profile', 'Back'], 'replace': ['Keep journey', 'Start new journey'],
             'replace_layout': ['Keep journey', 'Use selected layout'],
             'profile': ['Back'] + (['Export playtest data'] if self.player_name else []), 'last_result': ['Back'],
-            'title': ['Play', 'Tutorial', 'Controls', 'Quit'], 'trained': ['Play', 'Back'],
+            'title': ['Play', 'Tutorial', 'Controls', 'Settings', 'Quit'], 'trained': ['Play', 'Back'],
             'difficulty': ['Gentle', 'Balanced', 'Demanding', 'Back'],
-            'pause': ['Resume', 'Techniques', 'Controls', 'Restart level', 'New journey'] +
+            'pause': ['Resume', 'Techniques', 'Controls', 'Settings', 'Restart level', 'New journey'] +
                      (['Discard changes and switch'] if self.save_conflict else
                       ['Save and switch profile'] if self.player_name else []) + ['Quit'],
             'controls': ['Sound '+('on' if self.sound_enabled else 'off'), 'Toggle fullscreen', 'Reduce motion: '+('On' if self.reduced_motion else 'Off'), 'Back'], 'techniques': ['Back'],
@@ -108,6 +137,10 @@ class Menu:
                 pygame.Rect(344 + (i % 2)*306, 397 + (i // 2)*64, 286, 50) for i in range(len(options)-1)]
         if self.page == "controls":
             return [pygame.Rect(440, 534+i*51, 400, 44) for i in range(len(options))]
+        if self.page == "wardrobe":
+            return [pygame.Rect(360 + i % 2 * 290, 380 + i // 2 * 62, 270, 49) for i in range(4)] + [pygame.Rect(500, 547, 280, 49)]
+        if self.page in ("sharing", "study_invite"):
+            return [pygame.Rect(425, 470 + i*62, 430, 50) for i in range(len(options))]
         if self.page == "finished":
             return [pygame.Rect(440, 495+i*51, 400, 44) for i in range(len(options))]
         if self.page in ("last_result", "complete", "profile"):
@@ -147,7 +180,7 @@ class Menu:
                 if event.key in (pygame.K_DOWN, pygame.K_TAB): self.focus = (self.focus+1)%len(self.options())
                 if event.key == pygame.K_UP: self.focus = (self.focus-1)%len(self.options())
                 if event.key == pygame.K_RETURN: return self.options()[self.focus]
-                if event.key == pygame.K_m and self.page == 'controls': self.reduced_motion = not self.reduced_motion
+                if event.key == pygame.K_m and self.page == 'controls': return "Reduce motion:"
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 for i, rect in enumerate(self.rects()):
                     if rect.collidepoint(event.pos): self.focus=i; return self.options()[i]
@@ -159,6 +192,7 @@ class Menu:
         pygame.draw.line(surface, RED, (600, 112), (680, 112), 3)
         titles={'title':'Shroud', 'difficulty':'Start a journey', 'pause':'Paused',
                 'profiles':'Shroud', 'name':'New profile', 'replace':'Start a new journey?',
+                'wardrobe':'Wardrobe', 'settings':'Settings', 'sharing':'Playtest sharing', 'study_invite':'Join the playtest?',
                 'replace_layout':'Start on the selected map?',
                'profile':'My profile', 'last_result':'Your last journey',
                 'trained':'Training complete', 'controls':'Controls', 'techniques':'Your techniques',
@@ -175,6 +209,27 @@ class Menu:
         if self.page == "title" and self.has_save:
             subtitle += "    ·    " + self.save_location
         text(surface,subtitle,(640,244),22,MUTED,center=True)
+        if self.page == "wardrobe":
+            text(surface, f"{self.seals} seals   ·   {self.completed_rooms} rooms cleared", (640,238), 25, SAGE, center=True)
+            if portrait is not None:
+                preview = self.options()[self.focus].split("  ·")[0]
+                surface.blit(outfit_frame(portrait, preview), portrait.get_rect(center=(640, 305)))
+            remaining = 3 - self.completed_rooms
+            hint = ("Advanced scrolls unlocked" if remaining <= 0 else
+                    f"Advanced scrolls after {remaining} more {'room' if remaining == 1 else 'rooms'}")
+            text(surface, hint, (640, 625), 20, SAGE, center=True)
+            text(surface, "Earn 1 seal per room, plus a finish bonus on journeys of 2 or more.", (640, 657), 19, MUTED, center=True)
+        if self.page == "settings":
+            text(surface, "Select a volume to cycle between mute and full volume.", (640, 246), 20, MUTED, center=True)
+        if self.page in ("sharing", "study_invite"):
+            if self.page == "sharing":
+                pending, sent, rejected = self.study_status
+                text(surface, f"{pending} queued    ·    {sent} delivered    ·    {rejected} rejected", (640, 642), 20, SAGE, center=True)
+            for i, line in enumerate(("Help tune difficulty by sharing future room starts, deaths and clears.",
+                    "The study receives a random ID, play date, map, difficulty, combat counts and score evidence.",
+                    "Your profile name stays on this device. Switching off clears unsent records.",
+                    "Records already sent or in transit may remain with the study owner.")):
+                text(surface, line, (640, 275 + 38*i), 20, MUTED, center=True)
         if self.page == "profile":
             text(surface, self.player_name, (640, 244), 29, SAGE, serif=True, center=True)
             source = ("Completed journey" if self.back == "finished" else self.save_location if self.has_save
@@ -182,14 +237,19 @@ class Menu:
             text(surface, source, (640, 284), 22, MUTED, center=True)
             captions = ("Cover, guarding and re-engaging under pressure can count here.",
                         "A change of range against a guard or a new trial can count here.",
-                        "First engagement range, a guarded route, and a weapon upgrade can count here.")
+                        "Taking an exposed fight, opening distance, cover and route choice count here.")
             for index, (key, label) in enumerate(zip(PILLARS, LABELS)):
                 y = 309 + index * 73
                 value = self.traits[key]
                 text(surface, label, (402, y), 22)
+                if key in self.evidence:
+                    weight = self.evidence[key]
+                    strength = "Unobserved" if weight == 0 else "Light evidence" if weight < 3 else "Observed"
+                    text(surface, strength, (274, y), 17, SAGE)
                 changes = self.room_changes.get(key, [])
                 if changes:
-                    trail = "Rooms  " + "  ".join(f"{n:+.1f}".removesuffix(".0") for n in changes)
+                    trail = ("Last 5 rooms  " if len(changes) > 5 else "Rooms  ") + "  ".join(
+                        f"{n:+.1f}".removesuffix(".0") for n in changes[-5:])
                     text(surface, trail, (640, y + 27), 15, MUTED, center=True)
                 text(surface, self.profile_reasons.get(key, captions[index]), (640, y + 41), 18, MUTED, center=True)
                 pygame.draw.rect(surface, (64, 72, 62), (575, y + 13, 177, 5))
@@ -211,6 +271,10 @@ class Menu:
             text(surface, line, (640, 299), 22, PAPER, center=True)
             text(surface, f"{result['maps']} maps    ·    {result['injuries']} hits taken    ·    {result['deaths']} deaths",
                  (640, 337), 20, MUTED, center=True)
+            if self.player_name and self.page == "finished" and result.get("rules", 0) >= 11 and not self.developer:
+                bonus = min(2, result["maps"] - 1)
+                award = f"Journey bonus  +{bonus}   ·   " if bonus else "Room cleared   ·   "
+                text(surface, f"{award}Wallet  {self.seals} seals", (640, 402), 24, SAGE, center=True)
             for i, (key, label) in enumerate(zip(PILLARS, LABELS) if self.developer else ()):
                 y = 380 + 46 * i
                 text(surface, label, (230, y), 22)
@@ -219,7 +283,7 @@ class Menu:
         if self.page == "complete":
             text(surface, world.room.data["name"], (640, 239), 26, SAGE, center=True)
             for i, (key, label) in enumerate(zip(PILLARS, LABELS) if self.developer else ()):
-                text(surface, f"{label}   {self.traits[key]}   ({world.reading.delta(key):+.1f})",
+                text(surface, f"{label}   {self.traits[key]}   ({world.journey.room_changes(key)[-1]:+.1f})",
                      (330 + 305*i, 305), 22, center=True)
             trial = world.reading.next_trial()
             text(surface, f"Next  ·  {world.next_layout}", (640, 375), 29, serif=True, center=True)
@@ -229,7 +293,12 @@ class Menu:
                 biome, reason = world.biome_pin, "manual biome selection"
             text(surface, f"Terrain  ·  {BIOME_NAMES[biome]}", (640, 405), 19, SAGE, center=True)
             if not self.developer:
-                text(surface, reason[:1].upper() + reason[1:], (640, 436), 21, MUTED, center=True)
+                terrain_help = {"wind": "Watch the gusts. They bend your stars and enemy shots.",
+                                "snow": "Ice carries momentum. Start braking before the next corner.",
+                                "bamboo": "Cut through bamboo with the blade or open a firing lane with stars.",
+                                "marsh": "Mist hides distant guards. Scout before crossing a clearing.",
+                                "grounds": "Open sightlines and steady footing give you room to regroup."}
+                text(surface, terrain_help[biome], (640, 436), 21, MUTED, center=True)
             if self.developer:
                 reading = world.reading
                 route = str(reading.branch + 1) if reading.branch is not None else "unseen"
@@ -251,6 +320,11 @@ class Menu:
                          'Space  Dash    ·    E  Open chest', 'Esc  Pause    ·    Tab  Map']
             elif self.difficulty == 'balanced':
                 lines[4] = 'E  Open chest or activate stored burst'
+            if self.touch_used:
+                lines = ["Left stick  Move", "Tap Slash or Throw to attack in the direction you face.",
+                         "Drag from a weapon to aim. Release to strike or throw.",
+                         "Tap Dash to dodge. Hold it to sprint.", "Use  Open a chest    ·    Burst  Activate a stored power",
+                         "Map  View the route    ·    Pause  Open the menu"]
             for i,line in enumerate(lines): text(surface,line,(640,285+i*36),22,center=True)
         if self.page == "profiles" and len(self.players) > 4:
             pages = (len(self.players) + 3) // 4
@@ -260,7 +334,7 @@ class Menu:
                 button(surface, label, rect, rect.collidepoint(self.pointer))
             text(surface, f"{self.run_length} map" + ("s" if self.run_length > 1 else ""), (640, 334), 31,
                  PAPER, serif=True, center=True)
-            length_help = "One map plays The Pilgrim Fork. Two or more show terrain changes." if self.run_length == 1 else "Use ← and → to change length"
+            length_help = "Two or more maps show terrain changes." if self.run_length == 1 else "Three or more maps end with the Bell Warden."
             text(surface, length_help, (640, 378), 19, MUTED, center=True)
             pace = next((i for i, rect in enumerate(self.rects()[:3]) if rect.collidepoint(self.pointer)), self.focus)
             if pace < 3:
@@ -291,7 +365,8 @@ class Menu:
                 button(surface,label,rect,amount)
         if self.message:
             text(surface, self.message, (640,714),19,(245,164,135),center=True)
-        text(surface,'↑ ↓  Choose     Enter  Confirm     Esc  Back',(640,750),20,MUTED,center=True)
+        if not self.touch_used:
+            text(surface,'↑ ↓  Choose     Enter  Confirm     Esc  Back',(640,750),20,MUTED,center=True)
 
 
 # Text is replayed at the window's native resolution after world/art scaling.

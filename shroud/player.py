@@ -137,7 +137,7 @@ class Player(Entity):
                 return
             progress = self.hold_progress
             self.cancel_hold()
-            command = Command(action, self.aim_direction.copy(),
+            command = Command(action, command.aim if command.aim is not None else self.aim_direction.copy(),
                               progress if action == "slash" else 0.0,
                               S.SHURIKEN_SPREAD * (1 - progress) if action == "throw" else 0.0)
         if self.alive and command.action in self.cooldowns:

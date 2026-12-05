@@ -13,10 +13,11 @@ def rng_state(raw):
 def capture(game):
     world, run, rewards = game.world, game.run_state, game.rewards
     player = world.player
-    return dict(version=1, layouts=run.level_ids, index=run.index, biome=world.room.biome,
+    return dict(version=1, run_id=game.journey.run_id, layouts=run.level_ids, index=run.index, biome=world.room.biome,
                 biome_override=run.biome_override, difficulty=world.difficulty,
                 route_rng=run.rng.getstate(), reward_rng=rewards.rng.getstate(),
-                rooms=game.journey.snapshot(), position=tuple(player.position),
+                rooms=game.journey.snapshot(), mastery=world.mastery, study_id=world.study_id, entry_ranks=world.entry_ranks,
+                position=tuple(player.position),
                 facing=tuple(player.facing), health=player.health, cooldowns=player.cooldowns,
                 cooldown_totals=player.cooldown_totals, invulnerability=player.invulnerability,
                 time=world.time, elapsed=world.elapsed, biome_elapsed=world.biome_elapsed,
@@ -31,6 +32,7 @@ def capture(game):
 
 def restore_scene(game, saved):
     world, rewards = game.world, game.rewards
+    world.entry_ranks = saved.get("entry_ranks", {})
     player = world.player
     world.history.action_serial = saved["action_serial"]
     player.position = Vector2(saved["position"])
@@ -46,6 +48,7 @@ def restore_scene(game, saved):
         setattr(world, key, saved[key])
     if world.reading.rules >= 9 and not world.complete:
         # Bolts and guard warnings restart on load. Only a fresh warning can be answered.
+        world.reading.last_throw_at = -1
         world.reading.pressure_until = -1
         if not world.reading.ward_answered:
             world.reading.ward_hint_serial = None
@@ -62,7 +65,7 @@ def restore_scene(game, saved):
         ward = next((e.ward for e in world.enemies if e.alive and e.ward), "")
         if ward:
             for enemy in world.enemies:
-                if enemy.alive and enemy.shooting:
+                if enemy.alive and enemy.shooting and enemy is not world.warden:
                     enemy.ward = ward
     world.room.refresh_gates(world.enemies)
     for screen, hits in zip(world.room.bamboo, saved["bamboo"], strict=True):

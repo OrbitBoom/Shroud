@@ -286,6 +286,17 @@
           5,
           3
         ]
+      ],
+      "exposed_branch": 0,
+      "route_board": [
+        [
+          "north",
+          "Alert patrol"
+        ],
+        [
+          "south",
+          "Quiet approach"
+        ]
       ]
     }
   ],

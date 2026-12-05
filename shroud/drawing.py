@@ -7,7 +7,7 @@ from pygame import Vector2
 from shroud import settings as S
 from shroud.player import PlayerState, EchoState, AnimationController, SpriteLibrary
 from shroud.enemy import EnemyState
-from shroud.tutorial import DRILLS
+from shroud.tutorial import DRILLS, TOUCH_DRILLS
 from shroud.journey import TRIAL_HINTS
 from shroud.level import Camera, Prop
 from shroud.assets import CATALOG, BIOME_NAMES, asset_path
@@ -58,6 +58,8 @@ class Renderer:
             names.update(("bamboo_cluster", "bamboo_cut"))
         names.update(("snow_shrine_gate", "temple_lantern", "autumn_shrine_marker", "temple_sliding_wall"))
         names.update(enemy.sprite for enemy in world.enemies)
+        if getattr(world, "warden", None):
+            names.update(name for name in CATALOG if name.startswith("enemy_bell_"))
         names.update(name for name in CATALOG if name.startswith(("enemy_ranged_", "enemy_heavy_", "enemy_sword_", "enemy_chain_duelist_", "fx_", "shadow_echo_", "projectile_")))
         for name in names:
             source = pygame.image.load(asset_path(name)).convert_alpha()
@@ -83,9 +85,11 @@ class Renderer:
                 direction = {"^": "north", "v": "south", "<": "west", ">": "east"}[arrow]
                 self.signposts.append((Vector2(x, y) * S.TILE_SIZE, nav.sign_art([(direction, name.title())])))
             for fork in world.room.data.get("choices", []):
-                if "signpost" in fork:
+                board = fork.get("route_board") if world.reading.rules >= 14 and not world.practice else None
+                board = board or fork.get("signpost")
+                if board:
                     anchor = Vector2(fork["start"]) * S.TILE_SIZE
-                    self.signposts.append((anchor, nav.sign_art(fork["signpost"])))
+                    self.signposts.append((anchor, nav.sign_art(board)))
         self.trails = []
         self.trail_timer = 0.0
         self.rng = random.Random(6)
@@ -162,11 +166,11 @@ class Renderer:
         center = self.point(room.exit_rect.center)
         gate = self._asset("snow_shrine_gate")
         self.scene.blit(gate, gate.get_rect(center=center))
-        if not room.gates_cleared:
+        if not world.exit_open:
             shutter = self._asset("temple_sliding_wall")
             self.scene.blit(shutter, shutter.get_rect(center=center + Vector2(0, 9)))
         for side in (-1, 1):
-            self._lantern(center + Vector2(side * 55, 26), room.gates_cleared)
+            self._lantern(center + Vector2(side * 55, 26), world.exit_open)
         for checkpoint in room.data.get("checkpoints", []):
             center = self.point(Vector2(checkpoint["spawn"]) * S.TILE_SIZE)
             shrine = self._asset("autumn_shrine_marker")
@@ -267,7 +271,7 @@ class Renderer:
                 position = self.point(enemy.position)
                 for angle in enemy.shot_angles():
                     pygame.draw.line(self.scene, (157, 119, 92), position, position + enemy.aim.rotate(angle) * (105 if enemy.role == "tank" else 220), 1)
-                progress = 1 - enemy.timer / (S.ENEMY_TELEGRAPH * enemy.difficulty[0])
+                progress = 1 - enemy.timer / enemy.warning_duration
                 pygame.draw.circle(self.scene, GOLD, position, int(42 - progress * 10), 2)
         for projectile in world.projectiles:
             if not visible.collidepoint(projectile.position):
@@ -350,7 +354,7 @@ class Renderer:
 
     def _enemy(self, enemy):
         position = self.point(enemy.position)
-        if enemy.role in ("tank", "skirmisher", "deflector"):
+        if enemy.role in ("tank", "skirmisher", "deflector", "warden"):
             chain = enemy.role == "skirmisher"
             state = "move" if enemy.moving else "idle"
             if not enemy.alive:
@@ -361,7 +365,8 @@ class Renderer:
                 state = "chain_windup" if chain else "windup"
             elif enemy.state == EnemyState.COOLDOWN and enemy.timer > S.ENEMY_COOLDOWN * enemy.difficulty[1] - .18:
                 state = "chain_attack" if chain else "attack"
-            image = self._asset({"tank": "enemy_heavy_", "skirmisher": "enemy_chain_duelist_", "deflector": "enemy_sword_"}[enemy.role] + state)
+            image = self._asset({"tank": "enemy_heavy_", "skirmisher": "enemy_chain_duelist_", "deflector": "enemy_sword_",
+                                 "warden": "enemy_bell_"}[enemy.role] + state)
             if enemy.aim.x < 0:
                 image = pygame.transform.flip(image, True, False)
         elif enemy.sprite == "enemy_ranged_idle":
@@ -379,7 +384,7 @@ class Renderer:
                 image = pygame.transform.flip(image, True, False)
         else:
             image = self._asset(enemy.sprite)
-        if not enemy.alive and enemy.sprite != "enemy_ranged_idle":
+        if not enemy.alive and enemy.sprite not in ("enemy_ranged_idle", "enemy_bell_idle"):
             image = pygame.transform.rotate(image, 90)
             image.set_alpha(75)
         elif enemy.flash > 0:
@@ -403,7 +408,7 @@ class Renderer:
     def _player(self, world) -> None:
         player, pos = world.player, self.point(world.player.position)
         pygame.draw.ellipse(self.scene, (98, 119, 102), (pos.x - 23, pos.y + 20, 46, 14))
-        frame = self.frame
+        frame = UI.outfit_frame(self.frame, world.outfit)
         if player.flash > 0:
             frame = frame.copy()
             frame.fill((180, 180, 150, 0), special_flags=pygame.BLEND_RGBA_ADD)
@@ -561,8 +566,12 @@ class Renderer:
             training = world.tutorial
             if not training.done:
                 title, detail = DRILLS[training.index]
+            if getattr(world, "touch_mode", False):
+                detail = TOUCH_DRILLS.get(title, detail)
                 self.field_note(screen, f"{training.index+1} / {len(DRILLS)}   ·   {title}", detail)
-            self.text(screen, "Enter   Skip this drill       Esc   Leave tutorial", (48, 758), MUTED, self.small)
+            controls = ("Skip   Next drill      Pause   Leave tutorial" if getattr(world, "touch_mode", False)
+                        else "Enter   Skip this drill       Esc   Leave tutorial")
+            self.text(screen, controls, (48, 758), MUTED, self.small)
             return
         # A hanging seal, a room heading, and a separate objective cartouche.
         pygame.draw.polygon(screen, RED, [(27, 0), (72, 0), (72, 83), (50, 72), (27, 83)])
@@ -577,13 +586,22 @@ class Renderer:
         pygame.draw.line(screen, brass, (417, 12), (923, 12))
         pygame.draw.line(screen, brass, (417, 72), (923, 72))
         label = "Exit open" if earned == total else f"{total - earned} guard{'s' if total - earned != 1 else ''} left"
+        boss_fight = earned == total and world.warden and world.warden.alive
+        if boss_fight:
+            label = "Defeat the Bell Warden"
         UI.text(screen, label, (424, 18), 26, PAPER, serif=True)
         caption = "Reach the shrine" if earned == total else ("Either route counts" if world.room.route_quotas else "Look for gold marks")
+        if boss_fight:
+            caption = "At the shrine   ·   move when the bell rises"
         UI.text(screen, caption, (425, 47), 16, brass)
-        for i in range(total):
-            x = 906 - (total - 1 - i) * 21
-            points = [(x, 31), (x + 7, 42), (x, 53), (x - 7, 42)]
-            pygame.draw.polygon(screen, brass, points, 0 if i < earned else 1)
+        if boss_fight:
+            pygame.draw.rect(screen, (66, 68, 60), (775, 37, 136, 9))
+            pygame.draw.rect(screen, RED, (775, 37, round(136 * world.warden.health / world.warden.max_health), 9))
+        else:
+            for i in range(total):
+                x = 906 - (total - 1 - i) * 21
+                points = [(x, 31), (x + 7, 42), (x, 53), (x - 7, 42)]
+                pygame.draw.polygon(screen, brass, points, 0 if i < earned else 1)
         UI.text(screen, "Vitality", (88, 87), 20, PAPER, serif=True)
         for i in range(world.player.max_health):
             x = 166 + i * 21
@@ -607,8 +625,10 @@ class Renderer:
             hint = {"calm": f"Wind calm / warning in {remaining:.1f}s",
                     "warning": f"WIND {bearing} IN {remaining:.1f}s / shots will drift",
                     "gust": f"WIND {bearing} / {remaining:.1f}s / all shots drift; close in or wait"}[phase]
-            if world.room.gates_cleared:
+            if world.exit_open:
                 hint += " / Seals open: reach the exit."
+            elif boss_fight:
+                hint += " / Defeat the Warden at the shrine."
         if self.minimap:
             panel = pygame.Rect(973, 5, 287, 124)
             pygame.draw.rect(screen, nav.BORDER, panel, 1, border_radius=5)
@@ -651,7 +671,9 @@ class Renderer:
         area, objective = world.room.area_at(world.player.position)
         if world.difficulty == "gentle" and area == "Echo lesson":
             objective = "Clear the two marked targets to open the exit."
-        if world.room.gates_cleared:
+        if world.room.gates_cleared and not world.exit_open:
+            objective = "The Warden guards the shrine. Sidestep the bell's aim and strike during recovery."
+        elif world.exit_open:
             objective = "All seals open — reach the mint exit. TAB shows the route."
         elif area == "Combat courtyard" and "courtyard" in world.room.open_gates:
             objective = "North gate open — follow the path"
@@ -719,6 +741,8 @@ class Renderer:
         self.overview.draw(screen, world)
         hint = ("Defeat guards along either route to open the exit." if world.room.route_quotas
                 else "Clear the seal targets to open the exit. Other sentries are optional.")
+        if world.warden and world.warden.alive:
+            hint = "Open the guard seals, then defeat the Bell Warden at the marked shrine."
         self.text(screen, hint, (48, 735), PAPER)
 
 

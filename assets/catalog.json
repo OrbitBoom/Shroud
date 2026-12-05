@@ -3504,5 +3504,101 @@
     "transparent_pixels": 88544,
     "partial_alpha_pixels": 1361,
     "solids": []
+  },
+  "enemy_bell_defeated": {
+    "path": "characters/new_enemies/bell/Enemy artwork.png",
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      92,
+      187,
+      205,
+      56
+    ],
+    "transparent_pixels": 95796,
+    "partial_alpha_pixels": 455,
+    "solids": []
+  },
+  "enemy_bell_hurt": {
+    "path": "characters/new_enemies/bell/Enemy artwork-1.png",
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      85,
+      65,
+      198,
+      171
+    ],
+    "transparent_pixels": 85740,
+    "partial_alpha_pixels": 776,
+    "solids": []
+  },
+  "enemy_bell_idle": {
+    "path": "characters/new_enemies/bell/Enemy artwork-2.png",
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      118,
+      91,
+      155,
+      148
+    ],
+    "transparent_pixels": 90871,
+    "partial_alpha_pixels": 540,
+    "solids": []
+  },
+  "enemy_bell_attack": {
+    "path": "characters/new_enemies/bell/Enemy artwork-4.png",
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      80,
+      65,
+      223,
+      171
+    ],
+    "transparent_pixels": 87139,
+    "partial_alpha_pixels": 835,
+    "solids": []
+  },
+  "enemy_bell_windup": {
+    "path": "characters/new_enemies/bell/Enemy artwork-5.png",
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      78,
+      48,
+      205,
+      188
+    ],
+    "transparent_pixels": 86640,
+    "partial_alpha_pixels": 814,
+    "solids": []
+  },
+  "enemy_bell_move": {
+    "path": "characters/new_enemies/bell/Enemy artwork-6.png",
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      50,
+      65,
+      177,
+      171
+    ],
+    "transparent_pixels": 87405,
+    "partial_alpha_pixels": 788,
+    "solids": []
   }
 }

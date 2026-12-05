@@ -79,11 +79,16 @@ def play_map(world, ranged):
                 delta = waypoint - world.player.position
                 tick(delta.clamp_magnitude(S.PLAYER_SPEED * S.SIMULATION_STEP) / (S.PLAYER_SPEED * S.SIMULATION_STEP))
 
-    while not world.room.gates_cleared:
+    encounters = 0
+    while not world.room.gates_cleared or (world.warden and world.warden.alive):
+        encounters += 1
+        assert encounters <= 5 * len(world.enemies), (world.room.data["id"], world.room.biome, world.player.position)
         paths = reachable(world.room, world.player.position)
         targets = []
         for enemy in world.enemies:
-            if enemy.alive and any(name == enemy.group for name, _ in world.room.gates):
+            required = (enemy is world.warden if world.room.gates_cleared else
+                        any(name == enemy.group for name, _ in world.room.gates))
+            if enemy.alive and required:
                 path = path_to(paths, enemy.position)
                 if path:
                     targets.append((len(path), enemy.entity_id, path, enemy))
@@ -248,7 +253,7 @@ def test_same_seed_opposite_combat_choices_change_map_and_counters(desktop):
         assert guard.health == health
         deal_damage(game.world, guard, 30, answer)
         assert not guard.ward and guard.health == health - 30
-        assert game.world.reading.delta("adaptability") == 12.5
+        assert game.world.reading.delta("adaptability") == -12.5
         assert game.world.counter_hint_until <= game.world.time
         assert game.world.reading.damage_by_weapon[answer] == 30
         plans.append(game.run_state.level_ids)
@@ -271,7 +276,7 @@ def test_signed_evidence_available_on_every_layout_and_biome(layout, biome):
         deal_damage(world, guard, 1, "slash", action_id=action_id)
     assert reading.ward_misses == 2 and reading.delta("adaptability") == -5
     deal_damage(world, guard, 1, "shuriken", action_id=3)
-    assert reading.delta("adaptability") == 5
+    assert reading.delta("adaptability") == -5
     reading.open_pressure(3, guard.entity_id, guard.position)
     reading.answer_pressure("withdrawal")
     assert reading.delta("fortitude") == -5
@@ -279,7 +284,7 @@ def test_signed_evidence_available_on_every_layout_and_biome(layout, biome):
     fresh.approach("slash", 60, 1, guard.entity_id)
     fresh.risk_response(guard.entity_id, 1, "Advanced.")
     fresh.open_pressure(2, guard.entity_id, guard.position)
-    fresh.injured(3, False, 2)
+    fresh.injured(3, False, 2, guard.entity_id)
     fresh.approach("slash", 60, 3.1, guard.entity_id)
     fresh.approach("slash", 60, 4.2, guard.entity_id)
     assert fresh.delta("fortitude") == fresh.delta("risk_taking") == 5
@@ -497,9 +502,10 @@ def test_skirmisher_fires_during_retreat_and_switch_scores_once():
         move = -direction if offset.length() < 180 else Vector2()
         commands = [Command("throw", direction)] if offset.length() >= 150 else []
         world.step(S.SIMULATION_STEP, InputFrame(move, commands))
-        if world.reading.delta("adaptability") > 0:
+        if world.reading.enemy_responses.get(str(enemy.entity_id)) == "answered":
             break
-    assert world.reading.delta("adaptability") == 5 and world.reading.evidence_weight["adaptability"] == 5
+    assert world.reading.enemy_responses[str(enemy.entity_id)] == "answered"
+    assert world.reading.delta("adaptability") == -5 and world.reading.evidence_weight["adaptability"] == 5
 
 
 def test_restart_keeps_opening_biome_and_rng(desktop):
@@ -538,13 +544,14 @@ def test_guarded_fork_counts_once_across_retries(tile, delta):
         assert world.route_state == "offered"
         world.player.position = Vector2(tile) * S.TILE_SIZE
         world.observe_environment()
+        world.observe_branch()
         assert world.route_state == "taken"
         assert world.reading.delta("risk_taking") == delta
         world.retry_checkpoint()
 
 
 @pytest.mark.parametrize("power", ["rapid_throw", "sharpening"])
-def test_chest_records_weapon_preference_without_risk_points(desktop, power):
+def test_chest_records_weapon_preference_and_one_risk_vote(desktop, power):
     from shroud.rewards import Choice
     game = desktop()
     game.load("training_01")
@@ -556,7 +563,7 @@ def test_chest_records_weapon_preference_without_risk_points(desktop, power):
         choice = Choice(chest)
         choice.select(offers.index(power))
         assert choice.confirm(world.rewards, world.events)
-        assert world.reading.delta("risk_taking") == 0
+        assert world.reading.evidence("risk_taking") == ((5 if power == "sharpening" else -5), 5)
         assert world.reading.power_pick == power
         game.restart_level()
 
@@ -682,11 +689,12 @@ def test_skirmisher_coaching_does_not_count_out_of_reach_swings():
 
 
 @pytest.mark.parametrize("length", [1, 3, 5, 18])
-def test_signed_budget_and_mixed_evidence_at_each_length(length):
+def test_rules_10_signed_budget_and_mixed_evidence_at_each_length(length):
     for direction in (-1, 1):
         journey = Journey()
         for i in range(length):
             room = journey.enter(str(i), planned_rooms=length)
+            room.rules = 10
             for trait in PILLARS:
                 assert room.delta(trait) == 0
                 room.vote(trait, direction, "first")
@@ -776,10 +784,10 @@ def test_response_to_an_actual_warning(answer):
         world.step(.01, InputFrame(commands=[Command("slash", direction)]))
     for _ in range(810):
         world.step(.01, InputFrame())
-    if answer in ("cover", "guard", "withdrawal"):
+    if answer in ("cover", "withdrawal"):
         assert reading.pressure_counts == {"offered": 1, answer: 1}
-    assert reading.delta("fortitude") == {"cover": 5, "guard": 5, "withdrawal": -5}.get(answer, 0)
-    assert reading.delta("risk_taking") == {"advance": 5, "cover": -5}.get(answer, 0)
+    assert reading.delta("fortitude") == {"cover": 5, "withdrawal": -5, "miss_while_leaving": -5}.get(answer, 0)
+    assert reading.delta("risk_taking") == {"advance": 5, "cover": -5, "withdrawal": -5, "miss_while_leaving": -5}.get(answer, 0)
     if answer == "guard":
         assert world.stats["deflections"] == 0 and reading.injuries == 1
 
@@ -789,7 +797,7 @@ def test_recovery_requires_two_attempts_after_injury_and_survives_resume():
     reading = original.enter("training_01")
     reading.open_pressure(1, 2, [120, 240])
     reading.approach("slash", 65, 1.1, 2)
-    reading.injured(3, False, 1)
+    reading.injured(3, False, 1, 2)
     reading.approach("shuriken", 165, 3.2, 2)
     assert reading.delta("fortitude") == 0
     saved = Journey.restore(original.snapshot()).rooms[0]
@@ -832,7 +840,7 @@ def test_armoured_guard_counts_actual_resistance_then_aimed_melee(role):
     world.player.position = guard.position - Vector2(40, 0)
     world.player.facing = Vector2(1, 0)
     world.observe_attack("slash", make_slash(world.player.facing))
-    assert world.reading.delta("adaptability") == 5
+    assert world.reading.delta("adaptability") == -5
     assert world.reading.evidence_weight["adaptability"] == 5
 
 
@@ -867,7 +875,7 @@ def test_eventual_ward_gate_keeps_persistence_evidence_after_visible_hint():
     assert world.reading.ward_after_hint == 2 and world.reading.delta("adaptability") == -10
     deal_damage(world, guard, 15, "slash", action_id=world.history.next_action())
     assert not guard.ward and world.reading.ward_answered
-    assert world.reading.delta("adaptability") == pytest.approx(-10/3)
+    assert world.reading.delta("adaptability") == -10
 
 def test_rules_nine_preserve_scoring_when_resumed():
     room = Journey.restore([dict(layout="training_01", rules=9)]).rooms[0]

@@ -20,6 +20,17 @@ DRILLS = (
     ("Burst", "A practice Haste burst is stored. Press E to activate it on Balanced."),
 )
 
+TOUCH_DRILLS = {
+    "Move": "Move the left thumbstick to walk.",
+    "Blade": "Drag from Slash toward the guard and release. A close blade can beat a deflector.",
+    "Shuriken": "Drag from Throw to aim, then release. Use range against retreating guards.",
+    "Sprint": "Hold Dash while moving to sprint. Release it before an attack.",
+    "Dash": "Tap Dash. Your shadow marks where you started.",
+    "Break a ward": "Aim Throw at the guard and release to open the mint ring.",
+    "Technique": "Tap Use beside the chest. Pick a scroll and confirm.",
+    "Burst": "Tap Burst to use the stored Haste.",
+}
+
 
 class Tutorial:
     def __init__(self, world):

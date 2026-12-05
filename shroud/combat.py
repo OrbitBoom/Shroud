@@ -128,6 +128,8 @@ class Projectile:
     aimed_at: Vector2 | None = None
     source_id: int | None = None
 
+    volley: int | None = None
+
     def __post_init__(self) -> None:
         self.previous = self.position.copy()
 
@@ -156,16 +158,19 @@ def make_shuriken(position, direction, owner="player", effective=None, damage_mu
 
 
 def deal_damage(world, target: Entity, amount: int, kind: str, owner="player", action_id=None, flow_bonus=False,
-                distance=None) -> None:
+                distance=None, source_id=None, volley=None) -> None:
     if amount <= 0 or not target.alive:
         return
     is_player = target is world.player
+    if target is getattr(world, "warden", None) and not world.room.gates_cleared:
+        return
     broke_ward = False
     if target.alive and not is_player and target.ward:
         counters = ("slash", "dash") if target.ward == "close" else ("shuriken",)
         broke_ward = owner == "player" and kind in counters
         if owner == "player" and kind in ("slash", "dash", "shuriken") and world.assessed:
-            world.reading.ward_contact(broke_ward, action_id)
+            if broke_ward or world.reading.fresh_resistance("ward", volley):
+                world.reading.ward_contact(broke_ward, action_id)
         world.observe("ward_contact", target=target.entity_id, ward=target.ward, source=kind,
                       owner=owner, action_id=action_id, broken=broke_ward)
         if not broke_ward:
@@ -182,7 +187,7 @@ def deal_damage(world, target: Entity, amount: int, kind: str, owner="player", a
     if (not is_player and target.role == "deflector" and kind == "shuriken"
             and target.state.name == "ATTACK" and not broke_ward):
         if owner == "player":
-            if world.assessed and world.reading.rules >= 9:
+            if world.assessed and world.reading.rules >= 9 and world.reading.fresh_resistance(target.entity_id, volley):
                 world.reading.enemy_response(target.entity_id, False, "deflector")
             world.hint_after_repeat(target, "deflect", "This guard deflects stars while aiming. Close in and slash.")
         world.impact(target.position, "parry")
@@ -192,7 +197,7 @@ def deal_damage(world, target: Entity, amount: int, kind: str, owner="player", a
     if not is_player and target.role == "tank" and kind in ("reflected", "shuriken"):
         amount = max(1, round(amount * .3))
         if owner == "player" and kind == "shuriken" and not broke_ward:
-            if world.assessed and world.reading.rules >= 9:
+            if world.assessed and world.reading.rules >= 9 and world.reading.fresh_resistance(target.entity_id, volley):
                 world.reading.enemy_response(target.entity_id, False, "tank")
             world.hint_after_repeat(target, "armour", "Your star hits armour. Close in and use the blade.")
     if world.practice and not is_player and target is world.tutorial.archer:
@@ -204,7 +209,7 @@ def deal_damage(world, target: Entity, amount: int, kind: str, owner="player", a
     if is_player:
         world.stats["damage"] += previous_health - target.health
         if world.assessed:
-            world.reading.injured(world.time, not target.alive, world.history.action_serial)
+            world.reading.injured(world.time, not target.alive, world.history.action_serial, source_id)
     elif owner == "echo":
         world.stats["echo_hits"] += 1
     elif world.assessed and target.shooting and owner == "player" and kind in ("slash", "dash", "shuriken"):
@@ -302,6 +307,11 @@ def resolve_enemy_projectile(world, projectile, stop_at=2.0):
                 and projectile.velocity.length_squared() > 0
                 and abs((player.position - projectile.aimed_at).cross(projectile.velocity.normalize())) > player.radius + projectile.radius):
             world.reading.dodges += 1
+            if world.reading.rules >= 14:
+                world.reading.last_unanswered_hit = -1
+            if (world.reading.rules >= 11 and world.reading.pressure_until >= world.time
+                    and projectile.source_id == world.reading.pressure_guard):
+                world.reading.dodged_guard = True
             if world.reading.rules == 8:
                 world.reading.open_pressure(world.time)
             projectile.aimed_at = None
@@ -309,7 +319,7 @@ def resolve_enemy_projectile(world, projectile, stop_at=2.0):
     # An Echo farther along the bolt's path cannot undo an earlier player hit.
     if body_contact is not None and body_contact < first_contact:
         projectile.position = projectile.previous.lerp(projectile.position, body_contact)
-        deal_damage(world, player, projectile.damage, projectile.kind, "enemy")
+        deal_damage(world, player, projectile.damage, projectile.kind, "enemy", source_id=projectile.source_id)
         projectile.alive = False
     elif (body_contact is None and defender is None and player.alive and world.history.recording
           and getattr(player.state, "name", "") == "DASHING" and hasattr(world, "before_move")):
@@ -322,9 +332,12 @@ def resolve_enemy_projectile(world, projectile, stop_at=2.0):
     elif defender is not None:
         world.stats["deflections"] += 1
         if defender is player:
+            if world.assessed and world.reading.rules >= 14:
+                world.reading.last_unanswered_hit = -1
             if world.practice:
                 world.tutorial.parried = True
-            elif world.assessed and world.reading.rules >= 9 and projectile.source_id is not None:
+            elif (world.assessed and world.reading.rules >= 9 and projectile.source_id is not None
+                  and (world.reading.rules < 11 or projectile.source_id == world.reading.pressure_guard)):
                 world.reading.answer_pressure("guard")
         projectile.position = projectile.previous.lerp(projectile.position, first_contact)
         projectile.velocity *= -1.8
@@ -359,7 +372,7 @@ def resolve_friendly_projectile(world, projectile, stop_at=2.0):
         distance = projectile.origin.distance_to(nearest_enemy.position) if projectile.origin is not None else None
         projectile.position = projectile.previous.lerp(projectile.position, first_contact)
         deal_damage(world, nearest_enemy, projectile.damage, projectile.kind, projectile.owner,
-                    projectile.action_id, projectile.flow_bonus, distance=distance)
+                    projectile.action_id, projectile.flow_bonus, distance=distance, volley=projectile.volley)
         projectile.alive = False
 
 

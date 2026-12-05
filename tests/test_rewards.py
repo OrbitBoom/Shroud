@@ -316,7 +316,7 @@ def test_replacement_buttons_and_reset_across_levels_death_and_finish(game, monk
     game.world.retry_checkpoint()
     game.rewards.upgrade("footwork")
     frame(game, monkeypatch, [key(pygame.K_r)])
-    assert not game.rewards.ranks and all(not c.claimed for c in game.world.caches)
+    assert game.rewards.ranks == {"reach": 1} and all(not c.claimed for c in game.world.caches)
     game.rewards.upgrade("reach")
     game.load("training_01")
     assert not game.rewards.ranks

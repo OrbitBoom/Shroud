@@ -306,6 +306,17 @@
           "east",
           "Wide switchback · archers"
         ]
+      ],
+      "exposed_branch": 1,
+      "route_board": [
+        [
+          "north",
+          "Quiet approach"
+        ],
+        [
+          "east",
+          "Alert patrol"
+        ]
       ]
     }
   ],

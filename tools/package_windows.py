@@ -33,7 +33,7 @@ def main():
             encoding="ascii",
         )
         (game / "Play Shroud.bat").write_bytes(
-            b'@echo off\r\ncd /d "%~dp0"\r\nstart "" "%~dp0runtime\\pythonw.exe" "%~dp0main.py" --seed 30\r\n'
+            b'@echo off\r\ncd /d "%~dp0"\r\nstart "" "%~dp0runtime\\pythonw.exe" "%~dp0main.py"\r\n'
         )
         make_archive(str(args.output.with_suffix("")), "zip", temp, game.name)
 
