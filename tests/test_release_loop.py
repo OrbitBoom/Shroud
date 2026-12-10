@@ -208,7 +208,7 @@ def test_cloud_csv_and_censored_results(tmp_path):
     first = dict(playtest.room_event(world, rid, "clear"), participant=person)
     world.run_position = 2
     second = dict(playtest.room_event(world, rid, "enter"), participant=person)
-    assert list(examples([first, second], 14)) == []
+    assert list(examples([first, second], first["rules"])) == []
     death = dict(second, stage="death", metrics=dict(second["metrics"], injuries=3, deaths=1))
     final = dict(second, stage="clear", metrics=dict(death["metrics"], injuries=4))
     file = tmp_path / "export.csv"
@@ -217,7 +217,7 @@ def test_cloud_csv_and_censored_results(tmp_path):
         writer.writeheader()
         for event in (first, second, death, final):
             writer.writerow({"event": json.dumps(event)})
-    rows = list(examples(observations(file), 14))
+    rows = list(examples(observations(file), first["rules"]))
     assert len(rows) == 1 and rows[0]["next_room_injury"] == 1
     assert rows[0]["injuries"] == 0 and rows[0]["participant"] == person
     assert not list(examples(observations(file), 10))
@@ -385,8 +385,8 @@ def test_each_signed_route_scores_once_even_if_player_doubles_back(layout, expos
     assert world.reading.evidence("risk_taking") == (5 if exposed else -5, 5)
 
 
-def test_fortitude_counts_pairs_across_guards_and_respects_recovery_and_retry():
-    room = RoomReading("temple_01")
+def test_rules14_fortitude_counts_pairs_across_guards_and_respects_recovery_and_retry():
+    room = RoomReading("temple_01", rules=14)
     room.injured(1, False, 0, guard=1)
     room.injured(8, False, 0, guard=2)
     assert room.evidence("fortitude") == (0, 0)

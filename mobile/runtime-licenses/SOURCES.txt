@@ -1,0 +1,9 @@
+Shroud mobile bundles the standard Pyodide 0.29.3 distribution and the pygame-ce and sqlite3 wheels listed in its lockfile.
+Pyodide sources and release: https://github.com/pyodide/pyodide/releases/tag/0.29.3
+Package versions and checksums: https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide-lock.json
+Package build recipes: https://github.com/pyodide/pyodide-recipes
+pygame-ce upstream: https://github.com/pygame-community/pygame-ce
+CPython upstream: https://github.com/python/cpython
+SDL upstream: https://github.com/libsdl-org/SDL
+SQLite upstream: https://sqlite.org/src/
+The pinned URLs and hashes used to assemble this game are in tools/build_mobile.py.

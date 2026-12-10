@@ -48,6 +48,11 @@ PALETTES = {
 # Runtime conditions are independent of each layout's authored cover/style.
 BIOME_THEMES = {"grounds": "training", "snow": "snow", "marsh": "misty", "wind": "rooftop", "bamboo": "bamboo"}
 BIOME_NAMES = {"grounds": "Training grounds", "snow": "Snow", "marsh": "Marsh", "wind": "Crosswind", "bamboo": "Bamboo grove"}
+TERRAIN_HELP = {"wind": "Watch the gusts. They bend your stars and enemy shots.",
+                "snow": "Ice carries momentum. Start braking before the next corner.",
+                "bamboo": "Cut through bamboo with the blade or open a firing lane with stars.",
+                "marsh": "Mist hides distant guards. Scout before crossing a clearing.",
+                "grounds": "Open sightlines and steady footing give you room to regroup."}
 
 
 def floor_asset(biome, material, x, y):

@@ -17,3 +17,8 @@ CODE_WALKTHROUGH.local.md
 /playtests/
 shroud-playtest-*.json
 *.sqlite3*
+
+# Reproducible web builds and local Xcode user state.
+/build/
+*.xcuserstate
+xcuserdata/

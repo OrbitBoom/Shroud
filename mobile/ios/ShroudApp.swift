@@ -1,0 +1,105 @@
+import UIKit
+import WebKit
+import UniformTypeIdentifiers
+
+@main
+final class ShroudApp: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let config = UISceneConfiguration(name: "Game", sessionRole: session.role)
+        config.delegateClass = GameScene.self
+        return config
+    }
+}
+
+final class GameScene: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = GameScreen()
+        self.window = window
+        window.makeKeyAndVisible()
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        (window?.rootViewController as? GameScreen)?.suspend()
+    }
+}
+
+final class GameScreen: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
+    private var web: WKWebView!
+    override var prefersStatusBarHidden: Bool { true }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+
+    override func loadView() {
+        let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(GameFiles(), forURLScheme: "shroud")
+        config.userContentController.add(self, name: "exportPlaytest")
+        web = WKWebView(frame: .zero, configuration: config)
+        web.navigationDelegate = self
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.bounces = false
+        web.isOpaque = false
+        web.backgroundColor = UIColor(red: 0.09, green: 0.12, blue: 0.11, alpha: 1)
+        #if DEBUG
+        if #available(iOS 16.4, *) { web.isInspectable = true }
+        #endif
+        view = web
+        web.load(URLRequest(url: URL(string: "shroud://game/index.html")!))
+    }
+
+    func suspend() {
+        web?.evaluateJavaScript("window.shroudSuspend?.()")
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let url = action.request.url
+        decisionHandler(url?.scheme == "shroud" && url?.host == "game" ? .allow : .cancel)
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.host == "game",
+              let json = message.body as? String, let data = json.data(using: .utf8),
+              data.count <= 16 * 1024 * 1024 else { return }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("shroud-playtest-\(UUID()).json")
+        do {
+            try data.write(to: file, options: [.atomic, .completeFileProtection])
+            let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = view
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            sheet.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: file) }
+            present(sheet, animated: true)
+        } catch {
+            let alert = UIAlertController(title: "Could not export playtest", message: error.localizedDescription, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            present(alert, animated: true)
+        }
+    }
+}
+
+final class GameFiles: NSObject, WKURLSchemeHandler {
+    private let types = ["js":"application/javascript", "wasm":"application/wasm", "webmanifest":"application/manifest+json"]
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url, url.host == "game", task.request.httpMethod == "GET",
+              let root = Bundle.main.resourceURL?.appendingPathComponent("mobile", isDirectory: true) else {
+            task.didFailWithError(URLError(.badURL)); return
+        }
+        let path = root.appendingPathComponent(url.path).standardizedFileURL
+        guard path.path.hasPrefix(root.path + "/") else {
+            task.didFailWithError(URLError(.noPermissionsToReadFile)); return
+        }
+        do {
+            let data = try Data(contentsOf: path, options: .mappedIfSafe)
+            let mime = types[path.pathExtension] ?? UTType(filenameExtension: path.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                           headerFields: ["Content-Type":mime, "Content-Length":"\(data.count)"])!
+            task.didReceive(response)
+            task.didReceive(data)
+            task.didFinish()
+        } catch { task.didFailWithError(error) }
+    }
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}

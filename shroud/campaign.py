@@ -1,6 +1,7 @@
 """Authored layouts and finite random runs, independent of biome and enemy plans."""
 import json
 import random
+from functools import lru_cache
 from pathlib import Path
 from shroud import settings as S
 from shroud.assets import BIOME_THEMES
@@ -91,3 +92,34 @@ class Run:
     def load_current(self, biome=None):
         """Roll with Python's random library; independent draws may repeat a biome."""
         return load_level(self.current, biome or self.biome_override or self.rng.choice(BIOME_IDS))
+
+
+# Fixed landmarks make progress learnable; the patrol and biome can still vary.
+CHAPTERS = (
+    ("The First Flame", ("training_01", "temple_01", "temple_02")),
+    ("Above the City", ("rooftop_01", "rooftop_02", "rooftop_03")),
+    ("Across the Reeds", ("misty_01", "misty_02", "misty_03")),
+    ("The Last Harvest", ("autumn_02", "autumn_03", "autumn_04")),
+    ("Over the Pass", ("snow_01", "snow_02", "snow_04")),
+    ("Bells at Dawn", ("temple_04", "final_01", "final_02")),
+)
+PACES = ("gentle", "balanced", "demanding")
+MEDALS = ("Unlit", "Bronze", "Silver", "Gold")
+
+
+@lru_cache(maxsize=len(CHAPTERS))
+def chapter_maps(chapter):
+    return tuple(load_level(key)["name"] for key in CHAPTERS[chapter - 1][1])
+
+
+def guided_pace(rooms):
+    """Choose the next starting pace only from fights already completed."""
+    last = rooms[-1]
+    current = PACES.index(last.pace)
+    if last.deaths or last.injuries >= 3:
+        return last.pace if last.pace_drops else PACES[max(0, current - 1)]
+    recent = rooms[-2:]
+    if len(recent) == 2 and all(r.pace == last.pace and r.cleared and r.injuries == 0
+                                and r.attacks >= 2 and r.pressure_counts.get("offered", 0) for r in recent):
+        return PACES[min(2, current + 1)]
+    return last.pace

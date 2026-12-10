@@ -129,6 +129,7 @@ class Projectile:
     source_id: int | None = None
 
     volley: int | None = None
+    deflector_at_launch: tuple | None = None
 
     def __post_init__(self) -> None:
         self.previous = self.position.copy()
@@ -158,7 +159,7 @@ def make_shuriken(position, direction, owner="player", effective=None, damage_mu
 
 
 def deal_damage(world, target: Entity, amount: int, kind: str, owner="player", action_id=None, flow_bonus=False,
-                distance=None, source_id=None, volley=None) -> None:
+                distance=None, source_id=None, volley=None, deflector_at_launch=None) -> None:
     if amount <= 0 or not target.alive:
         return
     is_player = target is world.player
@@ -187,9 +188,11 @@ def deal_damage(world, target: Entity, amount: int, kind: str, owner="player", a
     if (not is_player and target.role == "deflector" and kind == "shuriken"
             and target.state.name == "ATTACK" and not broke_ward):
         if owner == "player":
-            if world.assessed and world.reading.rules >= 9 and world.reading.fresh_resistance(target.entity_id, volley):
+            if world.assessed and world.reading.rules >= 15:
+                world.reading.deflector_timing(target.entity_id, volley, deflector_at_launch, blocked=True)
+            elif world.assessed and world.reading.rules >= 9 and world.reading.fresh_resistance(target.entity_id, volley):
                 world.reading.enemy_response(target.entity_id, False, "deflector")
-            world.hint_after_repeat(target, "deflect", "This guard deflects stars while aiming. Close in and slash.")
+            world.hint_after_repeat(target, "deflect", "Aiming guards deflect stars. Slash, or throw after the shot.")
         world.impact(target.position, "parry")
         return
     if not is_player and target.role == "skirmisher" and kind == "dash":
@@ -214,6 +217,8 @@ def deal_damage(world, target: Entity, amount: int, kind: str, owner="player", a
         world.stats["echo_hits"] += 1
     elif world.assessed and target.shooting and owner == "player" and kind in ("slash", "dash", "shuriken"):
         reading = world.reading
+        if reading.rules >= 15 and kind == "shuriken" and target.role == "deflector" and not broke_ward:
+            reading.deflector_timing(target.entity_id, volley, deflector_at_launch, blocked=False)
         reading.hits_by_weapon[kind] = reading.hits_by_weapon.get(kind, 0) + 1
         reading.damage_by_weapon[kind] = reading.damage_by_weapon.get(kind, 0) + previous_health - target.health
         if distance is None:
@@ -372,7 +377,8 @@ def resolve_friendly_projectile(world, projectile, stop_at=2.0):
         distance = projectile.origin.distance_to(nearest_enemy.position) if projectile.origin is not None else None
         projectile.position = projectile.previous.lerp(projectile.position, first_contact)
         deal_damage(world, nearest_enemy, projectile.damage, projectile.kind, projectile.owner,
-                    projectile.action_id, projectile.flow_bonus, distance=distance, volley=projectile.volley)
+                    projectile.action_id, projectile.flow_bonus, distance=distance, volley=projectile.volley,
+                    deflector_at_launch=projectile.deflector_at_launch)
         projectile.alive = False
 
 

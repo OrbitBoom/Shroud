@@ -93,7 +93,8 @@ class RewardUI:
         if cache is nearby_cache(world):
             cue = self.images["interaction_indicator"]
             screen.blit(cue, cue.get_rect(center=(point.x - 38, point.y - 18)))
-            self.text(screen, "E  Open cache", (point.x, point.y + 30), MINT, self.small, True)
+            cue_text = "Tap Use" if getattr(world, "touch_mode", False) else "E  Open cache"
+            self.text(screen, cue_text, (point.x, point.y + 30), MINT, self.small, True)
 
     def status(self, screen, world, paused=False):
         rewards = world.rewards
@@ -110,6 +111,8 @@ class RewardUI:
         if key:
             screen.blit(self.small_icons[key], (x, 699))
             activation = {"gentle": "Auto", "balanced": "E", "demanding": "Q"}[world.difficulty]
+            if getattr(world, "touch_mode", False) and world.difficulty != "gentle":
+                activation = "Burst"
             if rewards.active:
                 label = f"{REWARDS[key].name}   ·   {rewards.remaining:.1f}s"
                 if paused:
@@ -165,11 +168,17 @@ class RewardUI:
             else:
                 self.text(screen, "One charge  /  10 seconds", (rect.centerx, rect.y + 185), INK, self.small, True)
                 self.wrapped(screen, definition.description, pygame.Rect(rect.x + 34, rect.y + 212, 268, 90))
-                self.text(screen, {"gentle":"Activates when an enemy aims", "balanced":"Store now · E to activate", "demanding":"Store now · Q to activate"}[world.difficulty], (rect.centerx, rect.y + 309), INK, self.small, True)
+                trigger = {"gentle":"Activates when an enemy aims", "balanced":"Store now · E to activate", "demanding":"Store now · Q to activate"}[world.difficulty]
+                if getattr(world, "touch_mode", False) and world.difficulty != "gentle":
+                    trigger = "Tap Burst to activate"
+                self.text(screen, trigger, (rect.centerx, rect.y + 309), INK, self.small, True)
             if definition.category == "technique":
                 label = f"Rank {RANKS[rank+1]}" + ("   ·   Selected" if choice.selected == index else "")
                 self.text(screen, label, (rect.centerx, rect.y + 309), INK, self.small, True)
         message = choice.message or ("Click a scroll or press 1 or 2." if choice.selected is None else "Press Enter or click Take scroll.")
+        touch = getattr(world, "touch_mode", False)
+        if touch and not choice.message:
+            message = "Tap a scroll to inspect it." if choice.selected is None else "Tap Take scroll to equip it."
         if choice.replacing:
             UI.clear_text(screen)
             selected = REWARDS[choice.cache.offers[choice.selected]].name
@@ -181,8 +190,10 @@ class RewardUI:
             self.text(screen, "", (640, 520), MUTED, self.small, True)
             message = "Confirm replacement, or cancel to keep your stored burst."
         self.text(screen, message, (640, 608), MINT, self.small, True)
-        self.button(screen, CANCEL_RECT, "Cancel replacement" if choice.replacing else "Esc  Back")
-        self.button(screen, CONFIRM_RECT, "Enter  Replace stored" if choice.replacing else "Enter  Take scroll", choice.selected is not None)
+        back = "Cancel replacement" if choice.replacing else ("Back" if touch else "Esc  Back")
+        confirm = "Replace stored" if choice.replacing else "Take scroll"
+        self.button(screen, CANCEL_RECT, back)
+        self.button(screen, CONFIRM_RECT, confirm if touch else "Enter  " + confirm, choice.selected is not None)
         self.text(screen, "Burst timer frozen" if rewards.active else "", (640, 712), MUTED, self.small, True)
 
     def details(self, screen, world):

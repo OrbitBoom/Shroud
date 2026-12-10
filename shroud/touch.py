@@ -6,8 +6,8 @@ from shroud.player import Command
 
 STICK = Vector2(120, 645)
 BUTTONS = {"slash": (1150, 629, 49), "throw": (1039, 645, 44), "dash": (1110, 524, 41),
-           "use": (960, 564, 32), "burst": (1210, 506, 32), "pause": (1225, 170, 28),
-           "skip": (1110, 170, 29), "map": (1030, 170, 29)}
+           "use": (960, 564, 44), "burst": (1210, 506, 44), "pause": (1225, 187, 44),
+           "skip": (1110, 187, 44), "map": (1030, 187, 44)}
 KEYS = {"use": pygame.K_e, "burst": pygame.K_q, "pause": pygame.K_ESCAPE, "skip": pygame.K_RETURN, "map": pygame.K_TAB}
 
 
@@ -76,9 +76,13 @@ class TouchControls:
                 del self.fingers[finger]
         return result
 
-    def apply(self, frame, player_screen):
+    def apply(self, frame, player_screen, aim_assist=None):
         if self.movement:
             frame.movement = self.movement.copy()
+        if aim_assist:
+            for command in self.commands:
+                if command.aim is None and command.action in ("release_slash", "release_throw"):
+                    command.aim = aim_assist(command.action[8:])
         frame.commands.extend(self.commands)
         self.commands = []
         if self.fingers or self.visible and frame.aim_target is None:
@@ -90,7 +94,7 @@ class TouchControls:
                 continue
             pygame.draw.circle(surface, ui.INK, (x, y), radius)
             pygame.draw.circle(surface, ui.SAGE, (x, y), radius, 2)
-            ui.text(surface, action.title(), (x, y), 18, ui.PAPER, center=True)
+            ui.text(surface, action.title(), (x, y), 22, ui.PAPER, center=True)
         pygame.draw.circle(surface, ui.INK, STICK, 62)
         pygame.draw.circle(surface, ui.SAGE, STICK, 62, 2)
         pygame.draw.circle(surface, ui.SAGE, STICK + self.movement * 42, 18)

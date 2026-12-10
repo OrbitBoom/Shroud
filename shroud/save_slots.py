@@ -9,6 +9,13 @@ from uuid import uuid4
 DEFAULT_SLOTS = Path.home() / ".shroud" / "players.sqlite3"
 OUTFITS = {"Ink": (0, None), "Ember": (2, (225, 105, 69)), "Jade": (5, (102, 215, 169)),
            "Moon": (9, (152, 182, 250))}
+EXPORT_ROOM_FIELDS = (
+    "layout", "biome", "trial", "rules", "chapter", "platform", "guided", "entry_pace", "pace",
+    "pace_drops", "cleared", "seconds_played", "used_touch", "assisted_taps", "attacks", "throws",
+    "distant", "melee", "aimed_bolts", "dodges", "injuries", "deaths", "ward_misses", "ward_answered",
+    "branch", "power_pick", "powers_taken", "actions_used", "hits_by_weapon", "mastery_at_entry",
+    "pressure_counts", "evidence_weight", "adjustments", "votes",
+)
 
 
 class SaveConflict(Exception):
@@ -33,6 +40,8 @@ class PlayerSlots:
                 PRIMARY KEY(player,name));
             CREATE TABLE IF NOT EXISTS preferences(player INTEGER, key TEXT, value TEXT,
                 PRIMARY KEY(player,key));
+            CREATE TABLE IF NOT EXISTS chapter_medals(player INTEGER, chapter INTEGER, best INTEGER NOT NULL,
+                PRIMARY KEY(player,chapter));
             CREATE TABLE IF NOT EXISTS participants(player INTEGER PRIMARY KEY, token TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS study_events(id INTEGER PRIMARY KEY AUTOINCREMENT, player INTEGER,
                 run TEXT, room INTEGER, stage TEXT, attempt INTEGER, payload TEXT,
@@ -46,10 +55,14 @@ class PlayerSlots:
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO preferences VALUES(?,?,?)", (player, key, json.dumps(value)))
 
+    def medals(self, player):
+        return dict(self.db.execute("SELECT chapter,best FROM chapter_medals WHERE player=?", (player,)))
+
     def wardrobe(self, player):
         earned, rooms = self.db.execute("SELECT coalesce(sum(amount),0),count(*) FROM seals WHERE player=?", (player,)).fetchone()
         purchases = dict(self.db.execute("SELECT name,spent FROM outfits WHERE player=?", (player,)))
-        return earned - sum(purchases.values()), rooms, {"Ink", *purchases}, self.preference(player, "outfit", "Ink")
+        chapter_bonus = 3 * len(self.medals(player))
+        return earned + chapter_bonus - sum(purchases.values()), rooms, {"Ink", *purchases}, self.preference(player, "outfit", "Ink")
 
     def equip(self, player, name):
         price = OUTFITS[name][0]
@@ -107,13 +120,22 @@ class PlayerSlots:
         runs = [json.loads(row[0]) for row in rows]
         if not runs:
             raise ValueError("Complete a journey in this version to export playtest data.")
+        for run in runs:
+            run["rooms"] = [{key: room[key] for key in EXPORT_ROOM_FIELDS if key in room}
+                            for room in run["rooms"]]
         folder = Path.cwd()
         if getattr(sys, "frozen", False):
             downloads = Path.home() / "Downloads"
             folder = downloads if downloads.is_dir() else Path.home()
+        export_id = self.preference(player_id, "export_id", None)
+        if export_id is None:
+            with self.db:
+                self.db.execute("INSERT OR IGNORE INTO preferences VALUES(?,?,?)",
+                                (player_id, "export_id", json.dumps(uuid4().hex)))
+            export_id = self.preference(player_id, "export_id", None)
         with NamedTemporaryFile("w", dir=folder, prefix="shroud-playtest-", suffix=".json",
                                 encoding="utf8", delete=False) as output:
-            json.dump({"runs": runs}, output, indent=2)
+            json.dump({"participant": export_id, "runs": runs}, output, indent=2)
         return Path(output.name)
 
     def names(self):
@@ -147,6 +169,14 @@ class PlayerSlots:
             if report is not None:
                 self.db.execute("INSERT INTO finished_runs(player_id,report) VALUES(?,?)",
                                 (player_id, json.dumps(report)))
+            if report and report.get("chapter") and not report.get("developer"):
+                result = report["result"]
+                medal = 1 + int(result["deaths"] == 0) + int(result["injuries"] == 0)
+                self.db.execute("""INSERT INTO chapter_medals VALUES(?,?,?) ON CONFLICT(player,chapter)
+                    DO UPDATE SET best=max(best,excluded.best)""", (player_id, report["chapter"], medal))
+                if report["rooms"][-1].get("guided"):
+                    self.db.execute("INSERT OR REPLACE INTO preferences VALUES(?,?,?)",
+                                    (player_id, "guided_pace", json.dumps(report["next_pace"])))
             if award:
                 self.db.execute("INSERT OR IGNORE INTO seals VALUES(?,?,?,?)", (player_id, *award))
             if study:

@@ -1,0 +1,21 @@
+const prefix = "shroud:" + self.registration.scope + ":";
+const cacheName = prefix + "BUILD_ID";
+const files = "PRECACHE_FILES";
+self.addEventListener("install", event => {
+  event.waitUntil(caches.open(cacheName).then(cache =>
+    cache.addAll(files.map(file => new Request(new URL(file, self.registration.scope), {cache: "reload"})))));
+});
+self.addEventListener("activate", event => {
+  event.waitUntil(caches.keys().then(names => Promise.all(
+    names.filter(name => name.startsWith(prefix) && name !== cacheName).map(name => caches.delete(name))
+  )).then(() => self.clients.claim()));
+});
+self.addEventListener("fetch", event => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== "GET" || !url.href.startsWith(self.registration.scope)) return;
+  if (event.request.mode === "navigate") {
+    event.respondWith(caches.open(cacheName).then(cache => cache.match("index.html")));
+  } else {
+    event.respondWith(caches.open(cacheName).then(async cache => await cache.match(event.request) || fetch(event.request)));
+  }
+});

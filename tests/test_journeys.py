@@ -748,6 +748,7 @@ def test_length_controls_pages_and_resume(desktop):
 def test_response_to_an_actual_warning(answer):
     from shroud.combat import Projectile
     world = Sandbox(room=Room(load_level("training_01", "grounds")), progress=(1, 5), difficulty="gentle")
+    world.reading.rules = 14
     guard = next(e for e in world.enemies if e.shooting)
     world.enemies = [guard]
     crate = next(p for p in world.room.props if p.asset == "crate")
@@ -831,6 +832,7 @@ def test_armoured_guard_counts_actual_resistance_then_aimed_melee(role):
     from shroud.enemy import EnemyState
     world = Sandbox(room=Room(load_level("temple_01", "grounds")), progress=(1, 5))
     guard = next(e for e in world.enemies if e.shooting)
+    world.reading.rules = 14
     guard.configure(role)
     guard.state = EnemyState.ATTACK
     world.enemies = [guard]

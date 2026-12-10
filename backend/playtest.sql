@@ -12,6 +12,13 @@ alter table public.shroud_playtest add column if not exists received_at timestam
 alter table public.shroud_playtest enable row level security;
 revoke all on public.shroud_playtest from public, anon, authenticated;
 
+create table if not exists public.shroud_upload_budget (
+    minute timestamptz not null, bucket text not null, accepted integer not null,
+    primary key(minute,bucket)
+);
+alter table public.shroud_upload_budget enable row level security;
+revoke all on public.shroud_upload_budget from public, anon, authenticated;
+
 create or replace function public.submit_shroud_room(event jsonb)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
@@ -24,16 +31,29 @@ declare
         'guards_deflector','guards_warden','used_slash','used_throw','used_dash','mastery',
         'picked_sharpening','picked_reach','picked_quick_charge','picked_footwork','picked_rapid_throw',
         'picked_long_throw','picked_lingering_echo','picked_parry','picked_smoke_veil','picked_haste','picked_frenzy','picked_flow'];
+    over_budget boolean;
 begin
+    if event->>'rules' = '15' then
+        fields := fields || array['entry_pace','guided','chapter','platform'];
+        metrics := metrics || array['early_return','overlap','rushed_throw','timed_throw','pace_drops','assisted_taps'];
+        if event->>'entry_pace' not in ('gentle','balanced','demanding')
+           or event->>'platform' not in ('desktop','browser','ios')
+           or jsonb_typeof(event->'chapter') <> 'number' or event->>'chapter' !~ '^[0-6]$'
+           or jsonb_typeof(event->'guided') <> 'boolean'
+           or (event->>'chapter' = '0' and event->>'guided' = 'true') then
+            raise exception 'Invalid room context' using errcode = '22023';
+        end if;
+    end if;
     if event->>'rules' = '14' then
         metrics := array_append(metrics, 'unanswered_hits');
     end if;
     if event is null or jsonb_typeof(event) <> 'object' or octet_length(event::text) > 4096
        or not (event ?& fields) or (event - fields) <> '{}'::jsonb
        or exists (select 1 from jsonb_each(event) as v where v.value = 'null'::jsonb)
-       or event->>'schema' <> '1' or (event->>'rules')::integer not in (11,12,13,14)
+       or event->>'schema' <> '1' or (event->>'rules')::integer not in (11,12,13,14,15)
        or event->>'played_on' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
        or to_char((event->>'played_on')::date, 'YYYY-MM-DD') <> event->>'played_on'
+       or (event->>'played_on')::date not between (now() at time zone 'UTC')::date - 90 and (now() at time zone 'UTC')::date + 1
        or (event->>'room_no')::integer not between 1 and (event->>'room_count')::integer
        or (event->>'room_count')::integer not between 1 and 18
        or (event->>'attempt')::integer not between 0 and 10000
@@ -63,7 +83,29 @@ begin
     insert into public.shroud_playtest(participant,run_id,room_no,stage,attempt,event) values ((event->>'participant')::uuid, (event->>'run_id')::uuid,
         (event->>'room_no')::integer, event->>'stage', (event->>'attempt')::integer, event)
     on conflict do nothing;
+    if found then
+        with counts as (
+            insert into public.shroud_upload_budget as b(minute,bucket,accepted)
+            values (date_trunc('minute',statement_timestamp()), 'all', 1),
+                   (date_trunc('minute',statement_timestamp()), ((event->>'participant')::uuid)::text, 1)
+            on conflict(minute,bucket) do update set accepted = b.accepted + 1
+            returning bucket,accepted
+        )
+        select bool_or(accepted > case when bucket = 'all' then 600 else 30 end)
+        into over_budget from counts;
+        if over_budget then
+            raise exception 'Study upload budget exceeded' using errcode = 'PT429';
+        end if;
+    end if;
 end;
 $$;
 revoke all on function public.submit_shroud_room(jsonb) from public, authenticated;
 grant execute on function public.submit_shroud_room(jsonb) to anon;
+
+-- Schedule this owner-only function daily in Supabase Cron.
+create or replace function public.prune_shroud_playtest() returns void
+language sql set search_path = '' as $$
+    delete from public.shroud_playtest where received_at < now() - interval '90 days';
+    delete from public.shroud_upload_budget where minute < now() - interval '2 days';
+$$;
+revoke all on function public.prune_shroud_playtest() from public, anon, authenticated;

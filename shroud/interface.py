@@ -2,8 +2,8 @@
 from functools import lru_cache
 from pathlib import Path
 import pygame
-from shroud.assets import BIOME_NAMES
-from shroud.campaign import LEVEL_IDS
+from shroud.assets import BIOME_NAMES, TERRAIN_HELP
+from shroud.campaign import CHAPTERS, MEDALS, LEVEL_IDS, chapter_maps
 from shroud.settings import RUN_LENGTH
 from shroud.save_slots import OUTFITS
 from shroud.journey import PILLARS, LABELS, TRIAL_HINTS, TRIAL_REASONS
@@ -67,6 +67,9 @@ class Menu:
         self.outfit, self.owned = "Ink", {"Ink"}
         self.study_available = self.sharing = False
         self.touch_used = False
+        self.medals = {}
+        self.trail_selection, self.saved_chapter = 1, 0
+        self.trail_pace = "Guided"
         self.study_status = (0, 0, 0)
         self.music_volume = self.effects_volume = 75
         self.has_save = False
@@ -81,6 +84,12 @@ class Menu:
         self.highlight = {}
         self.last_draw = pygame.time.get_ticks()
 
+    def evidence_label(self, pillar):
+        weight = self.evidence.get(pillar)
+        if weight is None:
+            return ""
+        return "Unobserved" if weight == 0 else "Light evidence" if weight < 3 else "Observed"
+
     def options(self):
         if self.page == "profiles":
             start = self.profile_page * 4
@@ -88,8 +97,16 @@ class Menu:
             pages = (["Previous profiles"] if start else []) + (["More profiles"] if start + 4 < len(self.players) else [])
             return names + pages + ["New profile", "Quit"]
         if self.page == "title" and self.player_name:
-            start = ["Continue journey", "New journey"] if self.has_save else ["Play"]
+            start = ["Continue journey", "Lantern trail", "New journey"] if self.has_save else ["Lantern trail", "Play"]
             return start + ["My profile", "Tutorial", "Wardrobe", "Settings"] + (["Last result"] if self.last_result else []) + ["Controls", "Switch profile", "Quit"]
+        if self.page == "trail":
+            chapter = self.trail_selection
+            action = "Resume chapter" if self.has_save and chapter == self.saved_chapter else (
+                "Replay chapter" if chapter in self.medals else "Start chapter")
+            choices = [action] if chapter == 1 or chapter - 1 in self.medals else []
+            return choices + ["Previous", "Next", "Pace  ·  " + self.trail_pace, "Back"]
+        if self.page == "replace_trail":
+            return ["Keep journey", "Start chapter"]
         if self.page == "wardrobe":
             return [name + ("  ·  equipped" if name == self.outfit else "  ·  equip" if name in self.owned
                             else f"  ·  {price} seals") for name, (price, _) in OUTFITS.items()] + ["Back"]
@@ -112,13 +129,17 @@ class Menu:
                       ['Save and switch profile'] if self.player_name else []) + ['Quit'],
             'controls': ['Sound '+('on' if self.sound_enabled else 'off'), 'Toggle fullscreen', 'Reduce motion: '+('On' if self.reduced_motion else 'Off'), 'Back'], 'techniques': ['Back'],
             'complete': ['Continue', 'New journey', 'Quit'],
-            'finished': ['New journey', 'My profile'] + (['Switch profile'] if self.player_name else []) + ['Quit'],
+            'finished': (['Lantern trail'] if self.result and self.result.get('chapter') else ['New journey']) + ['My profile'] + (['Switch profile'] if self.player_name else []) + ['Quit'],
             'retry': ['Retry', 'New journey', 'Quit'],
             'restart': ['Restart level', 'Cancel'], 'quit': ['Quit game', 'Cancel'],
         }[self.page]
 
     def rects(self):
         options = self.options()
+        if self.page == "trail":
+            locations = {"Previous": (256, 506, 185, 60), "Next": (839, 506, 185, 60), "Back": (640, 615, 240, 54)}
+            return [pygame.Rect(locations.get(label, (385, 615, 240, 54) if label.startswith("Pace")
+                                              else (460, 506, 360, 60))) for label in options]
         if self.page == "difficulty":
             return [pygame.Rect(150 + i*336, 423, 308, 93) for i in range(3)] + [pygame.Rect(515, 617, 250, 44)]
         if self.page == "profiles":
@@ -192,7 +213,7 @@ class Menu:
         pygame.draw.line(surface, RED, (600, 112), (680, 112), 3)
         titles={'title':'Shroud', 'difficulty':'Start a journey', 'pause':'Paused',
                 'profiles':'Shroud', 'name':'New profile', 'replace':'Start a new journey?',
-                'wardrobe':'Wardrobe', 'settings':'Settings', 'sharing':'Playtest sharing', 'study_invite':'Join the playtest?',
+                'trail':'Lantern trail', 'replace_trail':'Replace saved journey?', 'wardrobe':'Wardrobe', 'settings':'Settings', 'sharing':'Playtest sharing', 'study_invite':'Join the playtest?',
                 'replace_layout':'Start on the selected map?',
                'profile':'My profile', 'last_result':'Your last journey',
                 'trained':'Training complete', 'controls':'Controls', 'techniques':'Your techniques',
@@ -202,13 +223,36 @@ class Menu:
         subtitle={'trained':'Choose Play when you’re ready for your first journey.', 'title':self.player_name or 'A ninja’s journey', 'difficulty':'Set the number of maps, then choose a pace to begin.',
                   'profiles':'Choose a profile on this device.' if self.players else 'Create a profile to start your journey.',
                   'name':'Enter the name you want to play under.',
-                  'replace':'Starting again replaces your current saved journey.',
+                  'replace':'Starting again replaces your current saved journey.', 'replace_trail': self.save_location,
                   'replace_layout':'This replaces your current journey and starts the selected layout.',
                   'pause':DIFFICULTIES[self.difficulty][0], 'restart':'Your upgrades and progress in this level will reset.',
                   'quit':'Your active journey saves on this device.' if self.player_name else 'Quit Shroud?'}.get(self.page,'')
         if self.page == "title" and self.has_save:
             subtitle += "    ·    " + self.save_location
         text(surface,subtitle,(640,244),22,MUTED,center=True)
+        if self.page == "trail":
+            chapter = self.trail_selection
+            points = [(365 + 110 * i, 280) for i in range(len(CHAPTERS))]
+            pygame.draw.lines(surface, (95, 105, 92), False, points, 3)
+            for number, (x, y) in enumerate(points, 1):
+                lit = number in self.medals
+                color = (235, 187, 106) if lit else SAGE if number == 1 or number - 1 in self.medals else (91, 98, 89)
+                if number == chapter:
+                    pygame.draw.circle(surface, PAPER, (x, y), 29, 2)
+                pygame.draw.polygon(surface, color, [(x-12,y-11),(x+12,y-11),(x+15,y),(x+10,y+12),(x-10,y+12),(x-15,y)], 0 if lit else 2)
+                pygame.draw.line(surface, color, (x-9,y-15), (x+9,y-15), 3)
+                pygame.draw.line(surface, color, (x,y+12), (x,y+20), 2)
+            text(surface, f"{chapter}. {CHAPTERS[chapter - 1][0]}", (640,352), 38, PAPER, serif=True, center=True)
+            text(surface, "   ›   ".join(chapter_maps(chapter)), (640,404), 23, SAGE, center=True)
+            if chapter in self.medals:
+                hint = MEDALS[self.medals[chapter]] + " lantern   ·   Silver: no retries   ·   Gold: no injuries"
+            elif chapter == 1 or chapter - 1 in self.medals:
+                hint = "Reach all three shrines to light this lantern and earn 3 extra seals."
+            else:
+                hint = "Light " + CHAPTERS[chapter - 2][0] + " to open this chapter."
+            text(surface, hint, (640,454), 21, MUTED, center=True)
+            if self.trail_pace == "Guided":
+                text(surface, "Guided adjusts the next patrol and eases retries.", (640,696), 20, MUTED, center=True)
         if self.page == "wardrobe":
             text(surface, f"{self.seals} seals   ·   {self.completed_rooms} rooms cleared", (640,238), 25, SAGE, center=True)
             if portrait is not None:
@@ -243,9 +287,7 @@ class Menu:
                 value = self.traits[key]
                 text(surface, label, (402, y), 22)
                 if key in self.evidence:
-                    weight = self.evidence[key]
-                    strength = "Unobserved" if weight == 0 else "Light evidence" if weight < 3 else "Observed"
-                    text(surface, strength, (274, y), 17, SAGE)
+                    text(surface, self.evidence_label(key), (274, y), 17, SAGE)
                 changes = self.room_changes.get(key, [])
                 if changes:
                     trail = ("Last 5 rooms  " if len(changes) > 5 else "Rooms  ") + "  ".join(
@@ -274,6 +316,8 @@ class Menu:
             if self.player_name and self.page == "finished" and result.get("rules", 0) >= 11 and not self.developer:
                 bonus = min(2, result["maps"] - 1)
                 award = f"Journey bonus  +{bonus}   ·   " if bonus else "Room cleared   ·   "
+                if result.get("chapter"):
+                    award = f"Best lantern  {MEDALS[self.medals.get(result['chapter'], 0)]}   ·   "
                 text(surface, f"{award}Wallet  {self.seals} seals", (640, 402), 24, SAGE, center=True)
             for i, (key, label) in enumerate(zip(PILLARS, LABELS) if self.developer else ()):
                 y = 380 + 46 * i
@@ -293,12 +337,7 @@ class Menu:
                 biome, reason = world.biome_pin, "manual biome selection"
             text(surface, f"Terrain  ·  {BIOME_NAMES[biome]}", (640, 405), 19, SAGE, center=True)
             if not self.developer:
-                terrain_help = {"wind": "Watch the gusts. They bend your stars and enemy shots.",
-                                "snow": "Ice carries momentum. Start braking before the next corner.",
-                                "bamboo": "Cut through bamboo with the blade or open a firing lane with stars.",
-                                "marsh": "Mist hides distant guards. Scout before crossing a clearing.",
-                                "grounds": "Open sightlines and steady footing give you room to regroup."}
-                text(surface, terrain_help[biome], (640, 436), 21, MUTED, center=True)
+                text(surface, TERRAIN_HELP[biome], (640, 436), 21, MUTED, center=True)
             if self.developer:
                 reading = world.reading
                 route = str(reading.branch + 1) if reading.branch is not None else "unseen"

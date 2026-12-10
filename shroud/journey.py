@@ -16,7 +16,7 @@ TRIAL_REASONS = {
     "regroup": "Pressure eased for the next patrol. Its archers fire single shots.",
     "": "No dominant range this time. The next patrol uses its usual defenses.",
 }
-JOURNEY_RULES = 14
+JOURNEY_RULES = 15
 MELEE_POWERS = {"sharpening", "quick_charge", "reach"}
 RANGE_POWERS = {"rapid_throw", "long_throw"}
 VOLLEY_GAP = 0.85
@@ -91,6 +91,18 @@ class RoomReading:
     powers_taken: dict = field(default_factory=dict)
     mastery_at_entry: int = 0
 
+    platform: str = "desktop"
+    chapter: int = 0
+    guided: bool = False
+    entry_pace: str = ""
+    pace: str = ""
+    pace_drops: int = 0
+    assisted_taps: int = 0
+    lane_clear_time: float = 0
+    left_aim: bool = False
+    reentered_aim: bool = False
+    lane_return_time: float = 0
+    overlapping: bool = False
     scored_caches: list = field(default_factory=list)
     last_unanswered_hit: float = -1
     volley: int = 0
@@ -218,7 +230,7 @@ class RoomReading:
     def injured(self, now, fatal, action_serial, guard=None):
         self.injuries += 1
         self.deaths += int(fatal)
-        if self.rules >= 14 and guard is not None:
+        if self.rules == 14 and guard is not None:
             if 0 <= self.last_unanswered_hit <= now and now - self.last_unanswered_hit <= 6:
                 self.vote("fortitude", -1, "Took two guard hits within six seconds without a defensive recovery.")
                 self.pressure_counts["unanswered_hits"] = self.pressure_counts.get("unanswered_hits", 0) + 1
@@ -230,7 +242,7 @@ class RoomReading:
                 if fatal:
                     self.pressure_until = -1
                 return
-            if self.engaged_at >= 0 and now - self.engaged_at <= 1.2:
+            if self.rules < 15 and self.engaged_at >= 0 and now - self.engaged_at <= 1.2:
                 if guard in self.exposed_hits:
                     self.answer_pressure("overcommit")
                 else:
@@ -292,6 +304,8 @@ class RoomReading:
         if self.pressure_until >= 0 or self.rules < 8 or (self.rules >= 9 and guard is None):
             return
         self.pressure_until = now + RECOVERY_SECONDS
+        self.left_aim = self.reentered_aim = self.overlapping = False
+        self.lane_clear_time = self.lane_return_time = 0
         self.pressure_guard = guard
         self.pressure_origin = list(origin)
         self.first_response = -1
@@ -301,6 +315,25 @@ class RoomReading:
         self.dodged_guard = False
         self.engaged_at = -1
         self.pressure_counts["offered"] = self.pressure_counts.get("offered", 0) + 1
+
+    def aim_lane(self, offset, previous, radius, dt, returning, defending):
+        """Track a deliberate return to the same locked shot, with a margin at either edge."""
+        if offset > radius + 8:
+            self.lane_clear_time += dt
+            self.left_aim |= self.lane_clear_time >= .12
+            self.reentered_aim = False
+            self.lane_return_time = 0
+        elif self.left_aim and offset <= radius:
+            if returning and previous > radius:
+                self.reentered_aim = True
+            if self.reentered_aim and not defending:
+                self.lane_return_time += dt
+                if self.lane_return_time >= .12:
+                    self.answer_pressure("early_return")
+            else:
+                self.lane_return_time = 0
+        else:
+            self.lane_clear_time = self.lane_return_time = 0
 
     def answer_pressure(self, answer):
         if self.pressure_until < 0:
@@ -312,10 +345,11 @@ class RoomReading:
         if self.rules >= 10 and answer == "withdrawal":
             reasons[answer] = "Kept backing away in the open without attacking."
         reasons["counter"] = "Evaded an aimed bolt and re-engaged the guard who fired it."
+        reasons["early_return"] = "Cleared a locked firing line, then moved back into it before the shot passed."
         reasons["overcommit"] = "Attacked through warnings and took a hit twice from the same guard."
         if answer in ("guard", "cover", "recovery", "counter", "overcommit"):
             self.last_unanswered_hit = -1
-        self.vote("fortitude", -1 if answer in ("withdrawal", "overcommit") else 1, reasons[answer])
+        self.vote("fortitude", -1 if answer in ("withdrawal", "overcommit", "early_return") else 1, reasons[answer])
         self.pressure_counts[answer] = self.pressure_counts.get(answer, 0) + 1
         self.pressure_until = -1
 
@@ -324,6 +358,29 @@ class RoomReading:
             minimum = 1 if self.rules >= 9 else 2
             if self.rules < 10 and self.first_response < 0 and not self.pressure_attempted and self.withdrawing >= minimum:
                 self.answer_pressure("withdrawal")
+            self.pressure_until = -1
+
+    def deflector_timing(self, target, volley, at_launch, *, blocked):
+        key = str(target)
+        if volley is None or self.enemy_responses.get(key) == "answered":
+            return
+        if volley <= self.resisted_volleys.get(key, 0):
+            return
+        if blocked:
+            self.resisted_volleys[key] = volley
+            if key not in self.enemy_responses:
+                self.enemy_responses[key] = "tried"
+                return
+        expected = (target, "ATTACK" if blocked else "COOLDOWN")
+        if self.enemy_responses.get(key) != "tried" or at_launch != expected:
+            return
+        answer = "rushed_throw" if blocked else "timed_throw"
+        reason = ("Started another volley into the same guard's raised defense after a deflection."
+                  if blocked else "Waited for the guard to fire, then landed a new volley.")
+        self.vote("fortitude", -1 if blocked else 1, reason)
+        self.pressure_counts[answer] = self.pressure_counts.get(answer, 0) + 1
+        self.enemy_responses[key] = "answered"
+        if self.pressure_guard == target:
             self.pressure_until = -1
 
     def enemy_response(self, target_id, changed, challenge):
@@ -570,7 +627,7 @@ class Journey:
         survival = round(sum(max(0, 20 - 10 * r.deaths) for r in self.rooms) / count)
         reasons = {key: next((r.reasons[key] for r in reversed(self.rooms) if key in r.reasons),
                              "No qualifying observation.") for key in PILLARS}
-        return dict(rules=self.rooms[-1].rules, score=clear + defense + survival, clear=clear, defense=defense,
+        return dict(chapter=self.rooms[0].chapter, rules=self.rooms[-1].rules, score=clear + defense + survival, clear=clear, defense=defense,
                     survival=survival, maps=count, traits=self.scores(),
                     room_changes={key: self.room_changes(key) for key in PILLARS},
                     evidence=({key: sum(r.evidence_weight.get(key, 0) for r in self.rooms) / 5 for key in PILLARS}

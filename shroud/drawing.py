@@ -34,10 +34,10 @@ MINT = UI.SAGE
 
 
 class Renderer:
-    def __init__(self, world, camera=None) -> None:
+    def __init__(self, world, camera=None, sprites=None) -> None:
         UI.font.cache_clear()
         UI.rendered.cache_clear()
-        self.sprites = SpriteLibrary()
+        self.sprites = sprites or SpriteLibrary()
         self.animation = AnimationController(self.sprites.animations)
         self.last_action = -1
         self.font = UI.font(22)
@@ -610,7 +610,7 @@ class Renderer:
         for x, name, label in ((409, "dash", "Dash  /  Space"), (585, "slash", "Slash  /  LMB"), (763, "throw", "Throw  /  RMB")):
             cooldown = world.player.cooldowns[name]
             ready = 1 if cooldown <= 0 else max(0, 1 - cooldown / world.player.cooldown_totals[name])
-            UI.text(screen, label, (x, 84), 19, PAPER)
+            UI.text(screen, name.title() if getattr(world, "touch_mode", False) else label, (x, 84), 19, PAPER)
             pygame.draw.line(screen, lacquer, (x, 112), (x + 146, 112), 3)
             pygame.draw.rect(screen, MINT if cooldown <= 0 else brass, (x, 111, round(146 * ready), 3))
         hint = "Bamboo walls: slash a path or go around. Three shots break a cluster." if world.room.bamboo and not world.room.gates_cleared else self._objective(world)
@@ -639,7 +639,8 @@ class Renderer:
             pygame.draw.rect(screen, nav.EXIT, (1172, 80, 10, 10), 2)
             for y, label in ((11, "You"), (32, "Enemy"), (53, "Chest"), (74, "Exit")):
                 UI.text(screen, label, (1190, y), 17, PAPER)
-            UI.text(screen, "Tab  Map", (1169, 100), 18, MUTED)
+            if not getattr(world, "touch_mode", False):
+                UI.text(screen, "Tab  Map", (1169, 100), 18, MUTED)
         if world.time < world.counter_hint_until:
             self.field_note(screen, "Guard counter", world.counter_hint)
         elif getattr(world, "reward_notice", ""):
@@ -665,7 +666,8 @@ class Renderer:
             feedback = (f"Pressure  {remaining:.1f}s left" if remaining >= 0
                         else world.reading.reasons.get("fortitude", ""))
             self.text(screen, feedback, (380, 778), MINT, self.small)
-        self.text(screen, "Esc  Pause", (896, 758), PAPER, self.small)
+        if not getattr(world, "touch_mode", False):
+            self.text(screen, "Esc  Pause", (896, 758), PAPER, self.small)
 
     def _objective(self, world):
         area, objective = world.room.area_at(world.player.position)
@@ -736,7 +738,8 @@ class Renderer:
         pygame.draw.rect(screen, nav.EXIT, (483, 93, 12, 12), 2)
         pygame.draw.circle(screen, nav.REFUGE, (558, 99), 6, 1)
         for x, label in ((73, "You"), (155, "Enemy"), (259, "Chest"), (364, "Seal target"),
-                         (503, "Exit"), (571, "Refuge"), (1041, "Tab / Esc  Return")):
+                         (503, "Exit"), (571, "Refuge"),
+                         (1041, "Tap to return" if getattr(world, "touch_mode", False) else "Tab / Esc  Return")):
             self.text(screen, label, (x, 86), MUTED)
         self.overview.draw(screen, world)
         hint = ("Defeat guards along either route to open the exit." if world.room.route_quotas

@@ -2,6 +2,7 @@
 import json
 import os
 import sqlite3
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from queue import Empty, SimpleQueue
@@ -9,8 +10,16 @@ from threading import Thread
 from time import monotonic
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from shroud.rewards import REWARDS
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urlopen = build_opener(_NoRedirect()).open
 
 
 def service_config():
@@ -36,8 +45,12 @@ def room_event(world, run_id, stage):
                    ward_answered=int(reading.ward_answered), route=reading.branch if reading.branch is not None else -1)
     for key in ("offered", "cover", "guard", "recovery", "counter", "withdrawal", "overcommit"):
         metrics[key] = reading.pressure_counts.get(key, 0)
-    if reading.rules >= 14:
+    if reading.rules == 14:
         metrics["unanswered_hits"] = reading.pressure_counts.get("unanswered_hits", 0)
+    if reading.rules >= 15:
+        for key in ("early_return", "overlap", "rushed_throw", "timed_throw"):
+            metrics[key] = reading.pressure_counts.get(key, 0)
+        metrics.update(pace_drops=reading.pace_drops, assisted_taps=reading.assisted_taps)
     for weapon in ("shuriken", "slash", "dash"):
         metrics["hits_" + weapon] = reading.hits_by_weapon.get(weapon, 0)
     for action in ("slash", "throw", "dash"):
@@ -51,11 +64,15 @@ def room_event(world, run_id, stage):
         metrics[pillar + "_weight"] = weight
     for role in ("ninja", "tank", "skirmisher", "deflector", "warden"):
         metrics["guards_" + role] = sum(e.shooting and e.role == role for e in world.enemies)
-    return dict(schema=1, run_id=run_id, played_on=datetime.now(timezone.utc).date().isoformat(),
+    event = dict(schema=1, run_id=run_id, played_on=datetime.now(timezone.utc).date().isoformat(),
                 room_no=world.run_position, room_count=world.run_length,
                 stage=stage, attempt=reading.deaths if stage == "death" else 0, rules=reading.rules,
                 pace=world.difficulty, layout=reading.layout, biome=reading.biome, trial=reading.trial or "none",
                 power=reading.power_pick or "none", metrics=metrics)
+    if reading.rules >= 15:
+        event.update(chapter=reading.chapter, guided=reading.guided, entry_pace=reading.entry_pace or world.difficulty,
+                     platform=reading.platform)
+    return event
 
 
 class Delivery:
@@ -76,6 +93,21 @@ class Delivery:
         except (URLError, OSError, ValueError):
             state = "retry"
         self.results.put((row_id, state))
+
+    async def send_mobile(self, row_id, payload):
+        import asyncio
+        from pyodide.http import pyfetch
+        state = "retry"
+        try:
+            response = await asyncio.wait_for(pyfetch(
+                self.endpoint, method="POST", body=json.dumps({"event": json.loads(payload)}),
+                headers={"Content-Type": "application/json", "apikey": self.key},
+                credentials="omit", redirect="error", referrerPolicy="no-referrer"), timeout=5)
+            state = ("sent" if response.ok else "rejected" if response.status in (400, 413, 422) else "retry")
+        except (OSError, TimeoutError):
+            state = "retry"
+        finally:
+            self.results.put((row_id, state))
 
     def pump(self, slots):
         now = monotonic()
@@ -99,4 +131,8 @@ class Delivery:
                 return
             if row is not None:
                 self.busy = True
-                Thread(target=self.send, args=tuple(row), daemon=True).start()
+                if sys.platform == "emscripten":
+                    import asyncio
+                    asyncio.create_task(self.send_mobile(*row))
+                else:
+                    Thread(target=self.send, args=tuple(row), daemon=True).start()

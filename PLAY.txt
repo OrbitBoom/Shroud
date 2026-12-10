@@ -20,7 +20,9 @@ python3 -m venv .venv
 .venv/bin/python main.py
 
 Next time run only the last line for your system.
-Create a named profile. Open Tutorial to try the controls. Under Play, choose
+Create a named profile. Open Tutorial to try the controls. Choose Lantern trail and Start chapter for the six-chapter campaign. Under Play, choose
 two maps and Balanced for a short journey with moving guards and a terrain change.
 One finish gives you a result. From My profile choose Export playtest data
 to save the JSON in the folder where you launched this source version.
+
+For the phone browser build or the iPhone app, follow docs/MOBILE_PLAYTEST.md.

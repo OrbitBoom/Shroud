@@ -1,6 +1,6 @@
 # Shroud
 
-Shroud is a desktop action game built with Python and pygame-ce. Fight through up to 18 handcrafted maps with a blade, shurikens and a dash. Your choices in combat help determine the next terrain and guard challenge. Local profiles save progress and show the results of completed journeys.
+Shroud is a ninja action game for laptop and landscape touchscreens, built with Python and pygame-ce. Fight with a blade, shurikens and a dash. Light six lanterns across 18 maps, collect seals for outfits and return to a saved chapter. Your fighting style helps choose the next terrain and patrol.
 
 ## Download and play
 
@@ -9,7 +9,7 @@ Shroud is a desktop action game built with Python and pygame-ce. Fight through u
 
 Both packages include the game and its runtime. Create a profile and open **Tutorial** to learn the controls. Then choose **Play**, select **2 maps** and **Balanced**, and reach the first exit to see how your play changes the next map.
 
-The downloads above are release **v0.2.0**. The rules 14 playtest, Bell Warden, wardrobe and optional study upload are available in the updated source.
+The downloads above are release **v0.2.0**. To play the Lantern Trail and rules 15, use the updated project and the source or mobile instructions below.
 
 ![First Lantern showing a guard objective, player actions and the minimap](docs/first-lantern.png)
 
@@ -41,6 +41,17 @@ py -3 -m venv .venv
 
 The checkout includes the maps, fonts, sounds and sprites. No environment variables, API keys, server or external data are required. The commands below use the virtual environment's Python. On Windows, replace `python` with `.\.venv\Scripts\python.exe`.
 
+## Play the mobile version
+
+From this project, build the browser game and start a local preview.
+
+```sh
+python tools/build_mobile.py
+python -m http.server 8000 --bind 127.0.0.1 --directory build/mobile
+```
+
+Open **http://127.0.0.1:8000** on this computer. To share with phones, publish the contents of `build/mobile/` together on an HTTPS static host. The first visit caches the game for offline use. For iPhone or iPad, build the same files first, then open `mobile/ios/Shroud.xcodeproj` in Xcode and run the **Shroud** scheme. [Phone playtest and distribution guide](docs/MOBILE_PLAYTEST.md)
+
 ## Demo and sample data
 
 ```sh
@@ -53,9 +64,11 @@ This starts a reproducible two-map demo. Make at least two aimed throws from a d
 
 Launch without arguments to use named profiles. Saves live in `~/.shroud/players.sqlite3`. After a finish, **My profile → Export playtest data** writes a JSON report. For a checked-in sample map, see [First Lantern](data/levels/training_01.json).
 
-## The new playtest
+## What to play
 
-Start a three-map journey on a named profile to fight the Bell Warden at the last shrine. The first journey opens at a real patrol on the Pilgrim Fork. Later journeys can open on the rooftops, in the marsh layout or on the pass. Every map offers an upgrade and a signed fork between an alert patrol and a quieter approach. Techniques earned on earlier maps survive a retry. Clear three rooms across journeys to expand the trail chest offers. Seals buy ninja colours in **Wardrobe**. **Settings** saves separate music and effect levels.
+Choose **Lantern trail → Start chapter**. Each chapter has three maps. Reaching the last shrine lights a lantern, awards three extra seals on the first clear, and unlocks the next chapter. Replay for silver by finishing without a death or gold by finishing without injury. Guided pace eases a failed retry and can increase after two clean fights. Tap a weapon for aim assistance in Guided, or drag to aim yourself. Gentle, Balanced and Demanding keep a fixed pace.
+
+Choose **Play** for a free journey. Start a three-map free journey on a named profile to fight the Bell Warden at the last shrine. The first journey opens at a real patrol on the Pilgrim Fork. Later journeys can open on the rooftops, in the marsh layout or on the pass. Every map offers an upgrade and a signed fork between an alert patrol and a quieter approach. Techniques earned on earlier maps survive a retry. Clear three rooms across journeys to expand the trail chest offers. Seals buy ninja colours in **Wardrobe**. **Settings** saves separate music and effect levels.
 
 Each journey starts all three readings at 50. One observed choice can move a reading to 58 or 42, whatever the journey length. Repeated choices from one room have limited influence. The profile distinguishes mixed evidence from a trait the game barely observed. The grade for clearing maps and surviving stays separate.
 
@@ -80,17 +93,20 @@ The test suite covers combat, scoring, adaptive progression and save restoration
 | `shroud/drawing.py`, `interface.py`, `tutorial.py` | Rendering, menus and guided practice |
 | `shroud/checkpoint.py`, `save_slots.py` | Local profiles, resume and finished-run export |
 | `shroud/playtest.py`, `backend/playtest.sql`, `tools/prepare_playtest.py` | Opt-in delivery, private study storage and dataset preparation |
-| `shroud/touch.py` | Landscape movement and drag-to-aim controls on SDL touch displays |
+| `shroud/touch.py`, `mobile/`, `tools/build_mobile.py` | Touch controls, browser runtime, iOS app and offline build |
+| `tools/study_report.py`, `tools/evaluate_playtest.py` | Return visits, score evidence and held-out player evaluation |
 | `shroud/history.py`, `profiling.py`, `profile_store.py` | Optional diagnostic journal |
 | `data/levels/`, `assets/`, `tests/`, `tools/` | Map data, art and audio, automated checks and build tools |
 
 ## Known limitations
 
 - Profiles and wardrobe progress live on the current device. Study sharing is optional and requires a configured service.
-- The readings describe decisions in Shroud. Repeatability, difficulty effects and whether the new encounters improve replayability need human playtests on rules 14.
-- Touch controls share the desktop simulation. An iOS build, hardware tests and App Store submission are still pending.
+- The readings describe decisions in Shroud. Repeatability, difficulty effects and whether the new encounters improve replayability need human playtests on rules 15.
+- The iOS app and mobile browser build share the desktop simulation. Physical-device performance, Android hardware, store distribution and live study delivery still need a pilot.
 
 ## Credits
+
+- Pyodide supplies WebAssembly builds of Python, pygame-ce and SQLite for the mobile game. Runtime licence notices ship with the web and iOS bundles. [Pyodide SDL support](https://pyodide.org/en/0.29.3/usage/sdl.html)
 
 - pygame-ce provides the game runtime and pytest runs the tests. [pygame-ce](https://pyga.me/) · [pytest](https://pytest.org/)
 - PyInstaller packages the Mac app. The Windows ZIP bundles CPython and pygame-ce. [PyInstaller](https://pyinstaller.org/) · [CPython](https://www.python.org/)
