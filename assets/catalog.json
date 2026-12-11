@@ -3600,5 +3600,197 @@
     "transparent_pixels": 87405,
     "partial_alpha_pixels": 788,
     "solids": []
+  },
+  "enemy_iron_idle": {
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      40,
+      86,
+      261,
+      162
+    ],
+    "transparent_pixels": 83494,
+    "partial_alpha_pixels": 885,
+    "path": "characters/new_enemies/iron/Enemy artwork-2.png",
+    "solids": []
+  },
+  "enemy_iron_move": {
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      72,
+      87,
+      201,
+      149
+    ],
+    "transparent_pixels": 80263,
+    "partial_alpha_pixels": 642,
+    "path": "characters/new_enemies/iron/Enemy artwork-7.png",
+    "solids": []
+  },
+  "enemy_iron_hurt": {
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      65,
+      87,
+      178,
+      149
+    ],
+    "transparent_pixels": 84544,
+    "partial_alpha_pixels": 511,
+    "path": "characters/new_enemies/iron/Enemy artwork-1.png",
+    "solids": []
+  },
+  "enemy_iron_windup": {
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      72,
+      27,
+      215,
+      212
+    ],
+    "transparent_pixels": 80848,
+    "partial_alpha_pixels": 872,
+    "path": "characters/new_enemies/iron/Enemy artwork-4.png",
+    "solids": []
+  },
+  "enemy_iron_attack": {
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      78,
+      87,
+      226,
+      162
+    ],
+    "transparent_pixels": 83490,
+    "partial_alpha_pixels": 735,
+    "path": "characters/new_enemies/iron/Enemy artwork-3.png",
+    "solids": []
+  },
+  "enemy_iron_defeated": {
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      78,
+      175,
+      213,
+      77
+    ],
+    "transparent_pixels": 92567,
+    "partial_alpha_pixels": 582,
+    "path": "characters/new_enemies/iron/Enemy artwork.png",
+    "solids": []
+  },
+  "enemy_thorn_idle": {
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      75,
+      89,
+      170,
+      137
+    ],
+    "transparent_pixels": 93459,
+    "partial_alpha_pixels": 1103,
+    "path": "characters/new_enemies/thorn/Enemy artwork-7.png",
+    "solids": []
+  },
+  "enemy_thorn_move": {
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      45,
+      68,
+      189,
+      174
+    ],
+    "transparent_pixels": 91336,
+    "partial_alpha_pixels": 1413,
+    "path": "characters/new_enemies/thorn/Enemy artwork-3.png",
+    "solids": []
+  },
+  "enemy_thorn_hurt": {
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      113,
+      69,
+      134,
+      139
+    ],
+    "transparent_pixels": 93582,
+    "partial_alpha_pixels": 1110,
+    "path": "characters/new_enemies/thorn/Enemy artwork-1.png",
+    "solids": []
+  },
+  "enemy_thorn_windup": {
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      35,
+      67,
+      250,
+      179
+    ],
+    "transparent_pixels": 91455,
+    "partial_alpha_pixels": 1700,
+    "path": "characters/new_enemies/thorn/Enemy artwork-4.png",
+    "solids": []
+  },
+  "enemy_thorn_attack": {
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      95,
+      112,
+      139,
+      119
+    ],
+    "transparent_pixels": 94664,
+    "partial_alpha_pixels": 898,
+    "path": "characters/new_enemies/thorn/Enemy artwork-2.png",
+    "solids": []
+  },
+  "enemy_thorn_defeated": {
+    "size": [
+      320,
+      320
+    ],
+    "bounds": [
+      88,
+      203,
+      155,
+      37
+    ],
+    "transparent_pixels": 99079,
+    "partial_alpha_pixels": 602,
+    "path": "characters/new_enemies/thorn/Enemy artwork.png",
+    "solids": []
   }
 }

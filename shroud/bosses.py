@@ -15,9 +15,9 @@ class Pattern:
 
 
 PATTERNS = {
-    "guardian": Pattern("Iron Guardian","enemy_heavy_","Step out of the marked lane. Strike during recovery.",1.3,2.0),
+    "guardian": Pattern("Iron Guardian","enemy_iron_","Step out of the marked lane. Strike during recovery.",1.3,2.0),
     "duelist": Pattern("Chain Duelist","enemy_chain_duelist_","Cross behind the sweep, then close the gap.",1.0,1.8),
-    "keeper": Pattern("Thorn Keeper","enemy_sword_","Stand in the gap between the thorn lines.",1.35,2.1),
+    "keeper": Pattern("Thorn Keeper","enemy_thorn_","Stand in the gap between the thorn lines.",1.35,2.1),
     "warden": Pattern("Bell Warden","enemy_bell_","Move across the first pulse. Wait for the echo.",1.2,1.85),
 }
 
@@ -36,7 +36,6 @@ def volleys(kind, phase, beat):
 
 
 def advance(enemy, dt, can_attack):
-    from shroud.enemy import EnemyState
     if not enemy.alive or not can_attack:
         enemy.pending.clear()
         return []

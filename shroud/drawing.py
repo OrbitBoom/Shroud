@@ -60,7 +60,9 @@ class Renderer:
         names.update(("snow_shrine_gate", "temple_lantern", "autumn_shrine_marker", "temple_sliding_wall"))
         names.update(enemy.sprite for enemy in world.enemies)
         if getattr(world, "warden", None):
-            names.update(name for name in CATALOG if name.startswith("enemy_bell_"))
+            from shroud.bosses import PATTERNS
+            prefix = PATTERNS[world.warden.boss or "warden"].prefix
+            names.update(name for name in CATALOG if name.startswith(prefix))
         names.update(name for name in CATALOG if name.startswith(("enemy_ranged_", "enemy_heavy_", "enemy_sword_", "enemy_chain_duelist_", "fx_", "shadow_echo_", "projectile_")))
         for name in names:
             source = pygame.image.load(asset_path(name)).convert_alpha()

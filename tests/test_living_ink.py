@@ -94,3 +94,62 @@ def test_full_cache_ui_and_equipping(desktop):
     select(g,"Equip reward")
     assert g.menu.gear["Outfit"]==g.world.outfit=="Reedshade"
     assert g.menu.grants[0]["seen"]==1
+
+
+def test_all_guardians_present_telegraph_fire_and_reset(tmp_path):
+    from shroud import bosses
+    from shroud.campaign import CHAPTERS,load_level
+    from shroud.enemy import EnemyState
+    from shroud.game import Sandbox
+    from shroud.journey import RoomReading
+    from shroud.level import Room
+    for region in ink.REGIONS:
+        n=region["chapter"]; layout=CHAPTERS[n-1][1][-1]
+        w=Sandbox(room=Room(load_level(layout)),progress=(3,3),reading=RoomReading(layout,chapter=n))
+        e=w.warden
+        assert e.boss==region["boss"]
+        target=e.position+pygame.Vector2(100,0)
+        for phase in (1,2):
+            e.health=e.max_health//phase
+            e.state,e.timer=EnemyState.IDLE,0.
+            assert e.tick(.01,target,True) is None and e.phase==phase and e.timer>=1
+            announced=bosses.volleys(e.boss,phase,e.beat)
+            e.tick(e.timer+.01,target,True)
+            emitted=[]
+            for _ in range(90):
+                emitted.extend(bosses.advance(e,1/120,True))
+            assert len(emitted)==sum(len(angles) for _,angles in announced)
+        w.retry_checkpoint()
+        assert w.warden.health==w.warden.max_health and not w.warden.pending
+    assert len({str(bosses.volleys(k,2,1)) for k in bosses.PATTERNS})==4
+
+
+def test_old_chapter_save_keeps_original_encounter():
+    from shroud.campaign import load_level
+    from shroud.game import Sandbox
+    from shroud.journey import RoomReading
+    from shroud.level import Room
+    old=Sandbox(room=Room(load_level("temple_02")),progress=(3,3),
+                reading=RoomReading("temple_02",chapter=1,rules=15))
+    assert old.warden is None
+
+
+def test_six_chapter_campaign_plays_through_all_guardians(desktop):
+    from shroud.campaign import CHAPTERS
+    from test_journeys import play_map
+    g=desktop()
+    create_player(g,"Journey")
+    g.menu.trail_pace="Gentle"
+    for n,(_,layouts) in enumerate(CHAPTERS,1):
+        select(g,"Lantern trail")
+        assert g.menu.trail_selection==n
+        select(g,"Start chapter")
+        for stage,layout in enumerate(layouts,1):
+            assert g.world.reading.layout==layout
+            play_map(g.world,ranged=False)
+            g.run(1)
+            if stage<3:
+                select(g,"Continue")
+        assert g.menu.page=="finished" and n in g.menu.medals
+        assert len(g.menu.stage_marks)==3*n
+    assert len(g.menu.medals)==6 and len({r["token"] for r in g.menu.grants})>=6

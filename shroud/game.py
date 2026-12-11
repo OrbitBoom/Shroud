@@ -204,7 +204,7 @@ class Sandbox:
                     enemy.ward = ward
                     ward = ""
         self.warden = None
-        chapter_boss = self.reading.rules>=16 and self.reading.chapter==1
+        chapter_boss = self.reading.rules>=16 and self.reading.chapter>0
         if (self.reading.rules >= 11 and not self.practice and self.run_position == self.run_length >= 3
                 and self.room.data and (chapter_boss or self.room.data["id"].startswith("final_"))):
             self.warden = Enemy(len(self.enemies) + 1, Vector2(self.room.exit_rect.center), 1.2,

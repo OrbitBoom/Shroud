@@ -165,9 +165,18 @@ def deal_damage(world, target: Entity, amount: int, kind: str, owner="player", a
     is_player = target is world.player
     if target is getattr(world, "warden", None) and not world.room.gates_cleared:
         return
-    if getattr(target,"boss","") and target.state.name=="COOLDOWN" and not target.pending:
-        # The quiet opening after the last shot is the safe time to counter.
-        amount = round(amount * (1.6 if kind in ("slash","reflected") else 1.25))
+    boss = getattr(target,"boss","")
+    if boss:
+        from shroud.enemy import EnemyState
+        if target.state==EnemyState.COOLDOWN and not target.pending:
+            amount=round(amount*(1.6 if kind in ("slash","reflected") else 1.25))
+        elif boss=="guardian" and target.state==EnemyState.ATTACK:
+            amount=max(1,amount//2)
+        elif boss=="duelist" and target.state==EnemyState.ATTACK and kind=="slash":
+            target.state,target.timer=EnemyState.COOLDOWN,1.2
+            world.impact(target.position,"parry")
+        if boss=="keeper" and kind=="reflected":
+            amount*=2
     broke_ward = False
     if target.alive and not is_player and target.ward:
         counters = ("slash", "dash") if target.ward == "close" else ("shuriken",)
