@@ -72,6 +72,9 @@ def room_event(world, run_id, stage):
     if reading.rules >= 15:
         event.update(chapter=reading.chapter, guided=reading.guided, entry_pace=reading.entry_pace or world.difficulty,
                      platform=reading.platform)
+    if reading.rules>=16:
+        event.update(boss=reading.boss_kind,aim=reading.aim_mode,consent=2)
+        metrics.update(cache_opens=0,seal_purchases=0,gear_changes=0)
     return event
 
 

@@ -272,6 +272,44 @@
         "control-pause.svg": "968ebfb97ed24d756d495fb5d1e35334f02f4533a157548963a56c5748f54f06",
         "control-pause.png": "e59f363d79d8e28e0f15e4213fe7af3dd8f9458e224ee0661106f023485ca464"
       }
+    },
+    "wanderer-sigil": {
+      "node": "78:2884",
+      "files": {
+        "wanderer-sigil.svg": "5af138e0433867c8ba25b7dbeb37b32e0f21415421fe4280773c8868a8ae4e65",
+        "wanderer-sigil.png": "d0d07c43072bf16fd5272caf06a9b910e3b9b765b5539f5ebe2fb54c6defdf8a",
+        "wanderer-cache.png": "01e785a8c340e3ddeef63755e68553229e3b384540a6c37e55c9998395719c74"
+      }
+    },
+    "spirit-sigil": {
+      "node": "78:2946",
+      "files": {
+        "spirit-sigil.svg": "ad1ec2807ff7c08c98b804992fe3e562aa170e4be7c39193c3909917c558f5cc",
+        "spirit-sigil.png": "423c4070531c7d4b11f2427c262866ab5592f30032b4095bb42b579fa2c7b1dd",
+        "spirit-cache.png": "fde27217d7bff0755beb53f1ecd81d9ff691dd63a28a176ee136c64a47c4390f"
+      }
+    },
+    "shrine-sigil": {
+      "node": "78:3010",
+      "files": {
+        "shrine-sigil.svg": "c3f843b9afb511a5765698441964d585f47b2f4dd35021d061578b0b9de5eb22",
+        "shrine-sigil.png": "191421334e2e75b7cbbd33517302779593e900fc51fed829635bf10d3ffca79e",
+        "shrine-cache.png": "f8702aced77248c5d67a813a2f9decda2fdb301ba32506f843600d946e1988c0"
+      }
+    },
+    "spirit-seal": {
+      "node": "78:3003",
+      "files": {
+        "spirit-seal.svg": "5927838d53003d0e102ea8f1ffe77ccbdd1f4ee6534e68fa17cb4f0649337d13",
+        "spirit-seal.png": "ac04ff344a8655aaa372c13e84bcd1742f49e790bb76ba1892f054112900e772"
+      }
+    },
+    "shrine-seal": {
+      "node": "78:3067",
+      "files": {
+        "shrine-seal.svg": "3bffe660826b62d9c8c14917b9ea6aab456e2650b7c575be12e1e0feffb57ec1",
+        "shrine-seal.png": "1a83e5f9f501631e9c0015bb4ca947c11703d5e7f7983ef728346462b1674d23"
+      }
     }
   }
 }

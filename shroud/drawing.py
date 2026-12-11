@@ -78,10 +78,11 @@ class Renderer:
         self.outer_floor.fill((*palette["tint"], 255), special_flags=pygame.BLEND_RGBA_MULT)
         self.accent = palette["accent"]
         self.room = world.room
-        self.minimap = self.overview = None
+        self.minimap = self.overview = self.phone_map = None
         self.signposts = []
         if world.room.data:
             self.minimap = nav.RoomMap(world.room, pygame.Rect(982, 9, 178, 116), compact=True)
+            self.phone_map = nav.RoomMap(world.room, pygame.Rect(0, 0, 120, 74), compact=True)
             self.overview = nav.RoomMap(world.room, pygame.Rect(120, 132, 1040, 570), compact=False)
             for text, x, y in world.room.data["signs"]:
                 name, arrow = text.rsplit(" ", 1)
@@ -329,6 +330,19 @@ class Renderer:
     def _weather(self, world):
         if self.mist is not None:
             self.scene.blit(self.mist, self.point(world.player.position) - Vector2(S.WIDTH, S.HEIGHT))
+        # Deterministic ambience consumes neither simulation RNG nor extra entities.
+        biome=world.room.biome
+        if biome in ("snow","bamboo","marsh"):
+            now=world.biome_elapsed
+            for i in range(18 if biome=="snow" else 10):
+                x=(i*163+now*(14 if biome=="snow" else 24))%self.scene.get_width()
+                y=(i*97+now*(31 if biome=="snow" else 42))%self.scene.get_height()
+                if biome=="snow":
+                    pygame.draw.circle(self.scene,(197,209,210),(round(x),round(y)),1+i%2)
+                elif biome=="bamboo":
+                    pygame.draw.line(self.scene,(134,147,112),(x,y),(x+3,y+2),1)
+                else:
+                    pygame.draw.line(self.scene,(129,148,144),(x,y),(x-2,y+6),1)
         rules = world.room.rules
         if rules.wind_acceleration:
             phase, _ = rules.wind_phase(world.biome_elapsed)
@@ -571,7 +585,47 @@ class Renderer:
         for index, line in enumerate(lines):
             UI.text(screen, line, (panel.x + 20, panel.y + 28 + 26 * index), 23, PAPER)
 
+    def _phone_hud(self,screen,world):
+        from shroud.ink import COLORS as c
+        top,bottom,_=world.mobile_layout
+        y=round(top+16)
+        for box in ((42,y,226,64),(350,y,565,64)):
+            pygame.draw.rect(screen,c["ink"],box,border_radius=5)
+            pygame.draw.rect(screen,c["jade"],box,1,border_radius=5)
+        UI.text(screen,"VITALITY",(56,y+4),19,c["muted"])
+        UI.text(screen,f"{world.player.health}/{world.player.max_health}",(198,y+3),20,PAPER)
+        for i in range(world.player.max_health):
+            w=192/world.player.max_health
+            pygame.draw.rect(screen,RED if i<world.player.health else c["jade"],(57+i*w,y+37,w-4,10))
+        name=world.room.data["name"] if world.room.data else "Training grounds"
+        done,total=world.room.guard_progress(world.enemies)
+        line=("Reach the shrine" if done==total else f"Clear the patrol   ·   {done} / {total}")
+        if world.practice and not world.tutorial.done:
+            name,line=DRILLS[world.tutorial.index]
+            line=TOUCH_DRILLS.get(name,line)
+        boss=world.warden if world.room.gates_cleared else None
+        if boss and boss.alive:
+            from shroud.bosses import PATTERNS
+            name=PATTERNS[boss.boss or "warden"].name+("   II" if boss.phase==2 else "   I")
+            line=f"Vitality {boss.health}/{boss.max_health}   ·   Watch the marked attack"
+        if world.counter_hint_until>world.time:
+            line=world.counter_hint
+        elif getattr(world,"reward_notice",""):
+            line=world.reward_notice
+        UI.text(screen,name,(365,y+2),24,PAPER,True)
+        UI.text(screen,line,(365,y+33),18,c["gold"])
+        if self.phone_map and not world.practice:
+            # Reposition only the cached map. Walls and floor tiles are drawn once per room.
+            self.phone_map.frame.midtop = (1197, y+82)
+            pygame.draw.rect(screen,c["muted"],self.phone_map.frame.inflate(4,4),1)
+            self.phone_map.draw(screen,world)
+        if world.room.biome!="grounds" and not world.practice and world.elapsed<5:
+            UI.text(screen,BIOME_NAMES[world.room.biome],(62,y+68),19,c["paper"])
+
     def _hud(self, screen: pygame.Surface, world) -> None:
+        if getattr(world,"mobile_layout",None):
+            self._phone_hud(screen,world)
+            return
         pygame.draw.rect(screen, INK, (0, 0, S.WIDTH, 128))
         pygame.draw.rect(screen, INK, (0, 737, S.WIDTH, 63))
         brass = (198, 159, 93)
@@ -582,8 +636,8 @@ class Renderer:
             training = world.tutorial
             if not training.done:
                 title, detail = DRILLS[training.index]
-            if not training.done and getattr(world, "touch_mode", False):
-                detail = TOUCH_DRILLS.get(title, detail)
+                if getattr(world, "touch_mode", False):
+                    detail = TOUCH_DRILLS.get(title, detail)
                 self.field_note(screen, f"{training.index+1} / {len(DRILLS)}   ·   {title}", detail)
             controls = ("Skip   Next drill      Pause   Leave tutorial" if getattr(world, "touch_mode", False)
                         else "Enter   Skip this drill       Esc   Leave tutorial")
@@ -673,7 +727,9 @@ class Renderer:
                         else world.reading.reasons.get("fortitude", ""))
             self.text(screen, feedback, (380, 778), MINT, self.small)
         if not getattr(world, "touch_mode", False):
-            self.text(screen, "Esc  Pause", (896, 758), PAPER, self.small)
+            self.text(screen, "Esc  Pause", (1103, 758), PAPER, self.small)
+            value = world.player.cooldowns["dash"]
+            self.text(screen, f"Dash  {value:.1f}s" if value > 0 else "Dash  ready", (951, 758), brass, self.small)
 
     def _objective(self, world):
         area, objective = world.room.area_at(world.player.position)

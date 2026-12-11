@@ -19,7 +19,7 @@ from shroud.campaign import CHAPTERS, PACES, guided_pace, LEVEL_IDS, BIOME_IDS, 
 from shroud.journey import CLOSE_DISTANCE, Journey, RoomReading, TRIAL_HINTS, TRIAL_REASONS
 from shroud.save_slots import SaveConflict
 from shroud.playtest import Delivery, room_event, service_config
-from shroud import checkpoint, access, relic_menu, relics
+from shroud import checkpoint, access, relic_menu, relics, journal
 from shroud.tutorial import Tutorial
 from shroud.touch import TouchControls
 
@@ -829,7 +829,10 @@ class Game:
                         history=self.history, progress=((self.stage_visit[1],3) if self.stage_visit else (self.run_state.index+1,len(self.run_state.level_ids))),
                         difficulty=self.menu.difficulty, practice=self.practice, reading=self.journey.rooms[-1],
                         developer_view=self.menu.developer, mastery=mastery)
+        world.mobile_layout=self.touch.mobile_layout if self.touch else None
         world.reading.platform = self.platform
+        world.reading.boss_kind = world.warden.boss if world.warden and world.warden.boss else "none"
+        world.reading.aim_mode = self.menu.prefs["aim"].lower()
         self.last_fight = -10.
         world.outfit = self.menu.outfit
         world.gear = dict(self.menu.gear)
@@ -853,6 +856,8 @@ class Game:
         for name in ("reward_confirmed", "burst_activated", "burst_expired"):
             world.events.subscribe(name, lambda payload, name=name: self.reward_notification(name, payload))
         world.events.subscribe("level_completed", self.level_cleared)
+        for event,cue in (("player_hit","hit"),("player_parry","parry")):
+            world.events.subscribe(event,lambda data,c=cue:self.feedback(c))
         self.selector_biome = self.biome_override
         self.selecting = self.paused = self.map_open = False
 
@@ -934,7 +939,7 @@ class Game:
         self.practice = False
         self.biome_override = self.launch_biome
         self.player_id, self.revision, self.saved = player_id, revision, saved
-        self.slot_active = self.save_conflict = self.menu.save_conflict = False
+        self.slot_active = self.save_conflict = self.menu.save_conflict = self.menu.save_failed = False
         self.menu.player_name = dict(self.slots.names())[player_id]
         self.menu.has_save = saved is not None
         self.menu.saved_chapter = (saved.get("rooms") or [{}])[0].get("chapter", 0) if saved else 0
@@ -947,6 +952,7 @@ class Game:
         self.menu.last_result = result
         self.refresh_wardrobe()
         self.menu.trail_pace = self.slots.preference(player_id, "trail_pace", "Guided")
+        self.menu.insights = self.slots.preference(player_id,"insights",True)
         self.menu.sharing = bool(self.slots.participant(player_id))
         self.menu.message = ""
         self.menu.page, self.menu.focus = "title", 0
@@ -980,7 +986,11 @@ class Game:
                     stage = ("clear" if self.world.complete else "death" if not self.world.player.alive else
                              "enter" if self.world.reading.seconds_played == 0 else None)
                     if stage:
-                        study = (self.world.study_id, room_event(self.world, self.journey.run_id, stage))
+                        event=room_event(self.world,self.journey.run_id,stage)
+                        if self.world.reading.rules>=16:
+                            counts=self.slots.pilot_counts(self.player_id)
+                            event["metrics"].update(zip(("cache_opens","seal_purchases","gear_changes"),counts))
+                        study=self.world.study_id,event
             stage_clear = None
             r = self.world.reading
             if award and r.chapter and not self.menu.developer:
@@ -995,9 +1005,11 @@ class Game:
         except (sqlite3.Error, SaveConflict) as error:
             self.save_conflict = isinstance(error, SaveConflict)
             self.menu.save_conflict = self.save_conflict
+            self.menu.save_failed = not self.save_conflict
             self.menu.message = f"Save failed. {error}"
             print(self.menu.message, file=sys.stderr)
             return False
+        self.menu.save_failed = False
         self.saved = saved
         self.menu.saved_stage = saved.get("index",0)+1 if saved else 1
         self.menu.has_save = saved is not None
@@ -1035,6 +1047,10 @@ class Game:
         self.menu_open = self.paused = False
         self.slot_active = True
         self.save_timer = 0.
+
+    def feedback(self,cue):
+        if self.menu.prefs["haptics"] and getattr(self,"haptic",None):
+            self.haptic(cue)
 
     def aim_help(self):
         if self.world.reading.rules < 16:
@@ -1145,6 +1161,13 @@ class Game:
         self.paused = True
         result = self.menu.handle(events)
         page = self.menu.page
+        if self.menu.save_failed and page in ("pause","finished","complete","retry"):
+            if result == "Retry save":
+                self.save_progress()
+                self.menu.focus=0
+                return True
+            if result != "Discard changes and switch":
+                return True
         if result and self.audio:
             self.audio.play("navigate")
         try:
@@ -1163,6 +1186,8 @@ class Game:
                 if key:
                     if self.slots:
                         self.slots.set_preference(0,key,self.menu.prefs[key])
+                    if key=="aim" and self.world.reading.rules>=16:
+                        self.world.reading.aim_mode=self.menu.prefs["aim"].lower()
                     if self.touch:
                         self.touch.configure(self.menu.prefs)
         elif page == "settings" and result and result.startswith("Haptics"):
@@ -1186,6 +1211,8 @@ class Game:
                 self.select_profile(key)
                 if self.menu.study_available and not self.menu.developer:
                     self.menu.page = "study_invite"
+                else:
+                    self.menu.page = "onboarding"
                 pygame.key.stop_text_input()
             except (ValueError, sqlite3.Error) as error:
                 self.menu.message = str(error)
@@ -1244,6 +1271,37 @@ class Game:
             self.start_chapter()
         elif page in ("trail", "replace_trail") and result in ("Back", "back", "Keep journey"):
             self.menu.page = "title" if page == "trail" else "trail"
+        elif result=="Privacy and saves":
+            self.menu.page="privacy"
+        elif page=="privacy" and result in ("Show insights","Hide insights"):
+            self.menu.insights=result=="Show insights"
+            self.slots.set_preference(self.player_id,"insights",self.menu.insights)
+        elif page=="privacy" and result=="Delete this profile":
+            self.menu.page="erase"
+        elif page=="privacy" and result=="Research deletion IDs":
+            self.menu.research_ids=self.slots.deletion_ids(self.player_id)
+            self.menu.page="research_ids"
+        elif page=="erase" and result=="Permanently delete this profile":
+            try:
+                self.slots.delete_profile(self.player_id,self.revision)
+            except (SaveConflict,sqlite3.Error) as error:
+                self.menu.message=str(error)
+            else:
+                self.slot_active=False
+                self.player_id=self.saved=None
+                self.menu.player_name=""
+                self.menu.last_result=self.menu.result=None
+                self.menu.journal,self.menu.research_ids={},[]
+                self.menu.has_save=False
+                self.open_profiles()
+        elif page in ("research_ids","erase") and result in ("Back","back","Keep profile"):
+            self.menu.page="privacy"
+        elif page=="privacy" and result in ("Back","back"):
+            self.menu.page="settings"
+        elif result=="Evidence and history":
+            self.menu.page="evidence"
+        elif page=="evidence" and result in ("Back","back"):
+            self.menu.page="profile"
         elif result == "My profile":
             self.menu.back = page
             self.menu.message = ""
@@ -1258,6 +1316,7 @@ class Game:
             self.menu.room_changes = profile.get("room_changes", {})
             self.menu.evidence = profile.get("evidence", {})
             self.menu.rolling = self.slots.recent_traits(self.player_id, profile.get("rules")) if self.player_id is not None else []
+            self.menu.journal=journal.describe(self.slots,self.player_id,self.saved.get("rooms") if self.saved and page!="finished" else None) if self.player_id is not None else {}
             self.menu.page = "profile"
         elif result == "Export playtest data":
             try:
@@ -1270,26 +1329,35 @@ class Game:
                     self.menu.message = f"Saved {path.name} in {path.parent.name}."
             except (ValueError, OSError, sqlite3.Error) as error:
                 self.menu.message = str(error)
+        elif result in ("Save and return home","Home") and self.player_id is not None:
+            if not self.slot_active or self.save_progress():
+                self.select_profile(self.player_id)
+                self.menu_open=self.paused=True
         elif result == "Last result":
             self.menu.page = "last_result"
         elif result in ("Settings", "Wardrobe"):
             self.menu.back, self.menu.page = page, result.lower()
             self.menu.message = ""
         elif result == "Playtest sharing":
+            self.menu.privacy_origin=page
             self.menu.page = "sharing"
             self.menu.study_status = self.slots.study_status(self.player_id)
         elif page == "study_invite" and result in ("Play locally", "back"):
             self.menu.page, self.menu.message = "title", ""
-        elif page in ("sharing", "study_invite") and result in ("Stop sharing", "Share future rooms"):
-            self.slots.share(self.player_id, result == "Share future rooms")
+        elif page in ("sharing","study_invite") and result=="Share future rooms":
+            self.menu.consent_origin=page
+            self.menu.page="consent"
+        elif page=="consent" and result in ("Play locally","back"):
+            self.menu.page="title" if self.menu.consent_origin=="study_invite" else "sharing"
+        elif (page=="sharing" and result=="Stop sharing") or (page=="consent" and result=="I am 18 or older and consent"):
+            self.slots.share(self.player_id,page=="consent")
             self.menu.sharing = bool(self.slots.participant(self.player_id))
             self.menu.study_status = self.slots.study_status(self.player_id)
             self.world.study_id = None
             self.menu.message = "Sharing starts with your next room." if self.menu.sharing else "Sharing is off."
-            if page == "study_invite":
-                self.menu.page = "title"
+            self.menu.page="title" if page=="consent" and self.menu.consent_origin=="study_invite" else "sharing"
         elif page == "sharing" and result in ("Back", "back"):
-            self.menu.page, self.menu.message = "settings", ""
+            self.menu.page,self.menu.message=self.menu.privacy_origin,""
         elif page == "settings" and result and result.split()[0] in ("Music", "Effects"):
             key = result.split()[0].lower()
             field = key + "_volume"
@@ -1311,7 +1379,9 @@ class Game:
                 self.menu.sound_enabled = self.audio.enabled
                 if self.slots:
                     self.slots.set_preference(0, "sound", self.audio.enabled)
-        elif result == "Tutorial":
+        elif page=="onboarding" and result in ("Play locally","back"):
+            self.menu.page="title"
+        elif result in ("Tutorial","Practice first"):
             if not self.practice:
                 self.practice_prior_biome = self.biome_override
             self.practice = True
@@ -1545,7 +1615,10 @@ class Game:
             if hasattr(self.renderer, "reward_ui"): self.renderer.reward_ui.pointer = self.desktop.point(pygame.mouse.get_pos()) if getattr(self,"desktop",None) else pygame.mouse.get_pos()
             self.world.reward_notice = getattr(self, "reward_notice", "")
             if getattr(self,"menu",None):
+                from shroud import interface as ui
                 prefs=self.menu.prefs
+                ui.TEXT_SCALE=1.14 if prefs["large"]=="Large" else 1.
+                ui.HIGH_CONTRAST=prefs["contrast"]
                 self.world.quiet_fx=self.menu.reduced_motion or prefs["quality"]=="Low"
                 self.world.reduce_flash=prefs["flash"]
                 if not prefs["shake"] or self.menu.reduced_motion:

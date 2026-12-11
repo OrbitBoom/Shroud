@@ -23,7 +23,7 @@ def evaluate(rows):
     outcomes = [int(row["next_room_injury"]) for row in rows]
     if set(outcomes) != {0, 1}:
         raise ValueError("The dataset needs both injured and uninjured next rooms.")
-    categorical = ("next_pace", "next_trial", "next_layout", "next_biome", "pace", "platform", "guided")
+    categorical = ("next_pace", "next_trial", "next_layout", "next_biome", "pace", "platform", "guided", "boss", "aim")
     counts = ("injuries", "deaths", "attacks", "throws", "bolts", "dodges", "offered", "cover", "touch",
               "seconds", "assisted_taps", "pace_drops")
     features = []

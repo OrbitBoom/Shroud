@@ -68,3 +68,33 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important}}
 body.large-text #detail,body.large-text #actions button{font-size:max(18px,1.15em)}
 body.contrast{--paper:#fff;--muted:#eee;--jade:#a4b9ac}body.contrast #actions button{border-color:#ddd}
+#lanterns{height:auto;aspect-ratio:1142/560;width:max(134%,calc((100dvh - 130px)*2.1));top:50%;transform:translateY(-42%)}
+#lanterns button{background:linear-gradient(to bottom,transparent 31px,#17201ef2 31px);padding-bottom:4px}
+#start::before{content:"";position:absolute;inset:auto 7% 7% auto;width:33%;height:24%;background:url("living-ink/fog.svg") center/contain no-repeat;opacity:.46;pointer-events:none;animation:mist-drift 15s ease-in-out infinite alternate}
+@keyframes mist-drift{from{transform:translateX(-5%)}to{transform:translateX(8%)}}
+@media(pointer:coarse) and (orientation:landscape){
+ body.compact-room main{overflow:hidden}
+ body.compact-room canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100%,220dvh);height:auto;max-height:none}
+}
+#menu[data-page=caches]{display:flex;flex-direction:column;align-items:stretch;justify-content:center;padding:3vh 5vw;gap:2vh}
+#menu[data-page=caches] header{padding:0;gap:0}#menu[data-page=caches] header>img{display:none}
+#menu[data-page=caches] #actions{max-height:70dvh;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#menu[data-page=caches] #actions button{grid-column:auto}
+#actions .cache-card,#actions .cache-card:first-child{display:flex;flex-direction:column;align-items:center;justify-content:space-around;background:#202b27;color:var(--paper);border-color:#516056;font:clamp(14px,2.4vw,27px) Spectral,serif;min-height:clamp(112px,38dvh,300px);gap:2px}
+#actions .cache-card img{width:auto;height:clamp(30px,11dvh,80px)}
+.cache-card small,.cache-card span{font:clamp(12px,1.5vw,17px) ShroudSans,sans-serif}.cache-card span{color:var(--gold)}
+#illustration{min-height:50px;width:100%;height:clamp(70px,27vh,275px);border-radius:4px}
+#illustration[data-art=wardrobe]{background:url("living-ink/wardrobe.jpg") center 64%/cover;display:grid;place-items:center}
+#menu #illustration img{height:155%;width:auto;max-height:100%}#illustration [data-outfit=Ember]{filter:sepia(.8) saturate(3)}#illustration [data-outfit=Jade]{filter:sepia(.8) hue-rotate(75deg)}#illustration [data-outfit=Moon]{filter:sepia(.8) hue-rotate(165deg)}
+#illustration[data-art=cache-open],#illustration[data-art=cache-closed]{background:url("living-ink/cache-closed.png") left center/contain no-repeat}
+#illustration[data-art=cache-open]{background-image:url("living-ink/cache-open.png");animation:reveal .72s ease-out}
+@keyframes reveal{from{opacity:.3;transform:translateY(5px)}to{opacity:1;transform:none}}
+#menu[data-motion=reduce] *{animation:none!important;transition:none!important}
+@media(max-height:420px){#menu:is([data-page=wardrobe],[data-page=receipt],[data-page=purchase],[data-page=exchange]) header>img{display:none}#menu[data-page=caches] #detail{font-size:13px}}
+#menu[data-page=title] header{grid-template-columns:35px 1fr;align-items:center}
+#menu[data-page=title] header>img{display:block;grid-column:1}
+#menu[data-page=title] #eyebrow{grid-column:2}
+#menu[data-page=title] header>:is(h2,p){grid-column:1/-1}
+#home-place{font:clamp(18px,2.8vw,32px) Spectral,serif;color:var(--paper);margin:0}
+#menu[data-page=title] #actions .wallet{position:absolute;top:max(12px,4vh);right:5%;min-width:84px;border-color:var(--gold);color:var(--gold)}
+#menu[data-page=onboarding]{background:linear-gradient(90deg,#15201afa,#17201e8a),url("living-ink/home.jpg") center/cover}

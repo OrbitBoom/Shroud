@@ -16,6 +16,7 @@ class TouchControls:
         self.visible = False
         self.stick = STICK.copy()
         self.buttons = BUTTONS.copy()
+        self.mobile_layout = None
         self.scale = 1.
         self.opacity = 80
         self.reset()
@@ -27,8 +28,19 @@ class TouchControls:
         def point(x, y):
             x += inset if x<640 else -inset
             return (1280-x if prefs["mirror"] else x,y)
-        self.stick = Vector2(point(*STICK))
-        self.buttons = {k:(*point(x,y),round(r*self.scale)) for k,(x,y,r) in BUTTONS.items()}
+        if self.mobile_layout:
+            top, bottom, pixels = self.mobile_layout
+            height=bottom-top
+            def place(u,v):
+                return point(round(u*1280),round(top+v*height))
+            self.stick=Vector2(place(.112,.817))
+            relative={"slash":(.91,.805,49),"throw":(.813,.835,44),"dash":(.711,.851,40),
+                      "use":(.72,.671,39),"burst":(.917,.607,39),"pause":(.943,.095,38),
+                      "skip":(.81,.095,38),"map":(.857,.095,38)}
+            self.buttons={k:(*( (round(u*1280),round(top+v*height)) if k in KEYS and k not in ("use","burst") else place(u,v)),max(round(22/pixels),round(r*self.scale))) for k,(u,v,r) in relative.items()}
+        else:
+            self.stick = Vector2(point(*STICK))
+            self.buttons = {k:(*point(x,y),round(r*self.scale)) for k,(x,y,r) in BUTTONS.items()}
         self.reset()
 
     def reset(self):
@@ -54,6 +66,9 @@ class TouchControls:
                         result.append(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
                     else:
                         result.append(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=tuple(pos)))
+                elif not map_open:
+                    typ = pygame.MOUSEBUTTONUP if event.type==pygame.FINGERUP else pygame.MOUSEMOTION
+                    result.append(pygame.event.Event(typ,button=1,pos=tuple(pos)))
                 continue
             if event.type == pygame.FINGERDOWN:
                 if pos.distance_to(self.stick) <= 104*self.scale and not any(v[0] == "move" for v in self.fingers.values()):

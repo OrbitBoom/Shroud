@@ -8,6 +8,10 @@ final class MobileJourneyTests: XCTestCase {
         let play = app.buttons["Play Shroud"].firstMatch
         XCTAssertTrue(play.waitForExistence(timeout: 15))
         play.tap()
+        let entry = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Play locally", "Lantern trail")).firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 75))
+        let intro = app.buttons["Play locally"].firstMatch
+        if intro.exists { intro.tap() }
         let trail = app.buttons["Lantern trail"].firstMatch
         guard trail.waitForExistence(timeout: 75) else {
             XCTFail("Startup screen: \(app.webViews.firstMatch.staticTexts.allElementsBoundByIndex.map(\.label))")

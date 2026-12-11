@@ -4,7 +4,7 @@ import os
 
 import pygame
 from js import window
-from shroud import relic_menu
+from shroud import relic_menu, journal
 from shroud.atlas import stage_status
 from shroud.ink import REGIONS
 from shroud.campaign import CHAPTERS, MEDALS, chapter_maps
@@ -33,6 +33,7 @@ def start():
     pygame.font.init()
     slots = MobileSlots("/save/players.sqlite3")
     game = Game(title=True, desktop=True, slots=slots)
+    game.haptic = lambda cue: window.shroudHaptic(cue)
     game.platform = "ios" if window.location.protocol == "shroud:" else "browser"
     game.world.reading.platform = game.platform
     names = slots.names()
@@ -40,8 +41,8 @@ def start():
     last_id = slots.preference(0, "last_mobile_player", 0)
     player = last_id if last_id in dict(names) else names[0][0] if names else slots.create("Ninja")
     game.select_profile(player)
-    if first_visit and game.menu.study_available:
-        game.menu.page = "study_invite"
+    if first_visit:
+        game.menu.page = "study_invite" if game.menu.study_available else "onboarding"
     game.touch.visible = bool(window.matchMedia("(pointer:coarse)").matches)
     frames = game.frames(fps=0)
 
@@ -50,7 +51,18 @@ def frame():
     if next(frames, False) is False:
         game.save_progress()
         return "closed"
-    return game.menu.page if game.menu_open else "game"
+    if game.menu_open:
+        return game.menu.page
+    return "overlay" if game.choice or game.map_open or game.selecting else "game"
+
+
+def viewport(width,height,pixels,compact):
+    bounds=(max(0.,(800-height/pixels)/2),min(800.,(800+height/pixels)/2),pixels) if compact and pixels>0 else None
+    if bounds!=game.touch.mobile_layout:
+        game.touch.mobile_layout=bounds
+        game.cancel_combat_input()
+        game.touch.configure(game.menu.prefs)
+    game.world.mobile_layout=bounds
 
 
 def touch(kind, finger, x, y):
@@ -65,11 +77,18 @@ def set_name(name, submit):
 
 
 def suspend():
-    if game.slot_active and not game.menu_open:
+    if pygame.mixer.get_init():
+        pygame.mixer.pause()
+    if not game.menu_open:
         game.menu.page, game.menu.focus = "pause", 0
         game.menu_open = game.paused = True
     game.cancel_combat_input()
     game.save_progress()
+
+
+def wake():
+    if game.audio and game.audio.enabled and pygame.mixer.get_init():
+        pygame.mixer.unpause()
 
 
 def changes():
@@ -86,7 +105,7 @@ def menu_view():
         title,detail=relic_menu.TITLES[page],relic_menu.describe(menu)
     elif page == "title":
         title = "Shroud"
-        detail = menu.save_location if menu.has_save else f"{len(menu.medals)} of 6 lanterns lit"
+        detail = menu.save_location if menu.has_save else (f"{len(menu.medals)} of 6 lanterns lit" if menu.completed_rooms else "Follow the light through the mist. New here? Try the tutorial.")
     elif page == "trail":
         chapter = menu.trail_selection
         title = CHAPTERS[chapter - 1][0]
@@ -99,7 +118,7 @@ def menu_view():
         stage = menu.stage_selection
         detail = (f"Stage {stage} · {chapter_maps(chapter)[stage-1]} · {stage_status(menu,chapter,stage)}\n" + reward)
         if menu.trail_pace == "Guided":
-            detail += "\nGuided eases retries and helps aim weapon taps. Drag to aim yourself."
+            detail += " Guided pace."
     elif page == "difficulty":
         title = "Free journey"
         detail = f"{menu.run_length} maps. Gentle gives you more health and stationary guards."
@@ -115,6 +134,8 @@ def menu_view():
             detail = f"Score {menu.result['score']} / 100    ·    {menu.seals} seals"
         if page == "finished" and menu.result.get("chapter"):
             detail += "\nBest chapter lantern · " + MEDALS[menu.medals.get(menu.result["chapter"], 0)]
+    elif page == "onboarding":
+        title,detail="Your first journey","Play locally. Each chapter has three shrines. Clear a patrol, choose a scroll and reach the exit. Practice teaches movement, both weapons, dash and deflection."
     elif page == "stage_done":
         title, detail = "Practice complete", "Your saved journey is unchanged."
     elif page == "pause":
@@ -128,18 +149,12 @@ def menu_view():
                   "A request already in flight may finish.")
         if page == "sharing":
             detail += "\n%d queued   ·   %d delivered   ·   %d rejected" % menu.study_status
-    elif page == "profile" and not menu.developer:
-        title = "My profile"
-        readings = []
-        for key, label in zip(PILLARS, LABELS):
-            evidence = menu.evidence_label(key)
-            line = f"{label}   {menu.traits[key]} / 100" + (f" · {evidence}" if evidence else "")
-            if len(menu.rolling) >= 2:
-                average = round(sum(run[key] for run in menu.rolling) / len(menu.rolling))
-                line += f" · {len(menu.rolling)}-run average {average}"
-            readings.append(line)
-        detail = "\n".join(readings)
-        detail += "\nReadings describe choices in Shroud. A new journey starts at 50."
+    elif page in ("profile","evidence"):
+        title="Wanderer’s Journal" if page=="profile" else "Evidence and history"
+        detail="\n".join(journal.lines(menu,page=="evidence"))
+    elif page in ("privacy","erase","consent","research_ids"):
+        title={"privacy":"Privacy and saves","erase":"Delete this profile?","consent":"Adult playtest pilot","research_ids":"Research deletion IDs"}[page]
+        detail="\n".join(menu.privacy_lines())
     elif page == "wardrobe":
         title, detail = "Wardrobe", f"{menu.seals} seals   ·   {menu.completed_rooms} rooms cleared"
     elif page in ("replace_trail", "replace"):
@@ -147,7 +162,7 @@ def menu_view():
     elif page in ("controls_setup","accessibility"):
         title,detail = ("Touch controls","Tap a setting to cycle through its values.") if page=="controls_setup" else ("Accessibility","These preferences stay on this device.")
     elif page == "settings":
-        title, detail = "Settings", "Tap a volume to change it."
+        title, detail = "Settings", "Sound, touch, accessibility and local privacy."
     elif page == "profiles":
         title, detail = "Local profiles", "Choose who is playing on this device."
     elif page == "controls" and game.touch.visible:
@@ -172,7 +187,7 @@ def menu_view():
     if page == "difficulty":
         actions = ["Fewer maps", "More maps"] + actions
     game.html_menu = True
-    return json.dumps([page,title,detail,actions,menu.message,trail,{"motion":menu.reduced_motion,"large":menu.prefs["large"]=="Large","contrast":menu.prefs["contrast"]}])
+    return json.dumps([page,title,detail,actions,menu.message,trail,{"motion":menu.reduced_motion,"large":menu.prefs["large"]=="Large","contrast":menu.prefs["contrast"]},relic_menu.presentation(menu) if page in relic_menu.PAGES else ({"seals":menu.seals,"landmark":menu.save_location if menu.has_save else CHAPTERS[min(len(menu.medals),len(CHAPTERS)-1)][0]} if page=="title" else {})])
 
 
 def preview_chapter(number):

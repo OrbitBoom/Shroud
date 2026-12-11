@@ -37,6 +37,7 @@ final class GameScreen: UIViewController, WKNavigationDelegate, WKScriptMessageH
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(GameFiles(), forURLScheme: "shroud")
         config.userContentController.add(self, name: "exportPlaytest")
+        config.userContentController.add(self, name: "haptic")
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.scrollView.contentInsetAdjustmentBehavior = .never
@@ -61,7 +62,14 @@ final class GameScreen: UIViewController, WKNavigationDelegate, WKScriptMessageH
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.host == "game",
+        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.scheme == "shroud",
+              message.frameInfo.request.url?.host == "game" else { return }
+        if message.name == "haptic" {
+            guard let cue = message.body as? String, ["hit", "parry", "relic"].contains(cue) else { return }
+            UIImpactFeedbackGenerator(style: cue == "hit" ? .medium : .light).impactOccurred()
+            return
+        }
+        guard message.name == "exportPlaytest",
               let json = message.body as? String, let data = json.data(using: .utf8),
               data.count <= 16 * 1024 * 1024 else { return }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("shroud-playtest-\(UUID()).json")

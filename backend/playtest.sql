@@ -44,6 +44,14 @@ begin
             raise exception 'Invalid room context' using errcode = '22023';
         end if;
     end if;
+    if event->>'rules' = '16' then
+        fields := fields || array['boss','aim','consent'];
+        metrics := metrics || array['cache_opens','seal_purchases','gear_changes'];
+        if event->'consent' <> '2'::jsonb or event->>'boss' not in ('none','guardian','duelist','keeper','warden')
+           or event->>'aim' not in ('manual','guided','assisted') then
+            raise exception 'Invalid pilot context' using errcode = '22023';
+        end if;
+    end if;
     if event->>'rules' = '14' then
         metrics := array_append(metrics, 'unanswered_hits');
     end if;
@@ -109,3 +117,11 @@ language sql set search_path = '' as $$
     delete from public.shroud_upload_budget where minute < now() - interval '2 days';
 $$;
 revoke all on function public.prune_shroud_playtest() from public, anon, authenticated;
+
+-- Operator only. Use the participant's receipt to honour a verified request.
+create or replace function public.erase_shroud_participant(receipt uuid)
+returns void language sql set search_path = '' as $$
+    delete from public.shroud_playtest where participant=receipt;
+    delete from public.shroud_upload_budget where bucket=receipt::text;
+$$;
+revoke all on function public.erase_shroud_participant(uuid) from public, anon, authenticated;

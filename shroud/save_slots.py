@@ -11,7 +11,7 @@ from shroud import relics
 from shroud.relics import OUTFITS
 EXPORT_ROOM_FIELDS = (
     "layout", "biome", "trial", "rules", "chapter", "platform", "guided", "entry_pace", "pace",
-    "pace_drops", "cleared", "seconds_played", "used_touch", "assisted_taps", "attacks", "throws",
+    "pace_drops", "boss_kind", "aim_mode", "cleared", "seconds_played", "used_touch", "assisted_taps", "attacks", "throws",
     "distant", "melee", "aimed_bolts", "dodges", "injuries", "deaths", "ward_misses", "ward_answered",
     "branch", "power_pick", "powers_taken", "actions_used", "hits_by_weapon", "mastery_at_entry",
     "pressure_counts", "evidence_weight", "adjustments", "votes",
@@ -50,6 +50,21 @@ class PlayerSlots:
                 UNIQUE(player,run,room,stage,attempt));""")
 
         relics.install(self.db)
+        self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS study_receipts(player INTEGER, token TEXT, PRIMARY KEY(player,token));
+            CREATE TABLE IF NOT EXISTS pilot_activity(player INTEGER PRIMARY KEY, caches INTEGER DEFAULT 0,
+                purchases INTEGER DEFAULT 0, equips INTEGER DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS profile_sequence(singleton INTEGER PRIMARY KEY CHECK(singleton=1), highest INTEGER);
+            INSERT OR IGNORE INTO profile_sequence SELECT 1,coalesce(max(id),0) FROM players;
+        """)
+        if "consent" not in {row[1] for row in self.db.execute("PRAGMA table_info(participants)")}:
+            # A previous opt-in did not attest to the adult pilot. Never send its backlog.
+            with self.db:
+                self.db.execute("ALTER TABLE participants ADD COLUMN consent INTEGER NOT NULL DEFAULT 0")
+                self.db.execute("INSERT OR IGNORE INTO study_receipts SELECT player,token FROM participants")
+                self.db.execute("DELETE FROM study_events WHERE length(payload)>0 AND player IN (SELECT player FROM participants)")
+                self.db.execute("DELETE FROM participants")
+
 
     def preference(self, player, key, default):
         row = self.db.execute("SELECT value FROM preferences WHERE player=? AND key=?", (player, key)).fetchone()
@@ -83,10 +98,34 @@ class PlayerSlots:
     def share(self, player, enabled):
         with self.db:
             if enabled:
-                self.db.execute("INSERT OR IGNORE INTO participants VALUES(?,?)", (player, uuid4().hex))
+                self.db.execute("INSERT OR IGNORE INTO participants(player,token,consent) VALUES(?,?,2)",(player,uuid4().hex))
+                self.db.execute("INSERT OR IGNORE INTO study_receipts SELECT player,token FROM participants WHERE player=?",(player,))
+                self.db.execute("INSERT OR IGNORE INTO pilot_activity(player) VALUES(?)",(player,))
             else:
                 self.db.execute("DELETE FROM study_events WHERE player=?", (player,))
                 self.db.execute("DELETE FROM participants WHERE player=?", (player,))
+                self.db.execute("DELETE FROM pilot_activity WHERE player=?",(player,))
+
+    def pilot_counts(self,player):
+        row=self.db.execute("SELECT caches,purchases,equips FROM pilot_activity WHERE player=?",(player,)).fetchone()
+        return tuple(row) if row else (0,0,0)
+
+    def deletion_ids(self,player):
+        return [row[0] for row in self.db.execute("SELECT token FROM study_receipts WHERE player=?",(player,))]
+
+    def delete_profile(self,player,revision):
+        with self.db:
+            removed=self.db.execute("DELETE FROM players WHERE id=? AND revision=?",(player,revision))
+            if removed.rowcount!=1:
+                raise SaveConflict("Reopen this profile before deleting it.")
+            self.db.execute("DELETE FROM finished_runs WHERE player_id=?",(player,))
+            for table in ("seals","outfits","preferences","chapter_medals","stage_medals","relic_grants",
+                          "free_finishes","participants","study_events","pilot_activity","study_receipts"):
+                self.db.execute(f"DELETE FROM {table} WHERE player=?",(player,))
+
+    def reports(self,player,count):
+        return [json.loads(row[0]) for row in self.db.execute(
+            "SELECT report FROM finished_runs WHERE player_id=? ORDER BY id DESC LIMIT ?",(player,count))]
 
     def pending_event(self):
         return self.db.execute("SELECT id,payload FROM study_events WHERE length(payload)>0 ORDER BY id LIMIT 1").fetchone()
@@ -148,8 +187,10 @@ class PlayerSlots:
             raise ValueError("Use a name with 1 to 24 visible characters.")
         try:
             with self.db:
-                return self.db.execute("INSERT INTO players(name,name_key) VALUES(?,?)",
-                                       (name, name.casefold())).lastrowid
+                self.db.execute("BEGIN IMMEDIATE")
+                key=self.db.execute("UPDATE profile_sequence SET highest=highest+1 WHERE singleton=1 RETURNING highest").fetchone()[0]
+                self.db.execute("INSERT INTO players(id,name,name_key) VALUES(?,?,?)",(key,name,name.casefold()))
+                return key
         except sqlite3.IntegrityError as error:
             raise ValueError("That name already exists. Choose it from the list.") from error
 

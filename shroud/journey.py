@@ -87,6 +87,8 @@ class RoomReading:
     exposed_hits: list = field(default_factory=list)
     seconds_played: float = 0
     used_touch: bool = False
+    boss_kind: str = "none"
+    aim_mode: str = "guided"
     actions_used: dict = field(default_factory=dict)
     powers_taken: dict = field(default_factory=dict)
     mastery_at_entry: int = 0

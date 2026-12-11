@@ -11,7 +11,7 @@ FEATURES = ("seconds", "touch", "attacks", "melee", "throws", "distant", "bolts"
             "used_dash", "mastery", "hits_shuriken", "hits_slash", "hits_dash", "recovery", "overlap",
             "early_return", "rushed_throw", "timed_throw", "assisted_taps", "pace_drops")
 CONTEXT = ("participant", "run_id", "room_no", "rules", "pace", "biome", "layout", "guided", "chapter",
-           "platform", "next_pace", "next_biome", "next_layout", "next_trial")
+           "platform", "boss", "aim", "next_pace", "next_biome", "next_layout", "next_trial")
 
 
 def observations(path):
@@ -42,7 +42,7 @@ def observations(path):
                 metrics[key] = room.get("pressure_counts", {}).get(key, 0)
             for key in ("fortitude", "adaptability", "risk_taking"):
                 metrics[key + "_weight"] = min(15, room.get("evidence_weight", {}).get(key, 0))
-            yield dict(stage="clear", participant=participant, run_id=run.get("run_id", f"{participant}-{index}"),
+            yield dict(boss=room.get("boss_kind","none"),aim=room.get("aim_mode","unknown"),stage="clear", participant=participant, run_id=run.get("run_id", f"{participant}-{index}"),
                        room_no=n, rules=run.get("rules", 6), pace=room.get("pace") or run["difficulty"],
                        entry_pace=room.get("entry_pace") or run["difficulty"], guided=room.get("guided", False),
                        chapter=room.get("chapter", 0), platform=room.get("platform", "unknown"), biome=room["biome"],

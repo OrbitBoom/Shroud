@@ -14,6 +14,8 @@ def summarize(events, rules, through):
     entries, clears = set(), {}
     level_starts, level_finishes = defaultdict(set), defaultdict(set)
     activity = defaultdict(set)
+    engagement=defaultdict(Counter)
+    boss_entries,boss_clears=defaultdict(set),defaultdict(set)
     for event in events:
         if event["rules"] != rules:
             continue
@@ -24,6 +26,13 @@ def summarize(events, rules, through):
         key = (person, event["run_id"], event["room_no"])
         chapter = event.get("chapter", 0)
         activity[person].add(day)
+        if rules>=16:
+            # These are cumulative counters since consent. Never sum repeated room snapshots.
+            for field in ("cache_opens","seal_purchases","gear_changes"):
+                engagement[event["participant"]][field]=max(engagement[event["participant"]][field],event["metrics"].get(field,0))
+            boss=event.get("boss","none")
+            if boss!="none" and event["stage"] in ("enter","clear"):
+                (boss_entries if event["stage"]=="enter" else boss_clears)[boss].add(key)
         if event["stage"] == "enter":
             entries.add(key)
             if event["room_no"] == 1:
@@ -50,13 +59,14 @@ def summarize(events, rules, through):
         signals[trait] = counts
     chapters = {n: (len(starts & level_finishes[n]),len(starts)) for n,starts in sorted(level_starts.items())}
     return dict(players=len(activity), rooms=(len(entries & clears.keys()),len(entries)),
-                returns=returns, signals=signals, chapters=chapters)
+                returns=returns, signals=signals, chapters=chapters,engagement=dict(sum(engagement.values(),Counter())),
+                bosses={b:(len(keys & boss_clears[b]),len(keys)) for b,keys in boss_entries.items()})
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv",type=Path)
-    parser.add_argument("--rules",type=int,default=15)
+    parser.add_argument("--rules",type=int,default=16)
     parser.add_argument("--through",type=date.fromisoformat,required=True,metavar="YYYY-MM-DD",
                         help="Last completed UTC day covered by the export.")
     args = parser.parse_args()
@@ -70,3 +80,7 @@ if __name__ == "__main__":
         print(f"Seen again on day {days} / eligible players: %d / %d" % counts)
     for trait,counts in report["signals"].items():
         print(trait, " | ".join(f"{key}: {counts[key]}" for key in ("positive","negative","mixed","unobserved")))
+
+    if args.rules>=16:
+        print("Reward actions since consent (observed before a submitted room):",report["engagement"])
+        print("Boss-stage clears / observed entries:",report["bosses"])

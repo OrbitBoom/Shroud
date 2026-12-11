@@ -68,7 +68,7 @@ def build(output, cache, bundle=None):
             files.append(Path(path.name))
     # The opening and accessible HTML menus need their artwork before Python starts.
     for directory, names in (("living-ink", ("home.jpg","atlas.jpg","wardrobe.jpg","path.svg","crest.svg","wordmark.svg",
-                                  "lantern-ready.svg","lantern-locked.svg","fog.svg","cache-closed.png","cache-open.png","player-reed.png")),
+                                  "lantern-ready.svg","lantern-locked.svg","fog.svg","cache-closed.png","cache-open.png","player-reed.png","player-ink.png","wanderer-cache.png","spirit-cache.png","shrine-cache.png")),
                              ("fonts", ("Spectral-Regular.ttf","SourceSans3-Regular.otf"))):
         (output / directory).mkdir(exist_ok=True)
         for name in names:

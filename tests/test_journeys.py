@@ -47,6 +47,8 @@ def create_player(game, name):
         game.menu_input([pygame.event.Event(pygame.KEYDOWN, key=pygame.key.key_code(character.lower())),
                          pygame.event.Event(pygame.TEXTINPUT, text=character)])
     select(game, "Create profile")
+    assert game.menu.page=="onboarding"
+    select(game,"Play locally")
     assert game.menu.page == "title"
 
 

@@ -262,6 +262,8 @@ def test_menu_to_room_upload_resume_and_withdrawal(slots, monkeypatch):
         assert slots.preference(0, "music", 0) == 100
         select("Playtest sharing")
         select("Share future rooms")
+        assert slots.participant(p) is None
+        select("I am 18 or older and consent")
         select("Back")
         select("Back")
         select("Play")

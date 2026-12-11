@@ -8,7 +8,7 @@ from shroud.settings import RUN_LENGTH
 from shroud.save_slots import OUTFITS
 from shroud.ink import COLORS, art, shade
 from shroud.atlas import Atlas, stage_status
-from shroud import ink_menu, access, relic_menu, relics
+from shroud import ink_menu, access, relic_menu, relics, journal
 from shroud.journey import PILLARS, LABELS, TRIAL_HINTS, TRIAL_REASONS
 
 INK = (23, 31, 30)
@@ -78,13 +78,18 @@ class Menu:
         self.trail_selection, self.saved_chapter = 1, 0
         self.trail_pace = "Guided"
         self.atlas = Atlas()
+        self.insights = True
+        self.journal = {}
+        self.privacy_origin = "settings"
+        self.consent_origin = "sharing"
+        self.research_ids = []
         self.visit_pause = False
         self.saved_stage = self.stage_selection = 1
         self.stage_marks = {}
         self.study_status = (0, 0, 0)
         self.music_volume = self.effects_volume = 75
         self.has_save = False
-        self.save_conflict = False
+        self.save_conflict = self.save_failed = False
         self.save_location = ""
         self.last_result = self.result = None
         self.rolling = []
@@ -103,6 +108,22 @@ class Menu:
         return "Unobserved" if weight == 0 else "Light evidence" if weight < 3 else "Observed"
 
     def options(self):
+        if self.save_failed and self.page in ("pause","finished","complete","retry"):
+            return ["Retry save", "Discard changes and switch"] if not self.save_conflict else ["Discard changes and switch"]
+        if self.page=="onboarding":
+            return ["Play locally","Practice first","Controls"]
+        if self.page=="profile":
+            return (["Evidence and history"] if self.insights else []) + ["Back"] + (["Export playtest data"] if self.player_name else [])
+        if self.page=="evidence":
+            return ["Back"]
+        if self.page=="privacy":
+            return (["Playtest sharing"] if self.study_available else [])+["Hide insights" if self.insights else "Show insights","Export playtest data","Research deletion IDs","Delete this profile","Back"]
+        if self.page=="erase":
+            return ["Keep profile","Permanently delete this profile"]
+        if self.page=="consent":
+            return ["Play locally","I am 18 or older and consent"]
+        if self.page=="research_ids":
+            return ["Back"]
         if self.page=="pause" and self.visit_pause:
             return ["Resume","Controls","Return to atlas"]
         if self.page in relic_menu.PAGES:
@@ -114,7 +135,7 @@ class Menu:
             return names + pages + ["New profile", "Quit"]
         if self.page == "title" and self.player_name:
             start = ["Continue journey", "Lantern trail", "New journey"] if self.has_save else ["Start journey", "Lantern trail", "Play"]
-            return start + ["My profile", "Tutorial", "Wardrobe", "Relic caches", "Settings"] + (["Last result"] if self.last_result else []) + ["Controls", "Switch profile", "Quit"]
+            return start + ["My profile", "Tutorial", "Wardrobe", "Relic caches", "Settings"] + (["Last result"] if self.last_result else []) + ["Controls", "Switch profile", "Quit","Seal exchange"]
         if self.page == "trail":
             chapter = self.trail_selection
             action = "Resume chapter" if self.has_save and chapter == self.saved_chapter else (
@@ -128,7 +149,7 @@ class Menu:
         if self.page == "settings":
             return [f"Music   {self.music_volume}%", f"Effects   {self.effects_volume}%", "Sound " + ("on" if self.sound_enabled else "off"),
                     "Reduce motion: " + ("On" if self.reduced_motion else "Off")] + (
-                    ["Playtest sharing"] if self.player_name and self.study_available else []) + ["Touch controls","Accessibility","Haptics  ·  "+("On" if self.prefs["haptics"] else "Off"),"Back"]
+                    ["Playtest sharing"] if self.player_name and self.study_available else []) + ["Touch controls","Accessibility",*(["Privacy and saves"] if self.player_name else []),"Haptics  ·  "+("On" if self.prefs["haptics"] else "Off"),"Back"]
         if self.page == "sharing":
             return ["Stop sharing" if self.sharing else "Share future rooms", "Back"]
         if self.page == "study_invite":
@@ -139,12 +160,12 @@ class Menu:
             'profile': ['Back'] + (['Export playtest data'] if self.player_name else []), 'last_result': ['Back'],
             'title': ['Play', 'Tutorial', 'Controls', 'Settings', 'Quit'], 'trained': ['Play', 'Back'],
             'difficulty': ['Gentle', 'Balanced', 'Demanding', 'Back'],
-            'pause': ['Resume', 'Techniques', 'Controls', 'Settings', 'Restart level', 'New journey'] +
+            'pause': ['Resume'] + (['Save and return home'] if self.player_name else []) + ['Techniques', 'Controls', 'Settings', 'Restart level', 'New journey'] +
                      (['Discard changes and switch'] if self.save_conflict else
                       ['Save and switch profile'] if self.player_name else []) + ['Quit'],
             'controls': ['Sound '+('on' if self.sound_enabled else 'off'), 'Toggle fullscreen', 'Reduce motion: '+('On' if self.reduced_motion else 'Off'), 'Back'], 'techniques': ['Back'],
             'complete': ['Continue', 'New journey', 'Quit'],
-            'finished': (['Lantern trail'] if self.result and self.result.get('chapter') else ['New journey']) + ['My profile'] + (['Switch profile'] if self.player_name else []) + ['Quit'],
+            'finished': (['Lantern trail'] if self.result and self.result.get('chapter') else ['New journey']) + ['My profile'] + (['Relic caches','Home','Switch profile'] if self.player_name else []) + ['Quit'],
             'retry': ['Retry', 'New journey', 'Quit'],
             'restart': ['Restart level', 'Cancel'], 'quit': ['Quit game', 'Cancel'],
         }[self.page]
@@ -156,19 +177,22 @@ class Menu:
         custom = ink_menu.rects(self, options)
         if custom is not None:
             return custom
+        if self.page in ("privacy","erase","consent","research_ids","settings","controls_setup","accessibility"):
+            return [pygame.Rect(160+(i%2)*492,390+(i//2)*61,460,52) for i in range(len(options))]
         if self.page == "difficulty":
             return [pygame.Rect(150 + i*336, 423, 308, 93) for i in range(3)] + [pygame.Rect(515, 617, 250, 44)]
-        if self.page == "profiles":
-            rects = []
-            for index, label in enumerate(options):
+        if self.page=="onboarding":
+            return [pygame.Rect(72+i*251,550,234,58) for i in range(len(options))]
+        if self.page=="profiles":
+            boxes=[]
+            for i,label in enumerate(options):
                 if label.startswith("Play as "):
-                    rects.append(pygame.Rect(274 + index % 2 * 374, 302 + index // 2 * 79, 358, 66))
-                elif label in ("More profiles", "Previous profiles"):
-                    rects.append(pygame.Rect(732 if label == "More profiles" else 378, 482, 170, 44))
+                    boxes.append(pygame.Rect(72+i%2*265,373+i//2*67,249,54))
+                elif label in ("Previous profiles","More profiles"):
+                    boxes.append(pygame.Rect(72+(155 if label=="More profiles" else 0),511,145,46))
                 else:
-                    rects.append(pygame.Rect(404 if label == "New profile" else 692, 573,
-                                             268 if label == "New profile" else 184, 52))
-            return rects
+                    boxes.append(pygame.Rect(72 if label=="New profile" else 343,594 if self.players else 393,250,55))
+            return boxes
         if self.page == "controls":
             return [pygame.Rect(440, 534+i*51, 400, 44) for i in range(len(options))]
         if self.page in ("sharing", "study_invite"):
@@ -183,6 +207,37 @@ class Menu:
             return [pygame.Rect(440, 278+i*53, 400, 45) for i in range(len(options))]
         y = 620 if self.page == 'techniques' else 310
         return [pygame.Rect(440, y+i*64, 400, 52) for i in range(len(options))]
+
+    def draw_opening(self,surface):
+        import math
+        from shroud.ink import soft_art
+        surface.blit(art("home",(1280,800),True),(0,0))
+        surface.blit(shade((1280,800),205,30),(0,0))
+        if not self.reduced_motion:
+            surface.blit(soft_art("fog",(400,105),70),(812+int(35*math.sin(pygame.time.get_ticks()/5800)),582))
+        surface.blit(art("crest",(44,44)),(64,60))
+        text(surface,"PLAY LOCALLY",(120,73),19,COLORS["gold"])
+        surface.blit(art("wordmark",(530,133)),(65,119))
+        text(surface,"Welcome to the trail." if self.page=="onboarding" else "Choose your wanderer." if self.players else "Your first journey starts here.",(71,260),34,PAPER,True)
+        text(surface,"Progress stays on this device. No account required.",(72,310),23,PAPER)
+        if self.page=="onboarding":
+            text(surface,"Each chapter has three shrines. Clear a patrol, choose a scroll and find the exit.",(72,387),24,PAPER)
+            text(surface,"Practice teaches movement, both weapons, the dash and deflection.",(72,429),23,PAPER)
+        for i,(label,rect) in enumerate(zip(self.options(),self.rects())):
+            caption=label[8:] if label.startswith("Play as ") else label
+            button(surface,caption,rect,i==self.focus or rect.collidepoint(self.pointer),primary=label=="New profile" and not self.players)
+        if self.message:
+            text(surface,self.message,(70,730),20,COLORS["gold"])
+    def privacy_lines(self):
+        if self.page=="consent":
+            return ["Only invited adults may join the pilot. Sharing is optional.","Future room summaries include control method, combat counts, gameplay choices and visits.",
+                    "No name or raw inputs. Withdrawal removes queued records. Delivered records may remain.","Keep the deletion IDs from Privacy and saves to request deletion from the study owner."]
+        if self.page=="erase":
+            return [f"Remove {self.player_name} from this device?", "Journeys, cosmetics, local research receipts and the upload queue will be erased.",
+                    "External exports and records already delivered are separate. This cannot be undone."]
+        if self.page=="research_ids":
+            return ["Give these private IDs only to the study owner for a deletion request.", *self.research_ids] if self.research_ids else ["No research participation ID on this profile."]
+        return ["Journeys and appearances stay on this device.","Participation is optional. Every game feature works without sharing."]
 
     def length_buttons(self):
         return (pygame.Rect(471, 311, 58, 47), pygame.Rect(751, 311, 58, 47))
@@ -232,15 +287,18 @@ class Menu:
         if ink_menu.draw(self, surface, world, min(.12,max(.001,(now-self.last_draw)/1000))):
             self.last_draw = now
             return
-        if self.page in ("profiles","title","name","finished","complete","retry","stage_done","trained"):
+        if self.page in ("profiles","onboarding"):
+            self.draw_opening(surface)
+            return
+        if self.page in ("title","name","finished","complete","retry","stage_done","trained"):
             surface.blit(art("home",(1280,800),True),(0,0))
             surface.blit(shade((1280,800),215,185),(0,0))
         pygame.draw.line(surface, RED, (600, 112), (680, 112), 3)
-        titles={'controls_setup':'Touch controls', 'accessibility':'Accessibility', 'stage_done':'Practice complete', 'title':'Shroud', 'difficulty':'Start a journey', 'pause':'Paused',
+        titles={'profile':'Wanderer’s Journal','evidence':'Evidence and history','privacy':'Privacy and saves','erase':'Delete this local profile?', 'research_ids':'Research deletion IDs','consent':'Adult playtest pilot','controls_setup':'Touch controls', 'accessibility':'Accessibility', 'stage_done':'Practice complete', 'title':'Shroud', 'difficulty':'Start a journey', 'pause':'Paused',
                 'profiles':'Shroud', 'name':'New profile', 'replace':'Start a new journey?',
                 'trail':'Lantern trail', 'replace_trail':'Replace saved journey?', 'wardrobe':'Wardrobe', 'settings':'Settings', 'sharing':'Playtest sharing', 'study_invite':'Join the playtest?',
                 'replace_layout':'Start on the selected map?',
-               'profile':'My profile', 'last_result':'Your last journey',
+               'last_result':'Your last journey',
                 'trained':'Training complete', 'controls':'Controls', 'techniques':'Your techniques',
                 'restart':'Begin this level again?', 'quit':'Leave the shadows?',
                 'complete':'Path cleared', 'finished':'Journey complete', 'retry':'Back to the shadows'}
@@ -266,32 +324,12 @@ class Menu:
                     "Your profile name stays on this device. Switching off clears unsent records.",
                     "Records already sent or in transit may remain with the study owner.")):
                 text(surface, line, (640, 275 + 38*i), 20, MUTED, center=True)
-        if self.page == "profile":
-            text(surface, self.player_name, (640, 244), 29, SAGE, serif=True, center=True)
-            source = ("Completed journey" if self.back == "finished" else self.save_location if self.has_save
-                      else "Last completed journey" if self.last_result else "Starting traits")
-            text(surface, source, (640, 284), 22, MUTED, center=True)
-            captions = ("Cover, guarding and re-engaging under pressure can count here.",
-                        "A change of range against a guard or a new trial can count here.",
-                        "Taking an exposed fight, opening distance, cover and route choice count here.")
-            for index, (key, label) in enumerate(zip(PILLARS, LABELS)):
-                y = 309 + index * 73
-                value = self.traits[key]
-                text(surface, label, (402, y), 22)
-                if key in self.evidence:
-                    text(surface, self.evidence_label(key), (274, y), 17, SAGE)
-                changes = self.room_changes.get(key, [])
-                if changes:
-                    trail = ("Last 5 rooms  " if len(changes) > 5 else "Rooms  ") + "  ".join(
-                        f"{n:+.1f}".removesuffix(".0") for n in changes[-5:])
-                    text(surface, trail, (640, y + 27), 15, MUTED, center=True)
-                text(surface, self.profile_reasons.get(key, captions[index]), (640, y + 41), 18, MUTED, center=True)
-                pygame.draw.rect(surface, (64, 72, 62), (575, y + 13, 177, 5))
-                pygame.draw.rect(surface, SAGE, (575, y + 13, round(177 * value / 100), 5))
-                text(surface, f"{value} / 100", (786, y), 22, PAPER)
-                if self.rolling:
-                    mean = sum(run[key] for run in self.rolling) / len(self.rolling)
-                    text(surface, f"Same rules · {len(self.rolling)}-run avg  {mean:.1f}", (890, y), 18, SAGE)
+        if self.page in ("profile","evidence"):
+            for i,line in enumerate(journal.lines(self,self.page=="evidence")):
+                text(surface,line,(640,286+49*i),23,PAPER,center=True)
+        if self.page in ("privacy","erase","consent","research_ids"):
+            for i,line in enumerate(self.privacy_lines()):
+                text(surface,line,(640,241+i*32),20,MUTED,center=True)
         if self.page == "name":
             rect = pygame.Rect(440, 300, 400, 56)
             pygame.draw.rect(surface, SAGE, rect, 2)
@@ -403,8 +441,14 @@ class Menu:
 # Text is replayed at the window's native resolution after world/art scaling.
 TEXT_TARGET = None
 TEXT_QUEUE = []
+TEXT_SCALE = 1.0
+HIGH_CONTRAST = False
 
 def text(surface, message, pos, size=22, color=PAPER, serif=False, center=False):
+    if size<=32:
+        size=round(size*TEXT_SCALE)
+    if HIGH_CONTRAST and color in (PAPER,MUTED,SAGE):
+        color=(255,255,248)
     if surface is TEXT_TARGET:
         TEXT_QUEUE.append((str(message),pos,size,tuple(color),serif,center))
     else:

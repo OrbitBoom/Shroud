@@ -8,7 +8,7 @@ const nameField = document.getElementById("name");
 let python, client, db, generation = 0, savedChanges = -1;
 const menu = document.getElementById("menu");
 let lastMenu = "";
-let saving = null, running = false, lastFrame = 0;
+let saving = null, running = false, lastFrame = 0, drawRequest = 0;
 const touches = new Set();
 
 function storage() {
@@ -51,11 +51,35 @@ function persist() {
     };
     tx.oncomplete = () => {generation++; savedChanges = changes; resolve();};
     tx.onabort = () => reject(new Error(conflict ? "Another window saved this profile. Reopen the game." : "Could not save on this device. Check available storage."));
-  }).catch(showError).finally(() => {saving = null; if (running) persist();});
+  }).catch(error => {
+    if (error.message.startsWith("Another window")) showError(error);
+    else showSaveRetry(error);
+  }).finally(() => {saving = null; if (running) persist();});
   return saving;
 }
 
+function showSaveRetry(error) {
+  showError(error);
+  touches.clear();
+  client.suspend();
+  statusLine.textContent = "This device could not save. Free some storage, then retry without closing Shroud.";
+  play.textContent = "Retry save";
+  play.onclick = async () => {
+    play.disabled = true;
+    running = true;
+    await persist();
+    if (!running) return;
+    client.wake();
+    start.hidden = true;
+    document.body.classList.add("playing");
+    lastMenu = "";
+    renderMenu();
+    drawRequest = requestAnimationFrame(draw);
+  };
+}
+
 function showError(error) {
+  cancelAnimationFrame(drawRequest);
   running = false;
   document.body.classList.remove("playing", "in-room");
   menu.hidden = form.hidden = true;
@@ -79,13 +103,18 @@ window.shroudExport = (filename, json) => {
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 };
 
+window.shroudHaptic = cue => {
+  if (location.protocol==="shroud:" && window.webkit?.messageHandlers?.haptic) {
+    try {window.webkit.messageHandlers.haptic.postMessage(cue);} catch {}
+  } else if (navigator.vibrate) {try {navigator.vibrate(cue==="parry" ? 18 : 12);} catch {}}
+};
 function suspend() {
   if (!running || !client) return;
   touches.clear();
   client.suspend();
   persist();
 }
-document.addEventListener("visibilitychange", () => {if (document.hidden) suspend();});
+document.addEventListener("visibilitychange", () => {if (document.hidden) suspend(); else if (running) client.wake();});
 window.addEventListener("pagehide", suspend);
 window.matchMedia("(orientation: portrait) and (pointer:coarse)").addEventListener("change", e => {if (e.matches) suspend();});
 canvas.addEventListener("contextmenu", e => e.preventDefault());
@@ -130,7 +159,7 @@ function renderMenu() {
   lastMenu = snapshot;
   menu.hidden = !snapshot;
   if (!snapshot) return;
-  const [page, heading, detail, actions, notice, trail, accessibility] = JSON.parse(snapshot);
+  const [page, heading, detail, actions, notice, trail, accessibility, presentation] = JSON.parse(snapshot);
   document.getElementById("heading").textContent = heading;
   document.getElementById("detail").textContent = detail;
   document.getElementById("notice").textContent = notice;
@@ -166,32 +195,68 @@ function renderMenu() {
       if (pin) atlas.scrollTo({left:pin.offsetLeft-atlas.clientWidth*.46,behavior:previousPage===page && menu.dataset.motion!=="reduce" ? "smooth" : "instant"});
     }
   }
+  const place=document.getElementById("home-place");
+  place.hidden=page!=="title";
+  place.textContent=presentation.landmark || "";
+  const illustration=document.getElementById("illustration");
+  illustration.hidden=!presentation.art;
+  illustration.dataset.art=presentation.art || "";
+  illustration.replaceChildren();
+  if (presentation.art==="wardrobe") {
+    const img=document.createElement("img");
+    img.alt="Equipped outfit, "+presentation.outfit;
+    img.src="living-ink/"+(presentation.outfit==="Reedshade"?"player-reed":"player-ink")+".png";
+    img.dataset.outfit=presentation.outfit;
+    illustration.append(img);
+  }
+  if (page==="title" && !navigator.onLine) document.getElementById("eyebrow").textContent="OFFLINE   ·   LOCAL JOURNEY";
   const nav = document.getElementById("actions");
   nav.replaceChildren(...actions.map(label => {
     const button = document.createElement("button");
     const captions = { "Lantern trail":"World atlas", "Play":"Free journey", "New journey":"Free journey", "My profile":"Journal"};
     button.textContent = captions[label] || label;
     button.setAttribute("aria-label", label);
+    if (page==="title" && label==="Seal exchange") {
+      button.className="wallet";button.textContent=presentation.seals+" seals";
+    }
+    const card=presentation.cards?.find(row=>row[0]===label);
+    if (card) {
+      button.className="cache-card";
+      const img=document.createElement("img"), condition=document.createElement("small"), state=document.createElement("span");
+      img.alt="";img.src="living-ink/"+label.split(" ")[0].toLowerCase()+"-cache.png";
+      condition.textContent=card[1];state.textContent=card[2];
+      button.replaceChildren(img,document.createTextNode(label),condition,state);
+    }
     button.onclick = () => {client.choose(page, label); renderMenu(); persist();};
     return button;
   }));
 }
 
+function updateViewport() {
+  if (!client || !running) return;
+  const canvasRect=canvas.getBoundingClientRect(), main=document.querySelector("main").getBoundingClientRect();
+  const compact=document.body.classList.contains("compact-room") && matchMedia("(pointer:coarse) and (orientation:landscape)").matches;
+  if (canvasRect.width>0) client.viewport(main.width,Math.min(main.height,canvasRect.height),canvasRect.width/1280,compact);
+}
+new ResizeObserver(updateViewport).observe(canvas);
 function draw(now) {
   if (!running) return;
   if (!document.hidden && now-lastFrame >= (lastMenu ? 95 : 1000/60-1.2)) {
     lastFrame = now;
     try {
       const page = client.frame();
-      document.body.classList.toggle("in-room", page === "game");
+      document.body.classList.toggle("in-room", page === "game" || page === "overlay");
+      const before=document.body.classList.contains("compact-room");
+      document.body.classList.toggle("compact-room",page==="game");
+      if (before!==(page==="game")) updateViewport();
       renderMenu();
       if (page === "name" && form.hidden) {nameField.value = ""; form.hidden = false;}
       if (page !== "name") form.hidden = true;
       persist();
-      if (page === "closed") {Promise.resolve(saving).then(() => location.reload()); return;}
+      if (page === "closed") {Promise.resolve(saving).then(() => {if (running) location.reload();}); return;}
     } catch (error) {showError(error); return;}
   }
-  requestAnimationFrame(draw);
+  drawRequest = requestAnimationFrame(draw);
 }
 
 play.onclick = async () => {
@@ -214,7 +279,7 @@ play.onclick = async () => {
     start.hidden = true;
     document.body.classList.add("playing");
     canvas.focus();
-    requestAnimationFrame(draw);
+    drawRequest = requestAnimationFrame(draw);
   } catch (error) {showError(error);}
 };
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
