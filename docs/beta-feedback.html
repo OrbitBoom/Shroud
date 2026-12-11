@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Shroud · Private playtest feedback</title>
+<style>
+:root{color-scheme:dark;background:#17201e;color:#f4efdf;font:17px/1.45 system-ui,sans-serif}
+body{max-width:47rem;margin:auto;padding:2rem 1.2rem 4rem}
+h1,h2{font-family:Georgia,serif;line-height:1.15}h1{font-size:clamp(2rem,7vw,3.4rem);margin:.4rem 0}
+.kicker{color:#f3c37c;letter-spacing:.11em;font-size:.82rem}p{max-width:60ch}
+fieldset{border:1px solid #728679;margin:1.2rem 0;padding:1rem;border-radius:.4rem}legend{padding:0 .5rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.85rem}
+label{display:grid;gap:.24rem}select,textarea,input,button{font:inherit;border-radius:.25rem;padding:.48rem .65rem}
+select,textarea,input{background:#202e29;color:#fff;border:1px solid #849b8e;min-width:0}
+textarea{width:100%;box-sizing:border-box;resize:vertical}button{border:1px solid #ecd5a8;background:#efd09a;color:#1a211d;cursor:pointer;min-height:44px}
+:focus-visible{outline:3px solid #ffcd77;outline-offset:3px}
+@media print{:root,select,textarea,input{color:#111;background:white}button,#status{display:none}body{padding:0}}
+</style></head><body><main>
+<p class="kicker">SHROUD · LIVING INK BETA</p><h1>After your journey</h1>
+<p>About two minutes. Skip any question. This form stays on your device. Save it and send the text file privately to the contact on your invitation if you choose. Please leave out names, account details and research IDs.</p>
+<form id="feedback">
+<fieldset><legend>How did you play?</legend><div class="grid">
+<label>Platform<select name="Platform"><option></option><option>Mac</option><option>Windows</option><option>iPhone app</option><option>iPhone web</option><option>Android web</option><option>Other browser</option></select></label>
+<label>Controls<select name="Controls"><option></option><option>Touch</option><option>Keyboard</option><option>Keyboard and mouse</option><option>Mixed</option></select></label>
+<label>Pace<select name="Pace"><option></option><option>Guided</option><option>Gentle</option><option>Balanced</option><option>Demanding</option><option>Unsure</option></select></label>
+<label>Stage or last landmark<input name="Stage" maxlength="80"></label>
+</div></fieldset>
+<fieldset><legend>How did it feel?</legend><p>Choose 1 for poor or very difficult, 3 for okay, or 5 for excellent or very easy.</p><div class="grid" id="ratings"></div></fieldset>
+<label>Would you choose to play again tomorrow?<select name="Would play again"><option></option><option>Yes</option><option>Maybe</option><option>No</option></select></label>
+<p><label>What made a fight satisfying or repetitive? What would bring you back?<textarea name="Enjoyment and return" rows="2" maxlength="1200"></textarea></label></p>
+<p><label>Where were you confused or frustrated? If a hit surprised you, what were you expecting?<textarea name="Clarity and frustration" rows="2" maxlength="1200"></textarea></label></p>
+<p><label>What one change would help most? For a problem, include the last few actions and any relevant access setting.<textarea name="Most useful change" rows="2" maxlength="1200"></textarea></label></p>
+<button type="button" id="save">Save my feedback as text</button> <button type="button" id="print">Print</button>
+<p id="status" role="status"></p></form></main>
+<script>
+"use strict";
+const form=document.getElementById("feedback");
+for(const name of ["Overall enjoyment","Ease of control","Visual quality and clarity","Combat variety","Music and effects","Progression and rewards"]){
+  const label=document.createElement("label"), select=document.createElement("select");
+  label.textContent=name;select.name=name;
+  for(const v of ["","1","2","3","4","5"])select.add(new Option(v,v));
+  label.append(select);document.getElementById("ratings").append(label);
+}
+document.getElementById("save").onclick=()=>{
+  const sections=["SHROUD · Closed beta feedback",""];
+  for(const [name,value] of new FormData(form))if(value.trim())sections.push(name+" — "+value.trim(),"");
+  if(sections.length===2){document.getElementById("status").textContent="Add a response before saving.";return;}
+  const url=URL.createObjectURL(new Blob([sections.join("\n")],{type:"text/plain;charset=utf-8"}));
+  const link=document.createElement("a");link.href=url;link.download="shroud-feedback.txt";link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+  document.getElementById("status").textContent="Text file prepared. Nothing has been sent.";
+};
+document.getElementById("print").onclick=()=>window.print();
+form.onsubmit=e=>e.preventDefault();
+</script></body></html>

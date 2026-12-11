@@ -291,3 +291,11 @@ def test_guardian_full_range_star_has_an_answer():
         room=Courtyard()
     mark=guardians.plan(ClearGround(),e)[0]
     assert mark.contains(e.locked_target)
+
+def test_named_device_never_falls_back_to_a_different_phone():
+    from tools.ios_device import identify
+    phone=dict(hardwareProperties=dict(udid="EXAMPLE",reality="physical",deviceType="iPhone"),
+               deviceProperties=dict(name="Fixture phone"),connectionProperties=dict(tunnelState="connected"))
+    assert identify([phone],"fixture PHONE")==("EXAMPLE","connected")
+    for devices,name in [([phone],"Another phone"),([phone,phone],"Fixture phone"),([],"Fixture phone")]:
+        with pytest.raises(ValueError):identify(devices,name)

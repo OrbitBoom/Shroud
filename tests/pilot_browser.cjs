@@ -44,7 +44,18 @@ async function run(){
       await p.goto(origin);await btn("Play Shroud").click();
       await btn("Share future rooms").waitFor({timeout:90000});
       if(share){
-        await btn("Share future rooms").click();await shot("pilot-consent");await btn("I am 18 or older and consent").click();
+        await btn("Share future rooms").click();
+        for(const [width,height] of [[667,375],[852,393]]){
+          await p.setViewportSize({width,height});
+          const readable=await p.evaluate(()=>{
+            const head=document.querySelector("#menu header"),nav=document.querySelector("#actions");
+            return head.clientHeight>=head.scrollHeight-1 &&
+                   head.getBoundingClientRect().bottom<=nav.getBoundingClientRect().top+1;
+          });
+          assert(readable,"Consent text must precede the choices in one scroll area");
+          await shot(width+"-pilot-consent");
+        }
+        await shot("pilot-consent");await btn("I am 18 or older and consent").click();
       }else{await shot("pilot-invite");await btn("Play locally").click();}
       await btn("Start journey").click();
       await p.waitForFunction(()=>!client.game.menu_open);
