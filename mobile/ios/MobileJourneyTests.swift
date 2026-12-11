@@ -28,7 +28,12 @@ final class MobileJourneyTests: XCTestCase {
         app.activate()
         app.terminate()
         app.launch()
-        app.buttons["Play Shroud"].firstMatch.tap()
+        let reopen = app.buttons["Play Shroud"].firstMatch
+        guard reopen.waitForExistence(timeout: 45) else {
+            XCTFail("The opening screen did not return after relaunch: \(app.webViews.firstMatch.staticTexts.allElementsBoundByIndex.map(\.label))")
+            return
+        }
+        reopen.tap()
         let saved = app.buttons["Continue journey"].firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 75))
         saved.tap()

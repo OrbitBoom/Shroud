@@ -11,7 +11,7 @@ FEATURES = ("seconds", "touch", "attacks", "melee", "throws", "distant", "bolts"
             "used_dash", "mastery", "hits_shuriken", "hits_slash", "hits_dash", "recovery", "overlap",
             "early_return", "rushed_throw", "timed_throw", "assisted_taps", "pace_drops")
 CONTEXT = ("participant", "run_id", "room_no", "rules", "pace", "biome", "layout", "guided", "chapter",
-           "platform", "boss", "aim", "next_pace", "next_biome", "next_layout", "next_trial")
+           "platform", "boss", "aim", "next_pace", "next_biome", "next_layout", "next_trial", "next_boss", "next_aim")
 
 
 def observations(path):
@@ -53,7 +53,7 @@ def examples(events, rules):
     rooms = {}
     owners = {}
     for event in events:
-        if event["rules"] == rules and event["stage"] in ("clear", "death"):
+        if event["rules"] == rules and event["stage"] in ("enter", "clear", "death"):
             if owners.setdefault(event["run_id"], event["participant"]) != event["participant"]:
                 raise ValueError("A run appears under two participant IDs. Use one collection method per cohort.")
             key = event["participant"], event["run_id"], event["room_no"]
@@ -68,7 +68,11 @@ def examples(events, rules):
         if after:
             row = {key: previous.get(key) for key in CONTEXT if not key.startswith("next_")}
             row.update({key: previous["metrics"].get(key) for key in FEATURES})
-            yield dict(row, next_pace=after.get("entry_pace") or after["pace"],
+            entry = following.get("enter", {})
+            # Aim can be changed during a fight. Only its value at entry can predict that fight.
+            yield dict(row, next_boss=entry.get("boss", after.get("boss")), next_aim=entry.get("aim"),
+                       next_room_death=int("death" in following or (after["metrics"].get("deaths") or 0)>0),
+                       next_pace=after.get("entry_pace") or after["pace"],
                        next_biome=after["biome"], next_layout=after["layout"], next_trial=after["trial"],
                        next_room_injury=int("death" in following or after["metrics"]["injuries"] > 0))
 
@@ -81,7 +85,7 @@ def main():
     args = parser.parse_args()
     rows = examples((event for path in args.inputs for event in observations(path)), args.rules)
     with args.output.open("x", encoding="utf8", newline="") as output:
-        writer = csv.DictWriter(output, fieldnames=(*CONTEXT, *FEATURES, "next_room_injury"))
+        writer = csv.DictWriter(output, fieldnames=(*CONTEXT, *FEATURES, "next_room_injury", "next_room_death"))
         writer.writeheader()
         count = 0
         for row in rows:

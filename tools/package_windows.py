@@ -1,9 +1,15 @@
 """Build a portable Windows x64 ZIP from an embeddable CPython ZIP and a pygame-ce wheel."""
 import argparse
 from pathlib import Path
-from shutil import copy2, copytree, ignore_patterns, make_archive
+from shutil import copy2, make_archive
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
+
+
+if __package__:
+    from .bundle_files import runtime_files
+else:
+    from bundle_files import runtime_files
 
 
 def main():
@@ -24,8 +30,9 @@ def main():
             archive.extractall(runtime)
         (runtime / "python313._pth").write_text("python313.zip\n.\n..\n", encoding="ascii")
 
-        for directory in ("assets", "data", "shroud"):
-            copytree(root / directory, game / directory, ignore=ignore_patterns("__pycache__", ".DS_Store"))
+        for relative in runtime_files(root):
+            (game / relative).parent.mkdir(parents=True,exist_ok=True)
+            copy2(root/relative,game/relative)
         copy2(root / "main.py", game)
         copy2(args.pygame_license, game / "pygame-ce-LICENSE.txt")
         (game / "pygame-ce-SOURCE.txt").write_text(

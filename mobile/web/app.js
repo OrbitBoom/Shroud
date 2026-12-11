@@ -139,20 +139,40 @@ form.onsubmit = event => {event.preventDefault(); nameField.blur(); client.set_n
 document.getElementById("cancel").onclick = () => {nameField.blur(); client.set_name("", false);};
 
 const atlasView = document.getElementById("atlas");
-let grab = null, dragged = false;
+let grab = null, dragged = false, glideFrame = 0;
+function stopGlide() {cancelAnimationFrame(glideFrame);glideFrame=0;}
 atlasView.addEventListener("pointerdown", e => {
+  if (!e.isPrimary || (e.pointerType==="mouse" && e.button!==0)) return;
+  stopGlide();
   dragged = false;
-  if (e.pointerType === "mouse" && e.button===0) grab = [e.clientX,atlasView.scrollLeft];
+  grab = {id:e.pointerId, x:e.clientX, offset:atlasView.scrollLeft, previous:e.clientX, at:performance.now(), speed:0};
 });
 atlasView.addEventListener("pointermove", e => {
-  if (!grab || !e.buttons) return;
-  if (Math.abs(e.clientX-grab[0])>5) {
-    dragged = true; atlasView.setPointerCapture(e.pointerId);
-    atlasView.scrollLeft = grab[1]+grab[0]-e.clientX;
-  }
+  if (!grab || grab.id!==e.pointerId) return;
+  const distance=e.clientX-grab.x, now=performance.now();
+  if (!dragged && Math.abs(distance)<=5) return;
+  if (!dragged) atlasView.setPointerCapture(e.pointerId);
+  dragged=true;
+  grab.speed=Math.min(1.8,Math.max(-1.8,(grab.previous-e.clientX)/Math.max(8,now-grab.at)));
+  grab.previous=e.clientX;grab.at=now;
+  atlasView.scrollLeft=grab.offset-distance;
+  e.preventDefault();
 });
-window.addEventListener("pointerup",()=>{grab=null;});
-atlasView.addEventListener("pointercancel",()=>{grab=null;});
+window.addEventListener("pointerup", e => {
+  if (!grab || grab.id!==e.pointerId) return;
+  let speed=performance.now()-grab.at<90 ? grab.speed : 0, at=performance.now(), position=atlasView.scrollLeft;
+  grab=null;
+  if (!dragged || menu.dataset.motion==="reduce") return;
+  function glide(now) {
+    const dt=Math.min(40,now-at);at=now;
+    speed*=Math.exp(-dt/120);position+=speed*dt;
+    atlasView.scrollLeft=position;
+    if (Math.abs(speed)>.04 && position>0 && position<atlasView.scrollWidth-atlasView.clientWidth)
+      glideFrame=requestAnimationFrame(glide);
+  }
+  glideFrame=requestAnimationFrame(glide);
+});
+atlasView.addEventListener("pointercancel",()=>{grab=null;stopGlide();});
 function renderMenu() {
   const snapshot = client.menu_view();
   if (snapshot === lastMenu) return;
@@ -174,25 +194,32 @@ function renderMenu() {
   atlas.hidden = !trail.length;
   if (trail.length) {
     const lastRegion = lanterns.dataset.region;
+    const lit=trail.map(r=>["Bronze","Silver","Gold"].includes(r[1]));
+    const newLights=lanterns.dataset.lit ? JSON.parse(lanterns.dataset.lit).map((v,i)=>lit[i]&&!v) : [];
+    lanterns.dataset.lit=JSON.stringify(lit);
     const region = trail.findIndex(row => row[2]);
     lanterns.dataset.region = region;
-    lanterns.replaceChildren(...trail.map(([name,status,selected,x,y],index) => {
-      const lantern = document.createElement("button");
+    while(lanterns.children.length>trail.length) lanterns.lastElementChild.remove();
+    trail.forEach(([name,status,selected,x,y],index) => {
+      const lantern = lanterns.children[index] || lanterns.appendChild(document.createElement("button"));
       lantern.textContent = name;
       lantern.dataset.medal = status;
+      if(newLights[index]&&!accessibility.motion) lantern.classList.add("kindled");
       lantern.style.left = (x / 1142 * 100) + "%";
       lantern.style.top = (y / 560 * 100) + "%";
       lantern.setAttribute("aria-label", `Chapter ${index + 1}, ${name}, ${status}`);
       lantern.setAttribute("aria-pressed", String(selected));
       lantern.onclick = () => {
         if (dragged) return;
-        client.preview_chapter(index+1); renderMenu(); lanterns.children[index].focus({preventScroll:true});
+        stopGlide();
+        client.preview_chapter(index+1); renderMenu();
+        lantern.focus({preventScroll:true});
+        requestAnimationFrame(()=>atlas.scrollTo({left:lantern.offsetLeft-atlas.clientWidth*.46,behavior:"instant"}));
       };
-      return lantern;
-    }));
+    });
     if (previousPage !== page || String(region)!==lastRegion) {
       const pin = lanterns.children[region];
-      if (pin) atlas.scrollTo({left:pin.offsetLeft-atlas.clientWidth*.46,behavior:previousPage===page && menu.dataset.motion!=="reduce" ? "smooth" : "instant"});
+      if (pin) atlas.scrollTo({left:pin.offsetLeft-atlas.clientWidth*.46,behavior:"instant"});
     }
   }
   const place=document.getElementById("home-place");
@@ -207,7 +234,18 @@ function renderMenu() {
     img.alt="Equipped outfit, "+presentation.outfit;
     img.src="living-ink/"+(presentation.outfit==="Reedshade"?"player-reed":"player-ink")+".png";
     img.dataset.outfit=presentation.outfit;
+    if (presentation.category==="Mask" && presentation.tint) {
+      illustration.style.setProperty("--mask-color","rgb("+presentation.tint.join(",")+")");
+      illustration.classList.add("preview-mask");
+    } else illustration.classList.remove("preview-mask");
     illustration.append(img);
+    if (presentation.sample) {
+      const mark=document.createElement("span");
+      mark.className="equipment-sample";
+      mark.style.backgroundColor=presentation.tint?"rgb("+presentation.tint.join(",")+")":"var(--paper)";
+      mark.style.maskImage="url(living-ink/"+presentation.sample+".svg)";
+      illustration.append(mark);
+    }
   }
   if (page==="title" && !navigator.onLine) document.getElementById("eyebrow").textContent="OFFLINE   ·   LOCAL JOURNEY";
   const nav = document.getElementById("actions");

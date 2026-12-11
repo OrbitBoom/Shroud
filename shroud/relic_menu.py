@@ -2,7 +2,7 @@
 
 import pygame
 from shroud import relics
-from shroud.ink import art, COLORS as C
+from shroud.ink import art, style_image, COLORS as C
 
 PAGES = {
     "wardrobe",
@@ -90,13 +90,16 @@ def describe(m):
     if m.page == "caches":
         return f"{sum(not r['seen'] for r in m.grants)} waiting   ·   {m.seals} seals\nEarned in play. Each duplicate returns {relics.DUPLICATE} seals."
     if m.page == "cache_preview":
-        return (
-            m.kind
-            + " Cache\n"
-            + relics.KINDS[m.kind]
-            + ".\nPossible rewards · "
-            + ", ".join(relics.POOLS[m.kind])
-        )
+        grant = available(m, m.kind)
+        if grant and grant["item"]:
+            preview = "A reward is waiting for you to collect."
+        elif grant and grant["token"] == "chapter-1":
+            preview = "First chapter reward · Reedshade."
+        else:
+            preview = "Possible rewards · " + ", ".join(relics.POOLS[m.kind])
+            if m.kind == "Wanderer":
+                preview += ". The first chapter guarantees Reedshade."
+        return m.kind + " Cache\n" + relics.KINDS[m.kind] + ".\n" + preview
     if m.page == "receipt":
         r = m.receipt
         return (
@@ -135,11 +138,24 @@ def presentation(m):
             ]
         }
     if m.page in ("wardrobe", "exchange", "purchase", "collection"):
+        category = m.category
+        selected = (
+            m.preview
+            if m.page == "purchase"
+            else m.gear.get(category, relics.DEFAULT[category])
+        )
+        category = relics.ITEMS[selected].category
         return {
             "art": "wardrobe",
-            "outfit": m.preview
-            if m.page == "purchase" and relics.ITEMS[m.preview].category == "Outfit"
-            else m.outfit,
+            "outfit": selected if category == "Outfit" else m.outfit,
+            "sample": {
+                "Blade": "control-slash",
+                "Shuriken": "control-throw",
+                "Trail": "dash-smoke",
+            }.get(category),
+            "tint": relics.ITEMS[selected].color,
+            "category": category,
+            "selection": selected,
         }
     if m.page in ("cache_preview", "receipt"):
         return {"art": "cache-open" if m.page == "receipt" else "cache-closed"}
@@ -290,14 +306,21 @@ def draw(m, surface):
         surface.blit(art(key, (225, 225)), (160, 344))
     elif m.page in ("wardrobe", "exchange", "purchase", "collection"):
         surface.blit(art("wardrobe", (460, 337), True), (66, 295))
-        preview = m.preview if m.page == "purchase" else m.outfit
+        view = presentation(m)
+        preview = view["outfit"]
         sprite = art(
-            "player-reed" if preview == "Reedshade" else "player-ink", (218, 218)
+            "player-reed" if preview == "Reedshade" else "player-ink", (204, 204)
         )
-        surface.blit(outfit_frame(sprite, preview), (185, 370))
+        sprite = outfit_frame(sprite, preview)
+        if view["category"] == "Mask":
+            sprite = style_image(sprite, view["selection"], band=True)
+        surface.blit(sprite, (192, 371))
+        if view["sample"]:
+            icon = style_image(art(view["sample"], (73, 73)), view["selection"])
+            surface.blit(icon, (390, 478))
         text(
             surface,
-            preview if m.page == "purchase" else m.outfit,
+            view["selection"],
             (296, 600),
             25,
             C["paper"],

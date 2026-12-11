@@ -12,6 +12,10 @@ async function verify() {
     async function open(target) {
       await target.goto(url);
       await button(target,"Play Shroud").click();
+      const entry=target.getByRole("button",{name:/^(Play locally|Lantern trail)$/}).first();
+      await entry.waitFor({timeout:90000});
+      const intro=target.getByRole("button",{name:"Play locally",exact:true});
+      if (await intro.count()) await intro.click();
       await button(target,"Lantern trail").waitFor({timeout:90000});
     }
     async function state() {
@@ -31,12 +35,15 @@ async function verify() {
     const point = (x,y,id) => ({x:rect.x+rect.width*x/1280,y:rect.y+rect.height*y/800,id});
     const touch = (type,...touchPoints) => cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
     const before = await state();
-    const stick = point(177,645,1);
-    await touch("touchStart",point(120,645,1));
+    await page.waitForFunction(()=>client.game.touch.mobile_layout!==undefined && document.body.classList.contains("compact-room"));
+    const geom = await page.evaluate(()=>JSON.parse(python.runPython("json.dumps([list(g.touch.stick), g.touch.buttons['throw'][:2]])")));
+    const [sx,sy]=geom[0], [tx,ty]=geom[1];
+    const stick = point(sx+57,sy,1);
+    await touch("touchStart",point(sx,sy,1));
     await touch("touchMove",stick);
     await page.waitForTimeout(300);
-    await touch("touchStart",stick,point(1039,645,2));
-    await touch("touchMove",stick,point(1090,645,2));
+    await touch("touchStart",stick,point(tx,ty,2));
+    await touch("touchMove",stick,point(tx+51,ty,2));
     await page.waitForTimeout(150);
     await touch("touchEnd",stick);
     await page.waitForTimeout(200);
@@ -48,6 +55,15 @@ async function verify() {
     assert(after[1].throw >= 1 && after[2] && after[4] === 1 && after[5]);
     const saved = target => target.waitForFunction(()=>!saving && savedChanges === client.changes() && navigator.serviceWorker.controller);
     await saved(page);
+    // One failed device write must leave the live checkpoint available for retry.
+    await page.evaluate(()=>{
+      const original=db.transaction.bind(db);
+      db.transaction=(...args)=>{db.transaction=original; throw new DOMException("Quota","QuotaExceededError");};
+      client.suspend();persist();
+    });
+    await button(page,"Retry save").click();
+    await saved(page);
+    assert.deepEqual(await state(),after);
     await context.setOffline(true);
     await open(page);
     await button(page,"Continue journey").click();

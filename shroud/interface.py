@@ -140,7 +140,7 @@ class Menu:
             chapter = self.trail_selection
             action = "Resume chapter" if self.has_save and chapter == self.saved_chapter else (
                 "Replay chapter" if chapter in self.medals else "Start chapter")
-            choices = [action] if chapter == 1 or chapter - 1 in self.medals else []
+            choices = [action] if stage_status(self,chapter,self.stage_selection)!="Locked" else []
             return choices + ["Stage 1", "Stage 2", "Stage 3"] + (["Practice stage"] if stage_status(self,chapter,self.stage_selection) in (*MEDALS[1:], "Cleared") else []) + ["Previous", "Next", "Pace  ·  " + self.trail_pace, "Back"]
         if self.page == "replace_trail":
             return ["Keep journey", "Start chapter"]

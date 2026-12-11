@@ -28,7 +28,7 @@ button:disabled {opacity:.65}
 #lanterns button[data-medal="Silver"]::before {background:#44555c;border-color:#b8c7ca}
 #lanterns button[data-medal="Gold"]::before {background:#806021;border-color:#ead081}
 #lanterns button[aria-pressed="true"] {border-color:#d5dcae}
-#menu:has(#lanterns:not([hidden])) header>img {display:none}
+#menu:has(#atlas:not([hidden])) header>img {display:none}
 @media (orientation:portrait) and (pointer:coarse) {
   body.in-room #rotate {display:flex!important}
   #menu {grid-template-columns:1fr}
@@ -51,7 +51,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #actions button:first-child{background:var(--gold);color:var(--ink)}
 #menu[data-page=title] #actions button{font-size:clamp(13px,1.7vw,18px);min-height:44px;padding:0 13px}
 #menu[data-page=trail]{display:block;overflow:hidden;padding:0}
-#atlas{position:absolute;inset:0 0 clamp(120px,30%,185px);overflow:auto hidden;touch-action:pan-x;scrollbar-width:thin;scrollbar-color:#a59773 #202b27;cursor:grab}
+#atlas{position:absolute;inset:0 0 clamp(120px,30%,185px);overflow:auto hidden;touch-action:none;scrollbar-width:thin;scrollbar-color:#a59773 #202b27;cursor:grab}
 #atlas:active{cursor:grabbing}
 #lanterns{position:relative;display:block;height:100%;width:max(146%,calc((100dvh - 130px)*2.8));max-width:none;overflow:visible;background:url("living-ink/path.svg") center/100% 100%,url("living-ink/atlas.jpg") center/cover}
 #lanterns button{position:absolute;width:max-content;max-width:170px;transform:translate(-50%,-50%);border:0;padding:34px 6px 0;background:transparent;color:var(--paper);text-shadow:0 1px 5px #000;line-height:1;font-family:Spectral,serif;font-size:clamp(12px,1.6vw,19px);z-index:1}
@@ -85,7 +85,11 @@ body.contrast{--paper:#fff;--muted:#eee;--jade:#a4b9ac}body.contrast #actions bu
 .cache-card small,.cache-card span{font:clamp(12px,1.5vw,17px) ShroudSans,sans-serif}.cache-card span{color:var(--gold)}
 #illustration{min-height:50px;width:100%;height:clamp(70px,27vh,275px);border-radius:4px}
 #illustration[data-art=wardrobe]{background:url("living-ink/wardrobe.jpg") center 64%/cover;display:grid;place-items:center}
-#menu #illustration img{height:155%;width:auto;max-height:100%}#illustration [data-outfit=Ember]{filter:sepia(.8) saturate(3)}#illustration [data-outfit=Jade]{filter:sepia(.8) hue-rotate(75deg)}#illustration [data-outfit=Moon]{filter:sepia(.8) hue-rotate(165deg)}
+#illustration{position:relative;overflow:hidden}
+#menu #illustration img{position:absolute;top:0;left:50%;transform:translateX(-50%);height:100%;width:auto;max-width:85%;object-fit:contain}
+#illustration .equipment-sample{position:absolute;right:8%;bottom:16%;width:24%;height:42%;mask-size:contain;mask-repeat:no-repeat;mask-position:center}
+#illustration.preview-mask::after{content:"";position:absolute;top:45%;left:50%;width:min(34px,9%);height:6%;border-radius:60%;transform:translateX(-50%);background:var(--mask-color)}
+#illustration [data-outfit=Ember]{filter:sepia(.8) saturate(3)}#illustration [data-outfit=Jade]{filter:sepia(.8) hue-rotate(75deg)}#illustration [data-outfit=Moon]{filter:sepia(.8) hue-rotate(165deg)}
 #illustration[data-art=cache-open],#illustration[data-art=cache-closed]{background:url("living-ink/cache-closed.png") left center/contain no-repeat}
 #illustration[data-art=cache-open]{background-image:url("living-ink/cache-open.png");animation:reveal .72s ease-out}
 @keyframes reveal{from{opacity:.3;transform:translateY(5px)}to{opacity:1;transform:none}}
@@ -98,3 +102,12 @@ body.contrast{--paper:#fff;--muted:#eee;--jade:#a4b9ac}body.contrast #actions bu
 #home-place{font:clamp(18px,2.8vw,32px) Spectral,serif;color:var(--paper);margin:0}
 #menu[data-page=title] #actions .wallet{position:absolute;top:max(12px,4vh);right:5%;min-width:84px;border-color:var(--gold);color:var(--gold)}
 #menu[data-page=onboarding]{background:linear-gradient(90deg,#15201afa,#17201e8a),url("living-ink/home.jpg") center/cover}
+
+#menu[data-page=wardrobe]{background:var(--ink)}
+#actions .cache-card img{height:clamp(40px,15dvh,100px);flex-shrink:0}
+#menu[data-page=caches] .cache-card{justify-content:center}
+#lanterns button:is([data-medal=Gold],[data-medal=Silver],[data-medal=Bronze])::before{box-shadow:0 0 12px 3px #e4b56a90;border-width:3px}
+#lanterns button[data-medal=Gold]::before{border-color:#ffce6a}#lanterns button[data-medal=Silver]::before{border-color:#cbd7e3}#lanterns button[data-medal=Bronze]::before{border-color:#d99760}
+#lanterns .kindled::before{animation:kindle .9s ease-out}@keyframes kindle{0%{box-shadow:0 0 0 0 #ffe1a4}100%{box-shadow:0 0 28px 8px #e4b56a66}}
+#menu:is([data-page=complete],[data-page=finished],[data-page=retry]){background:linear-gradient(90deg,#101915ee 10%,#151f1ae5 50%,#151f1aab),url("living-ink/home.jpg") center/cover}
+#menu[data-page=finished] header>img,#menu[data-page=complete] header>img{display:block;filter:drop-shadow(0 0 10px #e8b76a88)}

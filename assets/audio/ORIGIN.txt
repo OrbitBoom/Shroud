@@ -1,0 +1,12 @@
+Living Ink audio
+
+explore.wav, combat.wav, boss.wav, victory.wav, navigate.wav, parry.wav,
+kindle.wav, relic.wav and warning.wav were synthesized for Shroud with
+tools/compose_audio.py. The tones, rhythm and envelopes are defined there.
+No recorded performances, external samples or third-party music were used
+in these files. These game assets are distributed as part of Shroud.
+
+lantern.wav, dash.wav, hit.wav, hurt.wav, scroll.wav, slash.wav and throw.wav
+are the project's pre-existing Shroud audio. They were preserved from the base
+revision. Their individual authors and licences are not identified in the base revision.
+Confirm the original provenance before a public release.

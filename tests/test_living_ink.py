@@ -295,3 +295,69 @@ def test_transient_save_error_can_retry_without_leaving_the_journey(
     select(g, "Retry save")
     assert "Resume" in g.menu.options()
     assert g.slots.read(g.player_id)[1]["run_id"] == g.journey.run_id
+
+
+def test_outcomes_keep_unfinished_rooms_unknown_and_use_aim_at_entry():
+    from tools.prepare_playtest import examples
+
+    def event(number, stage, **extra):
+        return dict(
+            participant="p",
+            run_id="journey",
+            room_no=number,
+            stage=stage,
+            rules=16,
+            pace="balanced",
+            layout="temple_01",
+            biome="grounds",
+            trial="none",
+            **extra,
+        )
+
+    first = event(1, "clear", metrics={"injuries": 0})
+    entry = event(2, "enter", aim="guided", boss="guardian", metrics={})
+    assert list(examples([first, entry], 16)) == []
+    finish = event(
+        2, "clear", aim="manual", boss="guardian", metrics={"injuries": 1, "deaths": 0}
+    )
+    (row,) = examples([first, entry, finish], 16)
+    assert (row["next_aim"], row["next_room_injury"], row["next_room_death"]) == (
+        "guided",
+        1,
+        0,
+    )
+    (row,) = examples([first, dict(finish, stage="death")], 16)
+    assert row["next_aim"] is None and row["next_room_death"] == 1
+
+
+def test_package_inputs_keep_unrelated_files_and_credentials_out(tmp_path):
+    import pytest
+    from tools.bundle_files import runtime_files
+
+    for name in (
+        "assets/living-ink/atlas.jpg",
+        "data/levels/demo.json",
+        "shroud/game.py",
+        "assets/research.sqlite3",
+        "assets/pilot.json",
+        "assets/signing.p8",
+        "assets/.work/backup.png",
+        "local/save.db",
+        "data/playtest-service.json",
+    ):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"fixture")
+    cfg = tmp_path / "data/playtest-service.json"
+    cfg.write_text('{"url":"","publishable_key":""}')
+    assert {str(p) for p in runtime_files(tmp_path)} == {
+        "data/playtest-service.json",
+        "assets/living-ink/atlas.jpg",
+        "data/levels/demo.json",
+        "shroud/game.py",
+    }
+    cfg.write_text(
+        '{"url":"https://private.example","publishable_key":"not-a-publishable-key"}'
+    )
+    with pytest.raises(ValueError):
+        list(runtime_files(tmp_path))

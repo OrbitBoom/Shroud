@@ -5,7 +5,7 @@ from collections import Counter
 from pathlib import Path
 
 
-def evaluate(rows):
+def evaluate(rows, target="injury"):
     from sklearn.feature_extraction import DictVectorizer
     from sklearn.linear_model import LogisticRegression
     from sklearn.model_selection import GroupKFold
@@ -20,10 +20,12 @@ def evaluate(rows):
     identifiers = [(row["run_id"], row["room_no"]) for row in rows]
     if len(set(identifiers)) != len(rows):
         raise ValueError("Duplicate transitions. Prepare one dataset from one collection method.")
-    outcomes = [int(row["next_room_injury"]) for row in rows]
+    if target not in ("injury", "death") or any(row.get("next_room_"+target) in (None,"") for row in rows):
+        raise ValueError("Prepare the transitions again with the requested outcome.")
+    outcomes = [int(row["next_room_"+target]) for row in rows]
     if set(outcomes) != {0, 1}:
-        raise ValueError("The dataset needs both injured and uninjured next rooms.")
-    categorical = ("next_pace", "next_trial", "next_layout", "next_biome", "pace", "platform", "guided", "boss", "aim")
+        raise ValueError("The dataset needs next rooms both with and without the selected outcome.")
+    categorical = ("next_pace", "next_trial", "next_layout", "next_biome", "pace", "platform", "guided", "boss", "aim", "next_boss", "next_aim")
     counts = ("injuries", "deaths", "attacks", "throws", "bolts", "dodges", "offered", "cover", "touch",
               "seconds", "assisted_taps", "pace_drops")
     features = []
@@ -58,11 +60,12 @@ def evaluate(rows):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("transitions", type=Path)
+    parser.add_argument("--target",choices=("injury","death"),default="injury")
     args = parser.parse_args()
     with args.transitions.open(newline="", encoding="utf8") as data:
         rows = list(csv.DictReader(data))
     try:
-        results = evaluate(rows)
+        results = evaluate(rows, args.target)
     except ValueError as error:
         parser.exit(2, str(error) + "\n")
     print(f"{len(rows)} transitions from {len({r['participant'] for r in rows})} players. "

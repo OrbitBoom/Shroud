@@ -2,12 +2,16 @@
 import argparse
 import hashlib
 import json
-import re
 from pathlib import Path
 from shutil import copy2
 from urllib.request import urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
+
+if __package__:
+    from .bundle_files import study_origin, runtime_files
+else:
+    from bundle_files import study_origin, runtime_files
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "0.29.3"
@@ -33,18 +37,6 @@ def runtime_file(cache, name, digest):
     return path
 
 
-def study_origin(path):
-    config = json.loads(path.read_text())
-    if set(config) == {"url", "publishable_key"}:
-        url, key = config["url"], config["publishable_key"]
-        if url == key == "":
-            return ""
-        if (isinstance(url, str) and re.fullmatch(r"https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/?", url)
-                and isinstance(key, str) and re.fullmatch(r"sb_publishable_[A-Za-z0-9_.-]+", key)):
-            return url.rstrip("/")
-    raise ValueError("Use a plain HTTPS study origin and a publishable key, or leave both fields empty.")
-
-
 def build(output, cache, bundle=None):
     config = ROOT / "data/playtest-service.json"
     origin = study_origin(config)
@@ -68,7 +60,7 @@ def build(output, cache, bundle=None):
             files.append(Path(path.name))
     # The opening and accessible HTML menus need their artwork before Python starts.
     for directory, names in (("living-ink", ("home.jpg","atlas.jpg","wardrobe.jpg","path.svg","crest.svg","wordmark.svg",
-                                  "lantern-ready.svg","lantern-locked.svg","fog.svg","cache-closed.png","cache-open.png","player-reed.png","player-ink.png","wanderer-cache.png","spirit-cache.png","shrine-cache.png")),
+                                  "lantern-ready.svg","lantern-locked.svg","fog.svg","cache-closed.png","cache-open.png","player-reed.png","player-ink.png","wanderer-cache.png","spirit-cache.png","shrine-cache.png","control-slash.svg","control-throw.svg","dash-smoke.svg")),
                              ("fonts", ("Spectral-Regular.ttf","SourceSans3-Regular.otf"))):
         (output / directory).mkdir(exist_ok=True)
         for name in names:
@@ -80,12 +72,9 @@ def build(output, cache, bundle=None):
         files.append(Path("runtime") / path.name)
     files.append(Path("game.zip"))
     with ZipFile(output / "game.zip", "w", ZIP_DEFLATED) as archive:
-        for directory, pattern in (("assets", "*"), ("data/levels", "*.json"), ("shroud", "*.py")):
-            for path in sorted((ROOT / directory).rglob(pattern)):
-                if path.is_file() and not any(part.startswith(".") or part == "__pycache__" for part in path.parts[len(ROOT.parts):]):
-                    archive.write(path, path.relative_to(ROOT))
+        for rel in runtime_files(ROOT):
+            archive.write(ROOT/rel,rel)
         archive.write(ROOT / "mobile/client.py", "client.py")
-        archive.write(config, config.relative_to(ROOT))
     worker = (ROOT / "mobile/web/sw.js").read_text()
     fingerprint = hashlib.sha256(worker.encode())
     for file in files:
