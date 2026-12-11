@@ -66,6 +66,15 @@ def build(output, cache, bundle=None):
             else:
                 copy2(path, output / path.name)
             files.append(Path(path.name))
+    # The opening and accessible HTML menus need their artwork before Python starts.
+    for directory, names in (("living-ink", ("home.jpg","atlas.jpg","wardrobe.jpg","path.svg","crest.svg","wordmark.svg",
+                                  "lantern-ready.svg","lantern-locked.svg","fog.svg","cache-closed.png","cache-open.png","player-reed.png")),
+                             ("fonts", ("Spectral-Regular.ttf","SourceSans3-Regular.otf"))):
+        (output / directory).mkdir(exist_ok=True)
+        for name in names:
+            target = Path(directory) / name
+            copy2(ROOT / "assets" / target, output / target)
+            files.append(target)
     for path in sorted((ROOT / "mobile/runtime-licenses").iterdir()):
         copy2(path, output / "runtime" / path.name)
         files.append(Path("runtime") / path.name)

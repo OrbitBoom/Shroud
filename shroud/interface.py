@@ -6,6 +6,9 @@ from shroud.assets import BIOME_NAMES, TERRAIN_HELP
 from shroud.campaign import CHAPTERS, MEDALS, LEVEL_IDS, chapter_maps
 from shroud.settings import RUN_LENGTH
 from shroud.save_slots import OUTFITS
+from shroud.ink import COLORS, art, shade
+from shroud.atlas import Atlas, stage_status
+from shroud import ink_menu
 from shroud.journey import PILLARS, LABELS, TRIAL_HINTS, TRIAL_REASONS
 
 INK = (23, 31, 30)
@@ -33,15 +36,15 @@ def font(size=22, serif=False):
 def rendered(message, size, color, serif=False):
     return font(size, serif).render(message, True, color)
 
-def button(surface, label, rect, focused=False):
+def button(surface, label, rect, focused=False, primary=False):
     amount = float(focused)
     fill = tuple(round(a+(b-a)*amount) for a,b in zip(INK,(46,57,50)))
-    pygame.draw.rect(surface, fill, rect)
+    pygame.draw.rect(surface, COLORS["gold"] if primary else fill, rect, border_radius=4)
     pygame.draw.rect(surface, SAGE if amount >= .5 else (87, 98, 83), rect, 2 if amount >= .5 else 1)
     size = 22
     while size > 14 and font(size).size(label)[0] > rect.width - 20:
         size -= 1
-    text(surface, label, rect.center, size, center=True)
+    text(surface, label, rect.center, size, INK if primary else PAPER, center=True)
 
 DIFFICULTIES = {
     'gentle': ('Gentle', '5 health. Stationary guards and a simple dash.', 1.4, 1.25, .75),
@@ -70,6 +73,9 @@ class Menu:
         self.medals = {}
         self.trail_selection, self.saved_chapter = 1, 0
         self.trail_pace = "Guided"
+        self.atlas = Atlas()
+        self.saved_stage = self.stage_selection = 1
+        self.stage_marks = {}
         self.study_status = (0, 0, 0)
         self.music_volume = self.effects_volume = 75
         self.has_save = False
@@ -97,14 +103,14 @@ class Menu:
             pages = (["Previous profiles"] if start else []) + (["More profiles"] if start + 4 < len(self.players) else [])
             return names + pages + ["New profile", "Quit"]
         if self.page == "title" and self.player_name:
-            start = ["Continue journey", "Lantern trail", "New journey"] if self.has_save else ["Lantern trail", "Play"]
+            start = ["Continue journey", "Lantern trail", "New journey"] if self.has_save else ["Start journey", "Lantern trail", "Play"]
             return start + ["My profile", "Tutorial", "Wardrobe", "Settings"] + (["Last result"] if self.last_result else []) + ["Controls", "Switch profile", "Quit"]
         if self.page == "trail":
             chapter = self.trail_selection
             action = "Resume chapter" if self.has_save and chapter == self.saved_chapter else (
                 "Replay chapter" if chapter in self.medals else "Start chapter")
             choices = [action] if chapter == 1 or chapter - 1 in self.medals else []
-            return choices + ["Previous", "Next", "Pace  ·  " + self.trail_pace, "Back"]
+            return choices + ["Stage 1", "Stage 2", "Stage 3"] + (["Practice stage"] if stage_status(self,chapter,self.stage_selection) in (*MEDALS[1:], "Cleared") else []) + ["Previous", "Next", "Pace  ·  " + self.trail_pace, "Back"]
         if self.page == "replace_trail":
             return ["Keep journey", "Start chapter"]
         if self.page == "wardrobe":
@@ -119,7 +125,7 @@ class Menu:
         if self.page == "study_invite":
             return ["Play locally", "Share future rooms"]
         return {
-            'name': ['Create profile', 'Back'], 'replace': ['Keep journey', 'Start new journey'],
+            'stage_done': ['Return to atlas'], 'name': ['Create profile', 'Back'], 'replace': ['Keep journey', 'Start new journey'],
             'replace_layout': ['Keep journey', 'Use selected layout'],
             'profile': ['Back'] + (['Export playtest data'] if self.player_name else []), 'last_result': ['Back'],
             'title': ['Play', 'Tutorial', 'Controls', 'Settings', 'Quit'], 'trained': ['Play', 'Back'],
@@ -136,6 +142,9 @@ class Menu:
 
     def rects(self):
         options = self.options()
+        custom = ink_menu.rects(self, options)
+        if custom is not None:
+            return custom
         if self.page == "trail":
             locations = {"Previous": (256, 506, 185, 60), "Next": (839, 506, 185, 60), "Back": (640, 615, 240, 54)}
             return [pygame.Rect(locations.get(label, (385, 615, 240, 54) if label.startswith("Pace")
@@ -178,6 +187,10 @@ class Menu:
 
     def handle(self, events):
         for event in events:
+            if self.page == "trail":
+                region = self.atlas.gesture(event)
+                if region:
+                    return "Region " + str(region)
             if self.page == "difficulty":
                 step = 0
                 if event.type == pygame.KEYDOWN:
@@ -210,8 +223,15 @@ class Menu:
     def draw(self, surface, world, reward_ui=None, portrait=None):
         clear_text(surface)
         surface.fill(INK)
+        now = pygame.time.get_ticks()
+        if ink_menu.draw(self, surface, world, min(.12,max(.001,(now-self.last_draw)/1000))):
+            self.last_draw = now
+            return
+        if self.page in ("profiles","title","name","finished","complete","retry","stage_done","trained"):
+            surface.blit(art("home",(1280,800),True),(0,0))
+            surface.blit(shade((1280,800),215,185),(0,0))
         pygame.draw.line(surface, RED, (600, 112), (680, 112), 3)
-        titles={'title':'Shroud', 'difficulty':'Start a journey', 'pause':'Paused',
+        titles={'stage_done':'Practice complete', 'title':'Shroud', 'difficulty':'Start a journey', 'pause':'Paused',
                 'profiles':'Shroud', 'name':'New profile', 'replace':'Start a new journey?',
                 'trail':'Lantern trail', 'replace_trail':'Replace saved journey?', 'wardrobe':'Wardrobe', 'settings':'Settings', 'sharing':'Playtest sharing', 'study_invite':'Join the playtest?',
                 'replace_layout':'Start on the selected map?',

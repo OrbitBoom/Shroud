@@ -109,6 +109,21 @@ for (const [type, kind] of Object.entries({pointerdown:"down", pointermove:"move
 form.onsubmit = event => {event.preventDefault(); nameField.blur(); client.set_name(nameField.value, true);};
 document.getElementById("cancel").onclick = () => {nameField.blur(); client.set_name("", false);};
 
+const atlasView = document.getElementById("atlas");
+let grab = null, dragged = false;
+atlasView.addEventListener("pointerdown", e => {
+  dragged = false;
+  if (e.pointerType === "mouse" && e.button===0) grab = [e.clientX,atlasView.scrollLeft];
+});
+atlasView.addEventListener("pointermove", e => {
+  if (!grab || !e.buttons) return;
+  if (Math.abs(e.clientX-grab[0])>5) {
+    dragged = true; atlasView.setPointerCapture(e.pointerId);
+    atlasView.scrollLeft = grab[1]+grab[0]-e.clientX;
+  }
+});
+window.addEventListener("pointerup",()=>{grab=null;});
+atlasView.addEventListener("pointercancel",()=>{grab=null;});
 function renderMenu() {
   const snapshot = client.menu_view();
   if (snapshot === lastMenu) return;
@@ -119,21 +134,41 @@ function renderMenu() {
   document.getElementById("heading").textContent = heading;
   document.getElementById("detail").textContent = detail;
   document.getElementById("notice").textContent = notice;
+  const previousPage = menu.dataset.page;
+  menu.dataset.page = page;
+  document.getElementById("eyebrow").textContent = ({title:"THE LANTERN TRAIL",trail:"WORLD ATLAS",profile:"WANDERER’S JOURNAL",settings:"LOCAL PREFERENCES",wardrobe:"COSMETICS ONLY",caches:"EARNED IN PLAY"})[page] || "SHROUD";
+  const atlas = document.getElementById("atlas");
   const lanterns = document.getElementById("lanterns");
-  lanterns.hidden = !trail.length;
-  lanterns.replaceChildren(...trail.map(([name,status,selected],index) => {
-    const lantern = document.createElement("button");
-    lantern.textContent = index + 1;
-    lantern.dataset.medal = status;
-    lantern.setAttribute("aria-label", `Chapter ${index + 1}, ${name}, ${status}`);
-    lantern.setAttribute("aria-pressed", String(selected));
-    lantern.onclick = () => {client.preview_chapter(index+1); renderMenu(); lanterns.children[index].focus();};
-    return lantern;
-  }));
+  atlas.hidden = !trail.length;
+  if (trail.length) {
+    const lastRegion = lanterns.dataset.region;
+    const region = trail.findIndex(row => row[2]);
+    lanterns.dataset.region = region;
+    lanterns.replaceChildren(...trail.map(([name,status,selected,x,y],index) => {
+      const lantern = document.createElement("button");
+      lantern.textContent = name;
+      lantern.dataset.medal = status;
+      lantern.style.left = (x / 1142 * 100) + "%";
+      lantern.style.top = (y / 560 * 100) + "%";
+      lantern.setAttribute("aria-label", `Chapter ${index + 1}, ${name}, ${status}`);
+      lantern.setAttribute("aria-pressed", String(selected));
+      lantern.onclick = () => {
+        if (dragged) return;
+        client.preview_chapter(index+1); renderMenu(); lanterns.children[index].focus({preventScroll:true});
+      };
+      return lantern;
+    }));
+    if (previousPage !== page || String(region)!==lastRegion) {
+      const pin = lanterns.children[region];
+      if (pin) atlas.scrollTo({left:pin.offsetLeft-atlas.clientWidth*.46,behavior:previousPage===page && menu.dataset.motion!=="reduce" ? "smooth" : "instant"});
+    }
+  }
   const nav = document.getElementById("actions");
   nav.replaceChildren(...actions.map(label => {
     const button = document.createElement("button");
-    button.textContent = label;
+    const captions = { "Lantern trail":"World atlas", "Play":"Free journey", "New journey":"Free journey", "My profile":"Journal"};
+    button.textContent = captions[label] || label;
+    button.setAttribute("aria-label", label);
     button.onclick = () => {client.choose(page, label); renderMenu(); persist();};
     return button;
   }));

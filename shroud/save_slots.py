@@ -42,6 +42,8 @@ class PlayerSlots:
                 PRIMARY KEY(player,key));
             CREATE TABLE IF NOT EXISTS chapter_medals(player INTEGER, chapter INTEGER, best INTEGER NOT NULL,
                 PRIMARY KEY(player,chapter));
+            CREATE TABLE IF NOT EXISTS stage_medals(player INTEGER, chapter INTEGER, stage INTEGER, best INTEGER NOT NULL,
+                PRIMARY KEY(player,chapter,stage));
             CREATE TABLE IF NOT EXISTS participants(player INTEGER PRIMARY KEY, token TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS study_events(id INTEGER PRIMARY KEY AUTOINCREMENT, player INTEGER,
                 run TEXT, room INTEGER, stage TEXT, attempt INTEGER, payload TEXT,
@@ -57,6 +59,10 @@ class PlayerSlots:
 
     def medals(self, player):
         return dict(self.db.execute("SELECT chapter,best FROM chapter_medals WHERE player=?", (player,)))
+
+    def stage_medals(self, player):
+        return {(row[0],row[1]):row[2] for row in self.db.execute(
+            "SELECT chapter,stage,best FROM stage_medals WHERE player=?", (player,))}
 
     def wardrobe(self, player):
         earned, rooms = self.db.execute("SELECT coalesce(sum(amount),0),count(*) FROM seals WHERE player=?", (player,)).fetchone()
@@ -157,7 +163,7 @@ class PlayerSlots:
         row = self.db.execute("SELECT * FROM players WHERE id=?", (player_id,)).fetchone()
         return row["revision"], json.loads(row["checkpoint"] or "null"), json.loads(row["last_result"] or "null")
 
-    def write(self, player_id, revision, checkpoint, result=None, *, report=None, award=None, study=None):
+    def write(self, player_id, revision, checkpoint, result=None, *, report=None, award=None, study=None, stage_clear=None):
         # Save the checkpoint and finished run together so a failed save can be retried.
         with self.db:
             update = self.db.execute("""UPDATE players SET revision=revision+1, checkpoint=?,
@@ -177,6 +183,9 @@ class PlayerSlots:
                 if report["rooms"][-1].get("guided"):
                     self.db.execute("INSERT OR REPLACE INTO preferences VALUES(?,?,?)",
                                     (player_id, "guided_pace", json.dumps(report["next_pace"])))
+            if stage_clear:
+                self.db.execute("""INSERT INTO stage_medals VALUES(?,?,?,?) ON CONFLICT(player,chapter,stage)
+                    DO UPDATE SET best=max(best,excluded.best)""", (player_id, *stage_clear))
             if award:
                 self.db.execute("INSERT OR IGNORE INTO seals VALUES(?,?,?,?)", (player_id, *award))
             if study:

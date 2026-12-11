@@ -4,6 +4,8 @@ import os
 
 import pygame
 from js import window
+from shroud.atlas import stage_status
+from shroud.ink import REGIONS
 from shroud.campaign import CHAPTERS, MEDALS, chapter_maps
 from shroud.assets import BIOME_NAMES, TERRAIN_HELP
 from shroud.journey import LABELS, PILLARS, TRIAL_HINTS
@@ -90,6 +92,8 @@ def menu_view():
         if chapter in menu.medals:
             reward = MEDALS[menu.medals[chapter]] + " lantern. Silver for no retries, gold for no injuries."
         detail = f"Chapter {chapter} of 6  ·  {maps}\n{reward}"
+        stage = menu.stage_selection
+        detail = (f"Stage {stage} · {chapter_maps(chapter)[stage-1]} · {stage_status(menu,chapter,stage)}\n" + reward)
         if menu.trail_pace == "Guided":
             detail += "\nGuided eases retries and helps aim weapon taps. Drag to aim yourself."
     elif page == "difficulty":
@@ -107,6 +111,8 @@ def menu_view():
             detail = f"Score {menu.result['score']} / 100    ·    {menu.seals} seals"
         if page == "finished" and menu.result.get("chapter"):
             detail += "\nBest chapter lantern · " + MEDALS[menu.medals.get(menu.result["chapter"], 0)]
+    elif page == "stage_done":
+        title, detail = "Practice complete", "Your saved journey is unchanged."
     elif page == "pause":
         title, detail = "Paused", game.world.room.data["name"]
     elif page == "retry":
@@ -156,7 +162,7 @@ def menu_view():
         actions = [action for action in actions if action not in ("Next", "Previous")]
         for n, (name, _) in enumerate(CHAPTERS, 1):
             status = MEDALS[menu.medals.get(n, 0)] if n == 1 or n - 1 in menu.medals else "Locked"
-            trail.append([name, status, n == menu.trail_selection])
+            trail.append([name, status, n == menu.trail_selection, *REGIONS[n-1]["at"]])
     if page == "difficulty":
         actions = ["Fewer maps", "More maps"] + actions
     return json.dumps([page, title, detail, actions, menu.message, trail])
@@ -165,6 +171,8 @@ def menu_view():
 def preview_chapter(number):
     if game.menu_open and game.menu.page == "trail" and 1 <= number <= len(CHAPTERS):
         game.menu.trail_selection = number
+        game.menu.stage_selection = game.menu.saved_stage if number == game.menu.saved_chapter else 1
+        game.menu.atlas.locate(number)
 
 
 def choose(page, label):

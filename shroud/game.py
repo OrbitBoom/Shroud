@@ -736,7 +736,7 @@ class Game:
         self.touch = TouchControls() if desktop else None
         from shroud.audio import Audio
         self.audio = Audio() if desktop else None
-        self.practice = False
+        self.practice = self.stage_visit = False
         self.menu = Menu()
         self.menu.developer = developer
         self.slots = slots
@@ -787,7 +787,7 @@ class Game:
             self.start_recording()
 
     def start_recording(self):
-        if self.practice:
+        if self.practice or self.stage_visit:
             return
         self.history.sink = getattr(self, "profile_store", None)
         if self.history.recording:
@@ -807,7 +807,7 @@ class Game:
                         developer_view=self.menu.developer, mastery=mastery)
         world.reading.platform = self.platform
         world.outfit = self.menu.outfit
-        if self.delivery and self.player_id is not None and not self.practice and not self.menu.developer:
+        if self.delivery and self.player_id is not None and not self.practice and not self.stage_visit and not self.menu.developer:
             world.study_id = self.slots.participant(self.player_id)
         world.biome_pin = self.biome_override
         world.reading.biome = world.room.biome
@@ -830,7 +830,7 @@ class Game:
         self.selector_biome = self.biome_override
         self.selecting = self.paused = self.map_open = False
 
-    def load(self, level_id, *, biome_override=..., length=None, finale=False, chapter=0, guided=False):
+    def load(self, level_id, *, biome_override=..., length=None, finale=False, chapter=0, guided=False, visit=False):
         """Start a run; omitted biome preserves choice, explicit None selects Random."""
         chosen = self.biome_override if biome_override is ... else biome_override
         new_run = Run(self.run_length if length is None else length, first=level_id, rng=self.run_rng, biome=chosen)
@@ -839,6 +839,7 @@ class Game:
         elif finale:
             new_run.reserve_finale()
         previous, previous_biome = self.run_state, self.biome_override
+        previous_visit, self.stage_visit = self.stage_visit, visit
         previous_rewards = self.rewards
         previous_world = self.world
         previous_history = self.history
@@ -856,13 +857,14 @@ class Game:
             self.run_state, self.biome_override = previous, previous_biome
             self.rewards = previous_rewards
             self.history = previous_history
+            self.stage_visit = previous_visit
             self.journey = previous_journey
             raise
 
         if previous_history.recording:
             previous_world.sample_area(force=True)
         self.start_recording()
-        self.slot_active = self.player_id is not None and not self.practice
+        self.slot_active = self.player_id is not None and not self.practice and not self.stage_visit
         self.save_progress()
 
     def level_cleared(self, payload):
@@ -910,6 +912,7 @@ class Game:
         self.menu.player_name = dict(self.slots.names())[player_id]
         self.menu.has_save = saved is not None
         self.menu.saved_chapter = (saved.get("rooms") or [{}])[0].get("chapter", 0) if saved else 0
+        self.menu.saved_stage = saved.get("index",0) + 1 if saved else 1
         self.menu.save_location = "Saved journey"
         if saved and saved.get("version") == 1:
             index = saved["index"]
@@ -926,6 +929,7 @@ class Game:
         (self.menu.seals, self.menu.completed_rooms, self.menu.owned,
          self.menu.outfit) = self.slots.wardrobe(self.player_id)
         self.menu.medals = self.slots.medals(self.player_id)
+        self.menu.stage_marks = self.slots.stage_medals(self.player_id)
 
     def save_progress(self):
         if not self.slot_active or self.practice or self.save_conflict:
@@ -949,10 +953,17 @@ class Game:
                              "enter" if self.world.reading.seconds_played == 0 else None)
                     if stage:
                         study = (self.world.study_id, room_event(self.world, self.journey.run_id, stage))
+            stage_clear = None
+            r = self.world.reading
+            if award and r.chapter and not self.menu.developer:
+                stage_clear = (r.chapter,self.world.run_position,1 + int(r.deaths==0) + int(r.injuries==0))
             self.revision = self.slots.write(self.player_id, self.revision, saved, result, report=report,
-                                             award=award, study=study)
+                                             award=award, study=study, stage_clear=stage_clear)
             if award:
+                previous = self.menu.medals
                 self.refresh_wardrobe()
+                if self.menu.medals.keys() - previous.keys():
+                    self.menu.atlas.glow = 1.
         except (sqlite3.Error, SaveConflict) as error:
             self.save_conflict = isinstance(error, SaveConflict)
             self.menu.save_conflict = self.save_conflict
@@ -960,6 +971,7 @@ class Game:
             print(self.menu.message, file=sys.stderr)
             return False
         self.saved = saved
+        self.menu.saved_stage = saved.get("index",0)+1 if saved else 1
         self.menu.has_save = saved is not None
         self.menu.saved_chapter = (saved.get("rooms") or [{}])[0].get("chapter", 0) if saved else 0
         self.menu.save_location = f"Map {self.world.run_position}/{self.world.run_length}  ·  {self.world.room.data['name']}"
@@ -971,6 +983,7 @@ class Game:
         return True
 
     def resume_profile(self):
+        self.stage_visit = False
         saved = self.saved
         if saved["version"] != 1:
             self.menu.message = "This save requires another version of Shroud."
@@ -1134,12 +1147,29 @@ class Game:
             except (ValueError, KeyError, TypeError, IndexError) as error:
                 self.slot_active = False
                 self.menu.message = f"Could not resume this save. {error}"
-        elif result == "Lantern trail":
+        elif result in ("Lantern trail","Return to atlas","Start journey"):
+            self.stage_visit = False
             self.menu.trail_selection = self.menu.saved_chapter or min(len(self.menu.medals) + 1, len(CHAPTERS))
+            self.menu.stage_selection = self.menu.saved_stage if self.menu.trail_selection == self.menu.saved_chapter else 1
+            self.menu.atlas.locate(self.menu.trail_selection, True)
             self.menu.page, self.menu.message = "trail", ""
+            if result == "Start journey":
+                self.start_chapter()
+        elif page == "trail" and result and result.startswith("Region "):
+            self.menu.trail_selection = int(result[7:])
+            self.menu.stage_selection = self.menu.saved_stage if self.menu.trail_selection==self.menu.saved_chapter else 1
+            self.menu.atlas.locate(self.menu.trail_selection)
+        elif page == "trail" and result and result.startswith("Stage "):
+            self.menu.stage_selection = int(result[-1])
+        elif page == "trail" and result == "Practice stage" and result in self.menu.options():
+            self.menu.difficulty = "balanced" if self.menu.trail_pace=="Guided" else self.menu.trail_pace.lower()
+            self.load(CHAPTERS[self.menu.trail_selection-1][1][self.menu.stage_selection-1], length=1, visit=True)
+            self.menu_open = self.paused = False
         elif page == "trail" and result in ("Previous", "Next"):
             step = 1 if result == "Next" else -1
             self.menu.trail_selection = max(1, min(len(CHAPTERS), self.menu.trail_selection + step))
+            self.menu.stage_selection = self.menu.saved_stage if self.menu.trail_selection==self.menu.saved_chapter else 1
+            self.menu.atlas.locate(self.menu.trail_selection)
             self.menu.message = ""
         elif page == "trail" and result and result.startswith("Pace"):
             paces = ("Guided", "Gentle", "Balanced", "Demanding")
@@ -1480,6 +1510,8 @@ class Game:
             if getattr(self,"desktop",None) and not self.menu_open and (self.world.complete or not self.world.player.alive):
                 self.menu.page = ("complete" if self.run_state.following else "finished") if self.world.complete else "retry"
                 self.menu.traits = self.journey.scores()
+                if self.stage_visit and self.world.complete:
+                    self.menu.page = "stage_done"
                 if self.menu.page == "finished":
                     self.menu.result = self.journey.result()
                 self.save_progress()
