@@ -86,6 +86,7 @@ class Menu:
         self.visit_pause = False
         self.saved_stage = self.stage_selection = 1
         self.stage_marks = {}
+        self.marks = set()
         self.study_status = (0, 0, 0)
         self.music_volume = self.effects_volume = 75
         self.has_save = False
@@ -198,9 +199,12 @@ class Menu:
         if self.page in ("sharing", "study_invite"):
             return [pygame.Rect(425, 470 + i*62, 430, 50) for i in range(len(options))]
         if self.page == "finished":
-            return [pygame.Rect(440, 495+i*51, 400, 44) for i in range(len(options))]
+            return [pygame.Rect(230+i%2*420, 508+i//2*59, 400, 48) for i in range(len(options))]
+        if self.page in ("pause", "stage_done"):
+            return [pygame.Rect(228+i%2*424, 365+i//2*60, 400, 48) for i in range(len(options))]
         if self.page in ("last_result", "complete", "profile"):
-            return [pygame.Rect(440, 548+i*53, 400, 45) for i in range(len(options))]
+            start = 572 if self.page == "profile" else 548
+            return [pygame.Rect(440, start+i*53, 400, 45) for i in range(len(options))]
         if self.page == "name":
             return [pygame.Rect(440, 398+i*64, 400, 52) for i in range(len(options))]
         if len(options) > 5:
@@ -230,8 +234,8 @@ class Menu:
             text(surface,self.message,(70,730),20,COLORS["gold"])
     def privacy_lines(self):
         if self.page=="consent":
-            return ["Only invited adults may join the pilot. Sharing is optional.","Future room summaries include control method, combat counts, gameplay choices and visits.",
-                    "No name or raw inputs. Withdrawal removes queued records. Delivered records may remain.","Keep the deletion IDs from Privacy and saves to request deletion from the study owner."]
+            return ["Only invited adults may join the pilot. Sharing is optional.","Random ID, play day, controls, combat, choices, goals, rewards and score evidence. Erased on the daily prune after 90 days.",
+                    "No name or raw inputs. Withdrawal removes queued records. Delivered records may remain.","For deletion, send your IDs from Privacy and saves to the contact on your invitation."]
         if self.page=="erase":
             return [f"Remove {self.player_name} from this device?", "Journeys, cosmetics, local research receipts and the upload queue will be erased.",
                     "External exports and records already delivered are separate. This cannot be undone."]
@@ -335,6 +339,12 @@ class Menu:
             pygame.draw.rect(surface, SAGE, rect, 2)
             size = 20 if font(24).size(self.name_input + "│")[0] > 372 else 24
             text(surface, self.name_input + "│", (454, 312), size)
+        if self.page in ("finished", "complete", "stage_done", "pause") and not self.developer:
+            from shroud.mastery import progress
+            goal = progress(world.reading)
+            if goal:
+                y = {"finished": 452, "complete": 302, "pause": 288, "stage_done": 320}[self.page]
+                text(surface, goal, (640, y), 21, COLORS["gold"], center=True)
         if self.page in ("finished", "last_result"):
             result = self.last_result if self.page == "last_result" else self.result
             text(surface, f"Final score   {result['score']} / 100", (640, 244), 36, SAGE, serif=True, center=True)
@@ -390,7 +400,7 @@ class Menu:
             elif self.difficulty == 'balanced':
                 lines[4] = 'E  Open chest or activate stored burst'
             if self.touch_used:
-                lines = ["Left stick  Move", "Tap Slash or Throw to attack in the direction you face.",
+                lines = ["Stick  Move", "Tap Slash or Throw to attack in the direction you face.",
                          "Drag from a weapon to aim. Release to strike or throw.",
                          "Tap Dash to dodge. Hold it to sprint.", "Use  Open a chest    ·    Burst  Activate a stored power",
                          "Map  View the route    ·    Pause  Open the menu"]

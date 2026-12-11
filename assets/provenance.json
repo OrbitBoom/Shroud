@@ -1,0 +1,1962 @@
+{
+  "groups": {
+    "legacy_art": "Supplied Shroud project art. Original artist and external distribution permission require owner confirmation.",
+    "beta_wash": "New OpenAI image-generation output for Shroud, December 2026. Scaled to 384 by 384 JPEG. No external image input. See docs/BETA_ART_AUDIO.md.",
+    "poses": "Supplied character poses. Original file names and alpha bounds are in assets/characters/new_enemies/manifest.json. Confirm artist permission.",
+    "design": "Supplied Living Ink Figma exports or project derivatives. Check node and hash in assets/living-ink/manifest.json. No independent redistribution licence asserted.",
+    "original_home": "Original Shroud home melody documented at 199f3d1. See assets/audio/ORIGIN.txt.",
+    "synthesis": "Composed or synthesized by tools/compose_audio.py for Shroud. No external recordings or samples.",
+    "type": "Spectral and Source Sans 3, SIL Open Font License. Full notices accompany the font files.",
+    "app_icons": "Project mobile application icons. Include in the owner's visual rights review."
+  },
+  "files": {
+    "assets/audio/arrival.wav": {
+      "group": "synthesis",
+      "sha256": "334bf6da881e733a2fbfafc27cdc7cab2d07450e13311a51feddfc3c6c05b5fd",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 2.08,
+      "peak": 0.6024,
+      "rms": 0.0964
+    },
+    "assets/audio/boss.wav": {
+      "group": "synthesis",
+      "sha256": "7cd114e26f4f8aab6e73568b96e016915dd14eda48a9d08f61c9cb77d96919f6",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 26.4,
+      "peak": 0.4144,
+      "rms": 0.0612
+    },
+    "assets/audio/break_seal.wav": {
+      "group": "synthesis",
+      "sha256": "f01afb670c06ac34f1194edf119b2173de0ee5edee574ddce0a4d6d493f1cd8f",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 1.74,
+      "peak": 0.6244,
+      "rms": 0.0902
+    },
+    "assets/audio/combat.wav": {
+      "group": "synthesis",
+      "sha256": "c63f8b2d5375efde5fe54bb1b5b2f6a351ff16257eb6c128bc0ba93ff363bb73",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 23.04,
+      "peak": 0.4945,
+      "rms": 0.0642
+    },
+    "assets/audio/dash.wav": {
+      "group": "synthesis",
+      "sha256": "1a5b561c12cab03b41800b3ee453a71d0a60f5383f81f5fc1d751060c03dc01c",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 0.23,
+      "peak": 0.348,
+      "rms": 0.0772
+    },
+    "assets/audio/explore.wav": {
+      "group": "synthesis",
+      "sha256": "1da3444f823fd21d3ebc9d048df3e058c9862463ddbb5ea8967be9db04abba14",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 37.44,
+      "peak": 0.346,
+      "rms": 0.0427
+    },
+    "assets/audio/hit.wav": {
+      "group": "synthesis",
+      "sha256": "b93cf50ca313c196731bb9d51afcbc22a984ab9e3c12071bcf924cb61e274089",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 0.21,
+      "peak": 0.4818,
+      "rms": 0.0857
+    },
+    "assets/audio/hurt.wav": {
+      "group": "synthesis",
+      "sha256": "462aa10f7b347b0f7770585a0c50c85602e1d59a1da219c60fe1dc4fc518104f",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 0.25,
+      "peak": 0.5107,
+      "rms": 0.1156
+    },
+    "assets/audio/impact.wav": {
+      "group": "synthesis",
+      "sha256": "0f0d64d88547bd7a13e233930b3d0dd23a05406c489a0eeb4120e3e401d268bd",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 1.57,
+      "peak": 0.5429,
+      "rms": 0.0676
+    },
+    "assets/audio/kindle.wav": {
+      "group": "synthesis",
+      "sha256": "0928141a3151365cf506931403c083624b00efd1969956e444301f3b4c7f4a4a",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 1.91,
+      "peak": 0.4641,
+      "rms": 0.078
+    },
+    "assets/audio/lantern.wav": {
+      "group": "original_home",
+      "sha256": "46b53faf5ce5d864603a5b2c3f4671568a3b0c02de1ed946529715fcd333b66d",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 24.0,
+      "peak": 0.4555,
+      "rms": 0.0898
+    },
+    "assets/audio/navigate.wav": {
+      "group": "synthesis",
+      "sha256": "197e1644c760cace565c6974e97e67c13d7212ae225a50b8733f14c38f135bb7",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 1.485,
+      "peak": 0.3748,
+      "rms": 0.0485
+    },
+    "assets/audio/parry.wav": {
+      "group": "synthesis",
+      "sha256": "17d2e6ea272fd7c8a562dc20fcbd26f07b7743b0f28f0dd1fe097727c50f91c4",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 1.57,
+      "peak": 0.4483,
+      "rms": 0.0565
+    },
+    "assets/audio/relic.wav": {
+      "group": "synthesis",
+      "sha256": "d836c6467154c29c03a0a142ab04f8e651b4078a7e9e2b9fe7710446ce631349",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 2.08,
+      "peak": 0.4773,
+      "rms": 0.0802
+    },
+    "assets/audio/scroll.wav": {
+      "group": "synthesis",
+      "sha256": "24f8ef903be1724274e9dd6c8174a723ca53ec3e09d842caec1f882eb351b623",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 0.32,
+      "peak": 0.4027,
+      "rms": 0.0764
+    },
+    "assets/audio/shrine.wav": {
+      "group": "synthesis",
+      "sha256": "325b0cffe883d3e0aeba030ec8e384edc3bf3046cc034f7a7e29df2cb9c5cf4f",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 2.08,
+      "peak": 0.4288,
+      "rms": 0.0705
+    },
+    "assets/audio/slash.wav": {
+      "group": "synthesis",
+      "sha256": "296c38220626fa65e56e0d538537ca717d850bb91b5c199119029b269222a33d",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 0.19,
+      "peak": 0.4929,
+      "rms": 0.131
+    },
+    "assets/audio/throw.wav": {
+      "group": "synthesis",
+      "sha256": "f31c2a7447d620c65304777862d7aeeb6c8590bebf0f1312560d93d1b622dc48",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 0.14,
+      "peak": 0.5235,
+      "rms": 0.1716
+    },
+    "assets/audio/victory.wav": {
+      "group": "synthesis",
+      "sha256": "fc889e58dd1cf3a70dcf7e5d4aca077ab76bdcd3d0d6b464497a0a87d38c2a9c",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 10.4,
+      "peak": 0.3554,
+      "rms": 0.0442
+    },
+    "assets/audio/warning.wav": {
+      "group": "synthesis",
+      "sha256": "76f9ba8e85c44f0b9c9a564672de04456352c7e3dd56b06551eef98962edb8ac",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 1.57,
+      "peak": 0.4406,
+      "rms": 0.0684
+    },
+    "assets/characters/enemies/enemy_heavy_attack_01.png": {
+      "group": "legacy_art",
+      "sha256": "2a4ff9e66a4d68582583064f157ea15c5945c05b378a59202af2dfd85da0daa5"
+    },
+    "assets/characters/enemies/enemy_heavy_defeated.png": {
+      "group": "legacy_art",
+      "sha256": "84eb5a77f72781a8a11f9d55ecc4076301f6c48db1bb3b5b94904281632af6b8"
+    },
+    "assets/characters/enemies/enemy_heavy_hurt.png": {
+      "group": "legacy_art",
+      "sha256": "74df7fb034d3e6d259175b1520e3687ae5690de031eac6becbfdf818687ec1cd"
+    },
+    "assets/characters/enemies/enemy_heavy_idle.png": {
+      "group": "legacy_art",
+      "sha256": "1e37174d43f95456839f91d3f6b233bc609378ade6728b1f63240255a7af02c2"
+    },
+    "assets/characters/enemies/enemy_heavy_move.png": {
+      "group": "legacy_art",
+      "sha256": "3b3b477d7122843683d6388e902ad9767e47ead0374d9d3fec366c43ae2855f8"
+    },
+    "assets/characters/enemies/enemy_heavy_stagger.png": {
+      "group": "legacy_art",
+      "sha256": "b36f57936a06c3b9f182df253fb0f055d2fb5df47942b99c548326f741361e71"
+    },
+    "assets/characters/enemies/enemy_heavy_windup.png": {
+      "group": "legacy_art",
+      "sha256": "c956b1b7b97f3a34ac21e52c357714fa2cdf7ef5d81943274ee19f347b280533"
+    },
+    "assets/characters/enemies/enemy_ranged_aim.png": {
+      "group": "legacy_art",
+      "sha256": "049184bda0ba80a72c6a8c2b7118b91b5ff1c97db9160e15e97d070fcc16194e"
+    },
+    "assets/characters/enemies/enemy_ranged_defeated.png": {
+      "group": "legacy_art",
+      "sha256": "e3103e00404b6675a1ec80c649112ad69b6d8b7e93d9386c3dc12ca76948ddef"
+    },
+    "assets/characters/enemies/enemy_ranged_fire.png": {
+      "group": "legacy_art",
+      "sha256": "10fc6a5ba83b4230d727d22ad75752c360e65d730b376e71966ce4fe14b8e21c"
+    },
+    "assets/characters/enemies/enemy_ranged_hurt.png": {
+      "group": "legacy_art",
+      "sha256": "66e6afc622087e8432c563e3c6500e36d7668125bf5351321db19b82e786ba2d"
+    },
+    "assets/characters/enemies/enemy_ranged_idle.png": {
+      "group": "legacy_art",
+      "sha256": "a8b1adf2aa59e84bbbf0b91c86c3b45694fead94be22b6b2e62da27bb8a4b310"
+    },
+    "assets/characters/enemies/enemy_ranged_move.png": {
+      "group": "legacy_art",
+      "sha256": "2e11a1478c246dfb9f13d1de89b5352a4f4a6108fabfcf45676379bc4158aa15"
+    },
+    "assets/characters/enemies/enemy_ranged_telegraph.png": {
+      "group": "legacy_art",
+      "sha256": "85f3cd506c0cb411749e443ac9caeff3ed0515452535f02754b1da541bcca6a4"
+    },
+    "assets/characters/enemies/enemy_sword_attack_01.png": {
+      "group": "legacy_art",
+      "sha256": "79c2bd1fa4fb6c0ab14da68dda4e4b2fcd88adb58e7200dd82732b76ad8ad00d"
+    },
+    "assets/characters/enemies/enemy_sword_defeated.png": {
+      "group": "legacy_art",
+      "sha256": "70ef0aa25e21de6f8b43d29303d514c9f600d95b05d654a1efff7d3b5132cb62"
+    },
+    "assets/characters/enemies/enemy_sword_hurt.png": {
+      "group": "legacy_art",
+      "sha256": "b9ce7648e100eaa22631bcfc8539849090902aad553ad2c4d675b6321cc774aa"
+    },
+    "assets/characters/enemies/enemy_sword_idle.png": {
+      "group": "legacy_art",
+      "sha256": "ac41f48011d4215950261ca8c766d39c4a770d6675d8df0244dc3b4677434c07"
+    },
+    "assets/characters/enemies/enemy_sword_move.png": {
+      "group": "legacy_art",
+      "sha256": "ba780f48bdc9be150610910523d20abaa139eb6acf37e87689134a197ad8f08a"
+    },
+    "assets/characters/enemies/enemy_sword_windup.png": {
+      "group": "legacy_art",
+      "sha256": "22b32940ff762b13346beb184f1f6d1ccb1d28638fd6315add80c8400c2b5d17"
+    },
+    "assets/characters/new_enemies/bell/Enemy artwork-1.png": {
+      "group": "poses",
+      "sha256": "b510fccc5774dd3a22c8a6eb3c922a610a9b42860deb623c2d1681fef7da9bf1"
+    },
+    "assets/characters/new_enemies/bell/Enemy artwork-2.png": {
+      "group": "poses",
+      "sha256": "5044c6af37a6718cf5781244263176aa817888cf86ff5fbde467e0a41e967a7e"
+    },
+    "assets/characters/new_enemies/bell/Enemy artwork-3.png": {
+      "group": "poses",
+      "sha256": "67387f1658cf8a9b4b2929a7d43cffe3ff7ed4388d6c5cfee44b7e06e26c286b"
+    },
+    "assets/characters/new_enemies/bell/Enemy artwork-4.png": {
+      "group": "poses",
+      "sha256": "06d1eb9f7032b9dc809d024e0a463b051e5f6e7782b75908f94369b4424e24c8"
+    },
+    "assets/characters/new_enemies/bell/Enemy artwork-5.png": {
+      "group": "poses",
+      "sha256": "ca0285be10d203425dd558bc9e8d09d1d80ad8a3425d5f5f91ee558112a43515"
+    },
+    "assets/characters/new_enemies/bell/Enemy artwork-6.png": {
+      "group": "poses",
+      "sha256": "caa8841c8fb3a79d179a8d0f79fcf0bcc6dfd4922ffd803750ab5e465248d8d5"
+    },
+    "assets/characters/new_enemies/bell/Enemy artwork-7.png": {
+      "group": "poses",
+      "sha256": "fcaa6fbb612f198bef57e948aaba28e092f9364480fd2af3d2440288c8aaa8b8"
+    },
+    "assets/characters/new_enemies/bell/Enemy artwork.png": {
+      "group": "poses",
+      "sha256": "ffefe540c734c68b0cd056e396ee7816f1a6821a159349cd8f2f06dd6b3fe7a3"
+    },
+    "assets/characters/new_enemies/chain/enemy_chain_duelist_chain_attack.png": {
+      "group": "poses",
+      "sha256": "3e920704a5a23af9aa96e4828f88d9cecfddb3530c0d681fa4d04e9f6ffd2d02"
+    },
+    "assets/characters/new_enemies/chain/enemy_chain_duelist_chain_windup.png": {
+      "group": "poses",
+      "sha256": "910ab53ac9e537fa551f65cf4cae328a1eca465eb9c27dc393a4485b0e14cbfd"
+    },
+    "assets/characters/new_enemies/chain/enemy_chain_duelist_defeated.png": {
+      "group": "poses",
+      "sha256": "013046909adc4ecc2804a97c8e989d938c1b9d5e65bd9ec9aeb79d3416f5095b"
+    },
+    "assets/characters/new_enemies/chain/enemy_chain_duelist_hurt.png": {
+      "group": "poses",
+      "sha256": "7d02b38b0dc1f49117ea9845b839dc72a6060c58166c26c50e99751b7a1ca9b9"
+    },
+    "assets/characters/new_enemies/chain/enemy_chain_duelist_idle.png": {
+      "group": "poses",
+      "sha256": "82a7287cf9c71712522b3366ce2720bde30f8e071c1bb9e08d64d06cd39d49c6"
+    },
+    "assets/characters/new_enemies/chain/enemy_chain_duelist_interrupted.png": {
+      "group": "poses",
+      "sha256": "57afa525bdd755524f5cbeefd74a859c9cdbe53df96ed62998a6cecc8a290cc0"
+    },
+    "assets/characters/new_enemies/chain/enemy_chain_duelist_move.png": {
+      "group": "poses",
+      "sha256": "a3d43792c8c19d97babfe5e6f7ae27f058b9afc85caf980efe0440968d676a6e"
+    },
+    "assets/characters/new_enemies/chain/enemy_chain_duelist_recovery.png": {
+      "group": "poses",
+      "sha256": "0cc2619f75c8ae308702ce11a50238267a40c2820f082367af0cb4004bd36852"
+    },
+    "assets/characters/new_enemies/iron/Enemy artwork-1.png": {
+      "group": "poses",
+      "sha256": "b4a7f056d5114c0c1f7a92008b6b396f273f214d551639613138183fc57a2876"
+    },
+    "assets/characters/new_enemies/iron/Enemy artwork-2.png": {
+      "group": "poses",
+      "sha256": "94c3be2c882a002bb94dc42cf3b8c9f711ea41b5b419f4abe09d4c13740f8210"
+    },
+    "assets/characters/new_enemies/iron/Enemy artwork-3.png": {
+      "group": "poses",
+      "sha256": "4f59a3dfef0e2ffec0cc141595979d56200193577c48e56ed5bc5aaee25cad5b"
+    },
+    "assets/characters/new_enemies/iron/Enemy artwork-4.png": {
+      "group": "poses",
+      "sha256": "3cc2388df81e260876496311af1605f148d4dac75731ac545428e6baee3e022d"
+    },
+    "assets/characters/new_enemies/iron/Enemy artwork-5.png": {
+      "group": "poses",
+      "sha256": "934421ce5bb4c88f3c690a51b77f9cb6042c091f9679d81b4371053437ed62cd"
+    },
+    "assets/characters/new_enemies/iron/Enemy artwork-6.png": {
+      "group": "poses",
+      "sha256": "b7d7440806756a621751f7533d6091d919c4648007c2ca432d21dcd4e6963278"
+    },
+    "assets/characters/new_enemies/iron/Enemy artwork-7.png": {
+      "group": "poses",
+      "sha256": "bc503caac8e471b1e9f8cb965577c0daa5c22a405001e382a3c79f24c9286870"
+    },
+    "assets/characters/new_enemies/iron/Enemy artwork.png": {
+      "group": "poses",
+      "sha256": "4b3b4df1c5f0d623d14336e195587c3541c4f2a18fd7d633a40446e510fcc125"
+    },
+    "assets/characters/new_enemies/thorn/Enemy artwork-1.png": {
+      "group": "poses",
+      "sha256": "b43314be312e05805c6e032cafabd67de4287de54b4dfb8aad2e0d0dc31052c1"
+    },
+    "assets/characters/new_enemies/thorn/Enemy artwork-2.png": {
+      "group": "poses",
+      "sha256": "78447cc17dd02cff69f3376711b336ec3bfeb6b27f5b1f14f15f392091033fce"
+    },
+    "assets/characters/new_enemies/thorn/Enemy artwork-3.png": {
+      "group": "poses",
+      "sha256": "8e1742c80ef0c64a15a14b9f017441453d67c0abdcf56272e73360a011a93c3d"
+    },
+    "assets/characters/new_enemies/thorn/Enemy artwork-4.png": {
+      "group": "poses",
+      "sha256": "6668edade828e5ef688c11e3a70eacd57e6f2313655579368ea8c4942294d3b2"
+    },
+    "assets/characters/new_enemies/thorn/Enemy artwork-5.png": {
+      "group": "poses",
+      "sha256": "b5af32bc1d9957f2acbf42395338b81a59a0e99749517af1ef38d4edf06d747f"
+    },
+    "assets/characters/new_enemies/thorn/Enemy artwork-6.png": {
+      "group": "poses",
+      "sha256": "7cf78e2b2aafe2f008e2514c2e902115893c197982a1e54b5b73dd2ef53f810d"
+    },
+    "assets/characters/new_enemies/thorn/Enemy artwork-7.png": {
+      "group": "poses",
+      "sha256": "6436d5673bc03ece64cfd3b2156d74dccbac9dbf43bdd4e4a64774aee95b4bac"
+    },
+    "assets/characters/new_enemies/thorn/Enemy artwork.png": {
+      "group": "poses",
+      "sha256": "fdcac51953dcf652e1bec810c7c89948fec99463b1d2ab4281de1317a06990c5"
+    },
+    "assets/characters/player/east/dash/ninja_east_dash_01.png": {
+      "group": "legacy_art",
+      "sha256": "377d403bcb9177fb5b7c532565b08dff733b6aa2c9d44f7e37dcc4bf1cc5e708"
+    },
+    "assets/characters/player/east/dash/ninja_east_dash_02.png": {
+      "group": "legacy_art",
+      "sha256": "1fa2b01476ad44babac91926fff578c65502e1b2308c7755dffad16c16a64b68"
+    },
+    "assets/characters/player/east/dash/ninja_east_dash_03.png": {
+      "group": "legacy_art",
+      "sha256": "4cdfe8eb3f33d5c827f61830fafe440c8b3a61f1899a05ec8ea22f35be7865a4"
+    },
+    "assets/characters/player/east/dash/ninja_east_dash_04.png": {
+      "group": "legacy_art",
+      "sha256": "f36871357b993659aa0654c11d985d52b64e32090d8391cb6ea7a99b5db8794b"
+    },
+    "assets/characters/player/east/idle/ninja_east_idle_01.png": {
+      "group": "legacy_art",
+      "sha256": "1e87c082441aaf40191ce7176f47018f98596000942ce502076c11b737b6a851"
+    },
+    "assets/characters/player/east/idle/ninja_east_idle_02.png": {
+      "group": "legacy_art",
+      "sha256": "6cfd7e39119fac5e49b15c6b58d4a0a6f4e7f9f5cf84623b2faa54f0a54518ff"
+    },
+    "assets/characters/player/east/idle/ninja_east_idle_03.png": {
+      "group": "legacy_art",
+      "sha256": "1e87c082441aaf40191ce7176f47018f98596000942ce502076c11b737b6a851"
+    },
+    "assets/characters/player/east/idle/ninja_east_idle_04.png": {
+      "group": "legacy_art",
+      "sha256": "5d682a869e13fc3e41968d47c84aa9966b706fed7999ad35d4572237f9613ab3"
+    },
+    "assets/characters/player/east/run/ninja_east_run_01.png": {
+      "group": "legacy_art",
+      "sha256": "0ed8229bb3b8c80da4db2bb8981a06fad3dbc5a4a6a409182f8297133779546b"
+    },
+    "assets/characters/player/east/run/ninja_east_run_02.png": {
+      "group": "legacy_art",
+      "sha256": "7eedbabba40c9acfbbd7b5eaa6c0e6284b59973703e2ddc25d94ee7e99e6be20"
+    },
+    "assets/characters/player/east/run/ninja_east_run_03.png": {
+      "group": "legacy_art",
+      "sha256": "cc1d16dc034a74cef2c83a81a4e6fdac131073d71bb96fabdb7a5e57835a4f61"
+    },
+    "assets/characters/player/east/run/ninja_east_run_04.png": {
+      "group": "legacy_art",
+      "sha256": "ff38c4e3c75facaa776854ca245ab70b26fd7cf8a8933220d0f4c68010eee30c"
+    },
+    "assets/characters/player/east/run/ninja_east_run_05.png": {
+      "group": "legacy_art",
+      "sha256": "c26e6f45b1d4837a04acc63b63736eb71a640215b148ba675e4ec67145111f0f"
+    },
+    "assets/characters/player/east/run/ninja_east_run_06.png": {
+      "group": "legacy_art",
+      "sha256": "d9472b74d25c6d80fe8bfa11b7c07a95b779ee6f5de0caf66a31d8951ce2ac0e"
+    },
+    "assets/characters/player/east/slash/ninja_east_slash_01.png": {
+      "group": "legacy_art",
+      "sha256": "d78c3b111e9ba941628b1184cf059f372c1e20ac838bad3cc2b65dce2bc640be"
+    },
+    "assets/characters/player/east/slash/ninja_east_slash_02.png": {
+      "group": "legacy_art",
+      "sha256": "a2a593db00506545f041aed7f40548c94805b8221e26bb0ee49c81a04019cc3b"
+    },
+    "assets/characters/player/east/slash/ninja_east_slash_03.png": {
+      "group": "legacy_art",
+      "sha256": "c8279f134f0ec13b183492f6371b469740a1bca595c4a4fe45fcc4adb4c5512b"
+    },
+    "assets/characters/player/east/slash/ninja_east_slash_04.png": {
+      "group": "legacy_art",
+      "sha256": "ddf78ea4f8570e2a3376a1f219d2421143da334324e6d775a223bc86cfcfcf7b"
+    },
+    "assets/characters/player/east/slash/ninja_east_slash_05.png": {
+      "group": "legacy_art",
+      "sha256": "d438049ca5498074c444740fbbab3490a13757fc6765c9afdd00e50e6bc6faca"
+    },
+    "assets/characters/player/east/throw/ninja_east_throw_01.png": {
+      "group": "legacy_art",
+      "sha256": "4b658503bedcd7d4864c815fcf384855c8f3dd278ed43498c959da15eea9f466"
+    },
+    "assets/characters/player/east/throw/ninja_east_throw_02.png": {
+      "group": "legacy_art",
+      "sha256": "dc689c624623f5cd0a2d8a8cd64fef8ddc1818b2bd5e6585f6c9a7f5679ed088"
+    },
+    "assets/characters/player/east/throw/ninja_east_throw_03.png": {
+      "group": "legacy_art",
+      "sha256": "e5d21be1da9121df316ff9d7e0cac53b1e38cc54f9a37bd65506e813b51fb224"
+    },
+    "assets/characters/player/east/throw/ninja_east_throw_04.png": {
+      "group": "legacy_art",
+      "sha256": "3e6e856fce8f2d75b5eac15e9e30b85e9400ae1d5f1ddd3a14af944a25f34270"
+    },
+    "assets/characters/player/east/throw/ninja_east_throw_05.png": {
+      "group": "legacy_art",
+      "sha256": "1e87c082441aaf40191ce7176f47018f98596000942ce502076c11b737b6a851"
+    },
+    "assets/characters/player/ninja_shuriken.png": {
+      "group": "legacy_art",
+      "sha256": "638badd0ebbe37c284f140544388704206e7952d6efe96520ca68f6fb47d45a2"
+    },
+    "assets/characters/player/north/dash/ninja_north_dash_01.png": {
+      "group": "legacy_art",
+      "sha256": "0c1c95188d1a13a9178e1ce64014ce098fd681ba241552fee3479fc8890a2cb1"
+    },
+    "assets/characters/player/north/dash/ninja_north_dash_02.png": {
+      "group": "legacy_art",
+      "sha256": "db8474a8ecd1479101f76b04da6019127c285984ec205f4f0d3ba2ac09d7d72e"
+    },
+    "assets/characters/player/north/dash/ninja_north_dash_03.png": {
+      "group": "legacy_art",
+      "sha256": "b67bde15487440ca3552eddc1843ae8863662c2843973789ec137d7f9e5cb57b"
+    },
+    "assets/characters/player/north/dash/ninja_north_dash_04.png": {
+      "group": "legacy_art",
+      "sha256": "f1bad6cea5ef457c22366fc19001230aa0987153a0f245b61358f01527f23c17"
+    },
+    "assets/characters/player/north/idle/ninja_north_idle_01.png": {
+      "group": "legacy_art",
+      "sha256": "34c8b60e4987040e52b4e702e8b6c4e4ff4bddd8cf64cd304aefaefacb767f17"
+    },
+    "assets/characters/player/north/idle/ninja_north_idle_02.png": {
+      "group": "legacy_art",
+      "sha256": "07d78a5d3548b37c27c41b9e020070fe44b53cb4a641844e800f2d6d3ef87466"
+    },
+    "assets/characters/player/north/idle/ninja_north_idle_03.png": {
+      "group": "legacy_art",
+      "sha256": "34c8b60e4987040e52b4e702e8b6c4e4ff4bddd8cf64cd304aefaefacb767f17"
+    },
+    "assets/characters/player/north/idle/ninja_north_idle_04.png": {
+      "group": "legacy_art",
+      "sha256": "d939df56d2e400facc96ae6e16e1c23e56238145e936a2f3d7a54ed9e7332f11"
+    },
+    "assets/characters/player/north/run/ninja_north_run_01.png": {
+      "group": "legacy_art",
+      "sha256": "a2460ad9b8e31064441eb887f71495fc80b9a7fdf7d7bea1b0b47de02d9dcde6"
+    },
+    "assets/characters/player/north/run/ninja_north_run_02.png": {
+      "group": "legacy_art",
+      "sha256": "ca764317f141f664f08f77673d7baf7838702c23e6d01226bf503cc4b0435081"
+    },
+    "assets/characters/player/north/run/ninja_north_run_03.png": {
+      "group": "legacy_art",
+      "sha256": "66b0318d9e265b7945652d02a307e1fb4134c41ed4621b7a53ec252f304dc380"
+    },
+    "assets/characters/player/north/run/ninja_north_run_04.png": {
+      "group": "legacy_art",
+      "sha256": "cb9d3fa230452a5b89077c9dbdb30f52400b5fd1476039c713127a37d718f1e7"
+    },
+    "assets/characters/player/north/run/ninja_north_run_05.png": {
+      "group": "legacy_art",
+      "sha256": "4e4872bdfec3720f478cdfb52bff6cc340991fd0688435a2604e09e667d3cfc5"
+    },
+    "assets/characters/player/north/run/ninja_north_run_06.png": {
+      "group": "legacy_art",
+      "sha256": "72d8e321d2c624f17f424e5917ec006569054aeeac190cac52cad22427e67eca"
+    },
+    "assets/characters/player/north/slash/ninja_north_slash_01.png": {
+      "group": "legacy_art",
+      "sha256": "5e010ab835a5ecc6fbe9bdda2acd2de4762c95e22452245e361fee1d135a74da"
+    },
+    "assets/characters/player/north/slash/ninja_north_slash_02.png": {
+      "group": "legacy_art",
+      "sha256": "edfcdc1b7b5e12cca687be301fe1ad825967b855c3f988a6e2b30437bafe02cd"
+    },
+    "assets/characters/player/north/slash/ninja_north_slash_03.png": {
+      "group": "legacy_art",
+      "sha256": "ad3b9863c055d94cd378e8c1d1355355e06551454268aa51ea3465ec4efc62e1"
+    },
+    "assets/characters/player/north/slash/ninja_north_slash_04.png": {
+      "group": "legacy_art",
+      "sha256": "efeead67ca3b08642e835b93566c6d75d8a78c252007315859f3e84467c82e49"
+    },
+    "assets/characters/player/north/slash/ninja_north_slash_05.png": {
+      "group": "legacy_art",
+      "sha256": "605588f9fd66e71be0961797257b164aefd090a5dbf34ab3f69c6027d70c07af"
+    },
+    "assets/characters/player/north/throw/ninja_north_throw_01.png": {
+      "group": "legacy_art",
+      "sha256": "e5c33744f55ab6b5217048eda84efdd16e1d3d245800c8e98597667859d5a628"
+    },
+    "assets/characters/player/north/throw/ninja_north_throw_02.png": {
+      "group": "legacy_art",
+      "sha256": "edb8fa1a3b0b47cdcdb0e0c3baa4c417dc6a560850823b87fb32b0ca7a9f5daa"
+    },
+    "assets/characters/player/north/throw/ninja_north_throw_03.png": {
+      "group": "legacy_art",
+      "sha256": "398a99e1153f862382a208ba99002533a416ed72c2d36ebbf9c707717986903e"
+    },
+    "assets/characters/player/north/throw/ninja_north_throw_04.png": {
+      "group": "legacy_art",
+      "sha256": "a93a14bbf36260db073e8a683d7288621882186f092bcd53543e8e34875584b4"
+    },
+    "assets/characters/player/north/throw/ninja_north_throw_05.png": {
+      "group": "legacy_art",
+      "sha256": "34c8b60e4987040e52b4e702e8b6c4e4ff4bddd8cf64cd304aefaefacb767f17"
+    },
+    "assets/characters/player/south/dash/ninja_south_dash_01.png": {
+      "group": "legacy_art",
+      "sha256": "a022b4137f511281f023802a1d589a9f877e05698b3bde33b2b9f9e9e0aa9613"
+    },
+    "assets/characters/player/south/dash/ninja_south_dash_02.png": {
+      "group": "legacy_art",
+      "sha256": "5d0fdc66dc249c3754d592a7bcf1d69eec413dd58c4095a833e8c750a0b55836"
+    },
+    "assets/characters/player/south/dash/ninja_south_dash_03.png": {
+      "group": "legacy_art",
+      "sha256": "5ac42897231e1b40bfd23deee5ec81b7a1c9ed03be640efa55016a946c6f5b27"
+    },
+    "assets/characters/player/south/dash/ninja_south_dash_04.png": {
+      "group": "legacy_art",
+      "sha256": "15c93f3fbcd2a57642f6ce438b12257f7d05b12daf18849d9ec1d52b8de40b69"
+    },
+    "assets/characters/player/south/idle/ninja_south_idle_01.png": {
+      "group": "legacy_art",
+      "sha256": "f4bfad142c4dbb7ac606d05b57bced13a76bcfaae52967963a08491b0360940c"
+    },
+    "assets/characters/player/south/idle/ninja_south_idle_02.png": {
+      "group": "legacy_art",
+      "sha256": "bb51f3f98ceaf71f461a26cb0c31b7cb123e571ea3348dd3f1335ecf0bf640d8"
+    },
+    "assets/characters/player/south/idle/ninja_south_idle_03.png": {
+      "group": "legacy_art",
+      "sha256": "f4bfad142c4dbb7ac606d05b57bced13a76bcfaae52967963a08491b0360940c"
+    },
+    "assets/characters/player/south/idle/ninja_south_idle_04.png": {
+      "group": "legacy_art",
+      "sha256": "2c8b1739ea7071105adab51f3f564f08457a97a189783484df8e2baa24d98831"
+    },
+    "assets/characters/player/south/run/ninja_south_run_01 (1).png": {
+      "group": "legacy_art",
+      "sha256": "8c765dec4f80ad248fa3e2842c8bc9684f4c6e02f8cb1f37fe56b1595ce2bc6b"
+    },
+    "assets/characters/player/south/run/ninja_south_run_02.png": {
+      "group": "legacy_art",
+      "sha256": "11cba5c50480edff965a41d0bec0045bcb90a5e51718fc1a49ca09467d7e98b5"
+    },
+    "assets/characters/player/south/run/ninja_south_run_03.png": {
+      "group": "legacy_art",
+      "sha256": "436bff4774e863bc3513487cfed878606f704069bb9a45777b20f3ffd7d6269f"
+    },
+    "assets/characters/player/south/run/ninja_south_run_04.png": {
+      "group": "legacy_art",
+      "sha256": "515160010a8a6d37d383fa93c6fda83f5486c1fdd3e4ae98778d625d40326368"
+    },
+    "assets/characters/player/south/run/ninja_south_run_05.png": {
+      "group": "legacy_art",
+      "sha256": "48bbb5b588bf926962f31422b8dade92f938f6fb63e922f32e08180238f0be64"
+    },
+    "assets/characters/player/south/slash/ninja_south_slash_01.png": {
+      "group": "legacy_art",
+      "sha256": "b94c96101b20af5e38d6ba74af440b102ccef303d7cfa837efc74d4c5e62469c"
+    },
+    "assets/characters/player/south/slash/ninja_south_slash_02.png": {
+      "group": "legacy_art",
+      "sha256": "94950c6bbce361e4fcaa6452a7845302b87c3a9f4eaf0272266a90fa305d0160"
+    },
+    "assets/characters/player/south/slash/ninja_south_slash_03.png": {
+      "group": "legacy_art",
+      "sha256": "aa33af5d36e9524ab4ea220e18ade1f57d1159b58ea8f9099fbe0d2725275553"
+    },
+    "assets/characters/player/south/slash/ninja_south_slash_04.png": {
+      "group": "legacy_art",
+      "sha256": "80ce1413d72fbbef0bd49c665d8e396cc235567c314117c853c373512d6f3601"
+    },
+    "assets/characters/player/south/slash/ninja_south_slash_05.png": {
+      "group": "legacy_art",
+      "sha256": "caebeeca12e421184dae9eefc243924fd3d38d0f4101b8afabbe4eecd62cd3c6"
+    },
+    "assets/characters/player/south/throw/ninja_south_throw_01.png": {
+      "group": "legacy_art",
+      "sha256": "29a69455b18d378675ad0ef8ed8fa45278446b061ea07f73ef6dfc6116cfb9f7"
+    },
+    "assets/characters/player/south/throw/ninja_south_throw_02.png": {
+      "group": "legacy_art",
+      "sha256": "5c652219b2fe0e199ad91a6870be9b69e859e249414a9e5c6a813166328c5edf"
+    },
+    "assets/characters/player/south/throw/ninja_south_throw_03.png": {
+      "group": "legacy_art",
+      "sha256": "aca0d55e7f6390f142e0cdbe2a8e3c46d6d2c1094b61715d035a6ce769021c7b"
+    },
+    "assets/characters/player/south/throw/ninja_south_throw_04.png": {
+      "group": "legacy_art",
+      "sha256": "a41c4872c0b16121fbed751ca2d68f2a02b2c8f7cfdaedf45ba2bec83f28b374"
+    },
+    "assets/characters/player/south/throw/ninja_south_throw_05.png": {
+      "group": "legacy_art",
+      "sha256": "f4bfad142c4dbb7ac606d05b57bced13a76bcfaae52967963a08491b0360940c"
+    },
+    "assets/characters/player/west/dash/ninja_west_dash_01.png": {
+      "group": "legacy_art",
+      "sha256": "0ef0b21ee67cc325ea31300f0c6e7eefd86b588229d2d6f11e0c543419e7e7f3"
+    },
+    "assets/characters/player/west/dash/ninja_west_dash_02.png": {
+      "group": "legacy_art",
+      "sha256": "e4c55c17f1b2838387710e41c6ddcb734cc7b11bdbaf043c1aa22945b67114d6"
+    },
+    "assets/characters/player/west/dash/ninja_west_dash_03.png": {
+      "group": "legacy_art",
+      "sha256": "d0a07d9f0bcd62d865d9360a081f1dae392ee9a0820e957eff50640394fe1f32"
+    },
+    "assets/characters/player/west/dash/ninja_west_dash_04.png": {
+      "group": "legacy_art",
+      "sha256": "e57331a429e75c96fac10e8c6eba7e4f1e0af279285e0bdc450e70ca10b9cc7a"
+    },
+    "assets/characters/player/west/idle/ninja_west_idle_01.png": {
+      "group": "legacy_art",
+      "sha256": "e8c648d3f866398cfd9bad33248b13daec386e4345ac1058c289efd4c40182fd"
+    },
+    "assets/characters/player/west/idle/ninja_west_idle_02.png": {
+      "group": "legacy_art",
+      "sha256": "1574fb0af0e7f9e3778735106008fcca6e42412df3fa4d56e95b7e4c6b4cf978"
+    },
+    "assets/characters/player/west/idle/ninja_west_idle_03.png": {
+      "group": "legacy_art",
+      "sha256": "e8c648d3f866398cfd9bad33248b13daec386e4345ac1058c289efd4c40182fd"
+    },
+    "assets/characters/player/west/idle/ninja_west_idle_04.png": {
+      "group": "legacy_art",
+      "sha256": "263366fe17af0767e10c90d37e33fe92e227a8c981605c5c4939ed6673e74755"
+    },
+    "assets/characters/player/west/run/ninja_west_run_01.png": {
+      "group": "legacy_art",
+      "sha256": "c48ca82f70dc389a8d196429d8bcabad5aa4deffa241924011a262567acf104e"
+    },
+    "assets/characters/player/west/run/ninja_west_run_02.png": {
+      "group": "legacy_art",
+      "sha256": "bfc0e080bd09c0d0fbd2a26af0c469fb190555e035fbde6da40aef0a486951bd"
+    },
+    "assets/characters/player/west/run/ninja_west_run_03.png": {
+      "group": "legacy_art",
+      "sha256": "12e06a9876325469b09218c50706aefca3f94a57465920ca731ecc351d89a319"
+    },
+    "assets/characters/player/west/run/ninja_west_run_04.png": {
+      "group": "legacy_art",
+      "sha256": "8f9bfc2e6183e75fcd5fb43890ab76b9a897add26374fc177f734c6bafc0cf80"
+    },
+    "assets/characters/player/west/run/ninja_west_run_05.png": {
+      "group": "legacy_art",
+      "sha256": "6519c86dc74dfe2f4a9871239b2078e3d474a92907a0dedc41a8489e82a05b41"
+    },
+    "assets/characters/player/west/slash/ninja_west_slash_01.png": {
+      "group": "legacy_art",
+      "sha256": "e6ad4b8533b37ee279e9c2eb8c6e5a7568f6c868035c53b8ec5d012e013cb9c8"
+    },
+    "assets/characters/player/west/slash/ninja_west_slash_02.png": {
+      "group": "legacy_art",
+      "sha256": "e92863f92220a0f7e6b6c597cd204f53aa1591be8890cbf062680c5425403df2"
+    },
+    "assets/characters/player/west/slash/ninja_west_slash_03.png": {
+      "group": "legacy_art",
+      "sha256": "24f3bf9d45517d5ab6c328e008d62ea1a713712695c629e5fa38c851c32b0b18"
+    },
+    "assets/characters/player/west/slash/ninja_west_slash_04.png": {
+      "group": "legacy_art",
+      "sha256": "593ec97d7122ac454e7454b7ee7d10abc682307baa67df2bbfa8af0a823a6969"
+    },
+    "assets/characters/player/west/slash/ninja_west_slash_05.png": {
+      "group": "legacy_art",
+      "sha256": "e73a5550654f09093df7c37891dd8fa1fa1f8b813b109a3c943a463ee10bfa35"
+    },
+    "assets/characters/player/west/throw/ninja_west_throw_01.png": {
+      "group": "legacy_art",
+      "sha256": "e707fa221d5557c49cdc8058a0f059680f63c67174545416fe4efc2204fc631d"
+    },
+    "assets/characters/player/west/throw/ninja_west_throw_02.png": {
+      "group": "legacy_art",
+      "sha256": "cc706242b9093676941c148d1bbb7bf000f4bc40814a981180ed31f7bbcfac83"
+    },
+    "assets/characters/player/west/throw/ninja_west_throw_03.png": {
+      "group": "legacy_art",
+      "sha256": "611a7346353237517f313c754bbe552237dc42bdd1b142ed49a7e07fffa334a1"
+    },
+    "assets/characters/player/west/throw/ninja_west_throw_04.png": {
+      "group": "legacy_art",
+      "sha256": "56eaa98e386dfc7b2c1b6632ad5f3d042d5212962c4c000d8fafb1470e5c5d3f"
+    },
+    "assets/characters/player/west/throw/ninja_west_throw_05.png": {
+      "group": "legacy_art",
+      "sha256": "e8c648d3f866398cfd9bad33248b13daec386e4345ac1058c289efd4c40182fd"
+    },
+    "assets/characters/shadow_echo/shadow_echo_activation_01.png": {
+      "group": "legacy_art",
+      "sha256": "a1eeefdc4acbcf87877b0875781240c605764f2cdc49900fc99d73f5621856e2"
+    },
+    "assets/characters/shadow_echo/shadow_echo_activation_trace_01.png": {
+      "group": "legacy_art",
+      "sha256": "69e0db5ea9e007869ab217a1c200c757009266a837b8479185ad198e6bc4d7dc"
+    },
+    "assets/characters/shadow_echo/shadow_echo_fade_01.png": {
+      "group": "legacy_art",
+      "sha256": "78f1502e4dec27e54e100cdb3fb6623c710d513e68b8a189b8806fd86d83e2a5"
+    },
+    "assets/characters/shadow_echo/shadow_echo_fade_trace_01.png": {
+      "group": "legacy_art",
+      "sha256": "81d20d2bf9420bcd64326c69241b45bb29eafc3f4d43d81fade2c65ff778d528"
+    },
+    "assets/characters/shadow_echo/shadow_echo_idle_01.png": {
+      "group": "legacy_art",
+      "sha256": "87295b3bae0cbcb77f9e9e0bda3d450f2247a69c40b84e1a61c5b2a362f3f0c1"
+    },
+    "assets/characters/shadow_echo/shadow_echo_shuriken_01.png": {
+      "group": "legacy_art",
+      "sha256": "4ec6e5405719e53923e1de978a1b000c1fb60048b296c4d6e4b1083b3c07e9b3"
+    },
+    "assets/characters/shadow_echo/shadow_echo_shuriken_trace_01.png": {
+      "group": "legacy_art",
+      "sha256": "b0e5d206d8e8874d680fb6dcfa413baaa9c963f41d1d362f3c907772ccac49e8"
+    },
+    "assets/characters/shadow_echo/shadow_echo_slash_01.png": {
+      "group": "legacy_art",
+      "sha256": "0fc802ed3d3824e7f940dc99a77edb7399cd0bcc1717b7048d42cb8fc33cc8d9"
+    },
+    "assets/characters/shadow_echo/shadow_echo_slash_trace_01.png": {
+      "group": "legacy_art",
+      "sha256": "066b79fa28e21f2d69b70dcdc07e1ad89187fd37ac5857714b67ba5b3539a589"
+    },
+    "assets/effects/combat/fx_dash_01.png": {
+      "group": "legacy_art",
+      "sha256": "4e585de3c3181dbc3180ba3a496cd24113a21f0cceec83d412218d62158e1775"
+    },
+    "assets/effects/combat/fx_dash_02.png": {
+      "group": "legacy_art",
+      "sha256": "0c34a43327bbb439ee5ca0037e1472e5a17506ffcd1d0855534a1cf609999208"
+    },
+    "assets/effects/combat/fx_dash_03.png": {
+      "group": "legacy_art",
+      "sha256": "0c6502ce3bc98866a2b4420fb98c99f8b3956e222aaf747e2c6a1b1f4aa9f51f"
+    },
+    "assets/effects/combat/fx_defeat_01.png": {
+      "group": "legacy_art",
+      "sha256": "40ef8d48e8ee2f393d8ac37f5e5f3a8b7dcd499dcb7b5fe96fb256f0f1c00227"
+    },
+    "assets/effects/combat/fx_defeat_02.png": {
+      "group": "legacy_art",
+      "sha256": "831a648268d57d543c69926ff32643582e3053b4fc2127c8c30eba435dba1047"
+    },
+    "assets/effects/combat/fx_defeat_03.png": {
+      "group": "legacy_art",
+      "sha256": "807375ef8d336895e271088dcc531ac35d610ed663fb2c5656ba2375ba5d5053"
+    },
+    "assets/effects/combat/fx_deflect_01.png": {
+      "group": "legacy_art",
+      "sha256": "314d1b87845cf09418b2cb0171d887333b80034ed589cc770695805bf6e73c2f"
+    },
+    "assets/effects/combat/fx_deflect_02.png": {
+      "group": "legacy_art",
+      "sha256": "249a0d16fb2273785ac954eea83573fe2961d7fc3acf1487b87949e0e519dd95"
+    },
+    "assets/effects/combat/fx_deflect_03.png": {
+      "group": "legacy_art",
+      "sha256": "d2e95ec579e3a4b8f9b9099aca6ac404cc3e09648c255f60c6fe752fbb323681"
+    },
+    "assets/effects/combat/fx_echo_activation_01.png": {
+      "group": "legacy_art",
+      "sha256": "a228a2cb73651c59c27ff3252b10da035bd7d4b4dab7c618288415c6e39ea851"
+    },
+    "assets/effects/combat/fx_echo_activation_02.png": {
+      "group": "legacy_art",
+      "sha256": "69e0db5ea9e007869ab217a1c200c757009266a837b8479185ad198e6bc4d7dc"
+    },
+    "assets/effects/combat/fx_echo_activation_03.png": {
+      "group": "legacy_art",
+      "sha256": "e03462da7a0281ebc313aa2e9dd3a6ac5be03d46ede35bf516f36d327f8497e5"
+    },
+    "assets/effects/combat/fx_echo_spawn_01.png": {
+      "group": "legacy_art",
+      "sha256": "6fa37bd8ad58c0a461e61a3813180fb09d5e119286a9ffb0a8d46139abdb3b4d"
+    },
+    "assets/effects/combat/fx_echo_spawn_02.png": {
+      "group": "legacy_art",
+      "sha256": "22437965a3f00832adc00f21a95ce61d8f74de236e1fa99d64b7fd8cd77c1fdd"
+    },
+    "assets/effects/combat/fx_echo_spawn_03.png": {
+      "group": "legacy_art",
+      "sha256": "7a96efc828a53e4004d8ab921959ef16ba6256a352a8ebd4b66bcb8c34f053d0"
+    },
+    "assets/effects/combat/fx_hit_01.png": {
+      "group": "legacy_art",
+      "sha256": "49b0d07a02f2b69e1142d8b559dadb50404a66999774280be0b3ad6a5ba9e171"
+    },
+    "assets/effects/combat/fx_hit_02.png": {
+      "group": "legacy_art",
+      "sha256": "6038ab36dd4ace130be1ebbbc97d71ea7804772728be232304f32c528d671ee9"
+    },
+    "assets/effects/combat/fx_hit_03.png": {
+      "group": "legacy_art",
+      "sha256": "a5066503e3190679644f4e594607089cc099947119a5e50b1c8201d663d85f2a"
+    },
+    "assets/effects/combat/fx_impact_dust_01.png": {
+      "group": "legacy_art",
+      "sha256": "656ddc3d49dff3c4e07dcf06ca40bf73bc788777ebdf8c95b5628480ad7f1f3c"
+    },
+    "assets/effects/combat/fx_impact_dust_02.png": {
+      "group": "legacy_art",
+      "sha256": "a5db222ae3e060c7c2e483d9fad00a2d3bb45ab299203492e3dd147ea9975496"
+    },
+    "assets/effects/combat/fx_impact_dust_03.png": {
+      "group": "legacy_art",
+      "sha256": "e1b12bdad505ec6e52f7b52d227eaf6b8cfac45a59e159973f0bdf5e32ed63b4"
+    },
+    "assets/effects/combat/fx_movement_dust_01.png": {
+      "group": "legacy_art",
+      "sha256": "03c68e7be599f1673bb2839cab15923925105d12f8090789ccc10d1d9bc0d629"
+    },
+    "assets/effects/combat/fx_movement_dust_02.png": {
+      "group": "legacy_art",
+      "sha256": "971e977e3426deb33caca3947e5c163a0cdf423e8e5a5a337b584d38b854e87e"
+    },
+    "assets/effects/combat/fx_movement_dust_03.png": {
+      "group": "legacy_art",
+      "sha256": "a284e3e2497470f00439fed9946d9bb3c320a35c835bdcbb60f29b0dbff1a1b5"
+    },
+    "assets/effects/combat/fx_projectile_deflect_01.png": {
+      "group": "legacy_art",
+      "sha256": "0e05b151232a423bcd1385fa25f8ff1d4b8714597116f6dc89fffd1641d7a31d"
+    },
+    "assets/effects/combat/fx_projectile_deflect_02.png": {
+      "group": "legacy_art",
+      "sha256": "3f432587891a77b4ed0468584ba6c1b8f490c6309767ee385e3108696199590c"
+    },
+    "assets/effects/combat/fx_projectile_deflect_03.png": {
+      "group": "legacy_art",
+      "sha256": "76a54789d0938f3b26ec8a50298b0f042afe5cbddecd13270fae3f55b2732f33"
+    },
+    "assets/effects/combat/fx_slash_01.png": {
+      "group": "legacy_art",
+      "sha256": "4733b3c20d085e900087af509649d093d8408aad58fef6abef68d2df21a28d69"
+    },
+    "assets/effects/combat/fx_slash_02.png": {
+      "group": "legacy_art",
+      "sha256": "d0e1a54c4cce7bc97aab107cee45dca467ce3553f52f732cb5bbe423b709724b"
+    },
+    "assets/effects/combat/fx_slash_03.png": {
+      "group": "legacy_art",
+      "sha256": "c2bb8a0ef4d09294da09a98ea2c5d0e3f93c4b13dfcecc9da239a616848dc51e"
+    },
+    "assets/effects/combat/projectile_echo_shuriken_01.png": {
+      "group": "legacy_art",
+      "sha256": "e4cb1c8b4cb5c69ae24916fe0e877bb8750616ea8d40a90637b3bfd3eba8a623"
+    },
+    "assets/effects/combat/projectile_gold_arrow_01.png": {
+      "group": "legacy_art",
+      "sha256": "33f92166fcaa9df82e90a9210583cfbb14dd527084b8846322341d059af8cc5d"
+    },
+    "assets/environments/autumn/env_autumn_bridge_01.png": {
+      "group": "legacy_art",
+      "sha256": "9e0e65943de19d70bfb2f15f762852aec714b2ab95b9c16e64d89d32b0a13356"
+    },
+    "assets/environments/autumn/env_autumn_bush_low_01.png": {
+      "group": "legacy_art",
+      "sha256": "8ce4761d798a6bcadb5de61f811f502b04ed1f9efa9b91a37d4e30cdd9913790"
+    },
+    "assets/environments/autumn/env_autumn_floor_earth_01.png": {
+      "group": "legacy_art",
+      "sha256": "a3ce9f1a787cac28f3179e5aa40f491ba2e987a53db224c6f5bbc56d03a4897a"
+    },
+    "assets/environments/autumn/env_autumn_floor_leaves_01.png": {
+      "group": "legacy_art",
+      "sha256": "2ec437530c98408fe641cc80ab4600757354c14534aa2a041016190253981e66"
+    },
+    "assets/environments/autumn/env_autumn_lantern_01.png": {
+      "group": "legacy_art",
+      "sha256": "66e28166d4e41c5329189ae4370447cd80a7ab327343875b4e6a8c37a56e7175"
+    },
+    "assets/environments/autumn/env_autumn_leaf_scatter_01.png": {
+      "group": "legacy_art",
+      "sha256": "f99f61c700ff5b0a3b4a7b9e88123bca817b14fbe985b5123553771119544d8f"
+    },
+    "assets/environments/autumn/env_autumn_log_01.png": {
+      "group": "legacy_art",
+      "sha256": "741dd932e4a2cfa81f40e77b2423fa2a74ea305dbce2cfb46992966d21664c02"
+    },
+    "assets/environments/autumn/env_autumn_path_corner_01.png": {
+      "group": "legacy_art",
+      "sha256": "1418897cc6064a7d3c42fa8da7b382e0079047087ebfdd9490b2b57cb0978ae0"
+    },
+    "assets/environments/autumn/env_autumn_path_junction_01.png": {
+      "group": "legacy_art",
+      "sha256": "d286be231def6fbbcf2c1356c4df66a3725afda35442463e8b0500b5e6a236cd"
+    },
+    "assets/environments/autumn/env_autumn_path_straight_01.png": {
+      "group": "legacy_art",
+      "sha256": "6cbe932c6b042cac9f4f5955f49007566ed50737e6409be4b0c2811ef07cc7db"
+    },
+    "assets/environments/autumn/env_autumn_rock_01.png": {
+      "group": "legacy_art",
+      "sha256": "54911bdd4acb763133f0776deda8a1c542784493ac902faa507cad56aea2b58e"
+    },
+    "assets/environments/autumn/env_autumn_root_01.png": {
+      "group": "legacy_art",
+      "sha256": "b9cef3296dc281f7a371c1c1d095c58b3fcd1195551426e775155071bb342344"
+    },
+    "assets/environments/autumn/env_autumn_shrine_marker_01.png": {
+      "group": "legacy_art",
+      "sha256": "ef2cdc37a0ea563cae369d12717f43ec1cf963a5f5547886af31f8885a400c51"
+    },
+    "assets/environments/autumn/env_autumn_tree_base_01.png": {
+      "group": "legacy_art",
+      "sha256": "cf2abfaa94d1fd2efaba61698de7fbf473d41de6cc0698b0e28dede6c36d50da"
+    },
+    "assets/environments/autumn/env_autumn_tree_crown_01.png": {
+      "group": "legacy_art",
+      "sha256": "ab096abdd53541879d2e801c752fc7bc3890ba083d4107a5712ec7d5cd77c0bc"
+    },
+    "assets/environments/bamboo/env_bamboo_bridge_01.png": {
+      "group": "legacy_art",
+      "sha256": "10960b8d07f110db03b8b11fbaf7577a625005efa1870101193a95f723d3936a"
+    },
+    "assets/environments/bamboo/env_bamboo_bush_01.png": {
+      "group": "legacy_art",
+      "sha256": "3478fc74dc9ef2735b21bc3012e4abc4775401f1264113b9e9934a73aa4bcf6c"
+    },
+    "assets/environments/bamboo/env_bamboo_canopy_01.png": {
+      "group": "legacy_art",
+      "sha256": "be8eac2fc0bae79a53d7fa818c1beebc3de5582243d95490de6398fbda4c490f"
+    },
+    "assets/environments/bamboo/env_bamboo_cluster_01.png": {
+      "group": "legacy_art",
+      "sha256": "23c9ba9274690803c4b58a1567399ed65f3c8dcdda960dc5d9ec97240744ddfd"
+    },
+    "assets/environments/bamboo/env_bamboo_cut_01.png": {
+      "group": "legacy_art",
+      "sha256": "9207cf4c281c63d7f164831c989909871bfb2f40c9d74a4ab25e63d2c68d3245"
+    },
+    "assets/environments/bamboo/env_bamboo_fence_broken_01.png": {
+      "group": "legacy_art",
+      "sha256": "6837dc570bc781fe53b896bdaa17124bb977fd0778388b9685ccfb803cd49247"
+    },
+    "assets/environments/bamboo/env_bamboo_floor_01.png": {
+      "group": "legacy_art",
+      "sha256": "60809cfad9a529bf5b20aa3d526645227580d0fc99e2be36bb9580abaa38454c"
+    },
+    "assets/environments/bamboo/env_bamboo_floor_02.png": {
+      "group": "legacy_art",
+      "sha256": "8878c44fe6712e887721e5c61400521523443c0c63785dda21653f59d36d2173"
+    },
+    "assets/environments/bamboo/env_bamboo_lantern_01.png": {
+      "group": "legacy_art",
+      "sha256": "b71053739e63cbfc1570a4a58375d754a46d347ce6479d2ac144e9e0da9f86b7"
+    },
+    "assets/environments/bamboo/env_bamboo_log_01.png": {
+      "group": "legacy_art",
+      "sha256": "ca5231e8946de93350dc33713aa6361941bdf85e0e83c16ba7e84557d54bd771"
+    },
+    "assets/environments/bamboo/env_bamboo_mist_01.png": {
+      "group": "legacy_art",
+      "sha256": "3ba2e2c3baf59715aebe31c95bb705dd11ba8075802bfadb1b0727e733925aa7"
+    },
+    "assets/environments/bamboo/env_bamboo_moss_stone_01.png": {
+      "group": "legacy_art",
+      "sha256": "3a7a2e43ab1a8c4dddbe044156afedf70ec004c058772914f7223a73f5bd7acf"
+    },
+    "assets/environments/bamboo/env_bamboo_path_corner_01.png": {
+      "group": "legacy_art",
+      "sha256": "cbc9341297da77e4a568cd569606058b6384e6fd6794e751940aa91e9daf7318"
+    },
+    "assets/environments/bamboo/env_bamboo_path_join_01.png": {
+      "group": "legacy_art",
+      "sha256": "0b9cb2c4e8e44d10435d3b4c21bd547ff9fea291ce1ac9f04d9a7b8fd68c124b"
+    },
+    "assets/environments/bamboo/env_bamboo_path_straight_01.png": {
+      "group": "legacy_art",
+      "sha256": "02b1c21732ba46d2c321375c894cc81ac2674a2b16e227215fa9e11f350d035f"
+    },
+    "assets/environments/bamboo/env_bamboo_root_01.png": {
+      "group": "legacy_art",
+      "sha256": "e3098fd26d3a7affbd95918d9efe21aefc504fd2e76b5d09e2db3a11ea697c36"
+    },
+    "assets/environments/bamboo/env_bamboo_shrine_01.png": {
+      "group": "legacy_art",
+      "sha256": "c1c9ed29305d50e8e600cc14d80111e8565c991d06c381e36ce4ba0504741a4b"
+    },
+    "assets/environments/bamboo/env_bamboo_stem_01.png": {
+      "group": "legacy_art",
+      "sha256": "06f4ddfd21587efaf270638f6af1968e53d974640d51b48c9cedc14effb403be"
+    },
+    "assets/environments/bamboo/env_bamboo_water_01.png": {
+      "group": "legacy_art",
+      "sha256": "0e1492f274a79b8ce88a0e979cbec7a47d414f284d0c0fe970a3cd6c6667882d"
+    },
+    "assets/environments/bamboo/env_bamboo_water_corner_01.png": {
+      "group": "legacy_art",
+      "sha256": "a4f5d2588420c0067bdf158bb1dd1223de3d163451e10a17f7656558f7415e77"
+    },
+    "assets/environments/bamboo/env_bamboo_water_edge_01.png": {
+      "group": "legacy_art",
+      "sha256": "86879a2677a93acf53d8690b12bb4fd0f1ed69ac930116abbb725c550c9d9069"
+    },
+    "assets/environments/misty/env_marsh_bank_corner_01.png": {
+      "group": "legacy_art",
+      "sha256": "874e64d64cbf7af65bb49fc6ba739dacf87b221578a1307e394cb0a927fc576f"
+    },
+    "assets/environments/misty/env_marsh_bank_junction_01.png": {
+      "group": "legacy_art",
+      "sha256": "657d4ecb44275e949f53513640068759f898c3c48f4d4e258dd032c6ae5cd5dc"
+    },
+    "assets/environments/misty/env_marsh_bank_straight_01.png": {
+      "group": "legacy_art",
+      "sha256": "0e7f417d8f747d239e3bb54a443d1fefddfa2fe8798bc5d12d05789517ec154b"
+    },
+    "assets/environments/misty/env_marsh_boardwalk_01.png": {
+      "group": "legacy_art",
+      "sha256": "a33158547d2ac42988fd3eb927ef70b8d005af86b5fcee9caf6d5e92f3b15387"
+    },
+    "assets/environments/misty/env_marsh_boardwalk_edge_01.png": {
+      "group": "legacy_art",
+      "sha256": "a8c4393184d45b58c5fc4ea4b100a06f21c1ba38bc459b6fb5037b35e32e378d"
+    },
+    "assets/environments/misty/env_marsh_bridge_01.png": {
+      "group": "legacy_art",
+      "sha256": "55434ab56f9665ea74409b84eab9d7f01a07272c2b0b04e0e36843ba8255f09a"
+    },
+    "assets/environments/misty/env_marsh_fence_broken_01.png": {
+      "group": "legacy_art",
+      "sha256": "e75786ad157bfbfcdeefb9d8c1920761c3a733980c1a98ec78457640c94ba11d"
+    },
+    "assets/environments/misty/env_marsh_floor_damp_01.png": {
+      "group": "legacy_art",
+      "sha256": "dd3ed04d53836803f5b01c0fa6cbceeb7952152af01d68a3fae0734becb212ef"
+    },
+    "assets/environments/misty/env_marsh_lantern_stilted_01.png": {
+      "group": "legacy_art",
+      "sha256": "cd3586add6fcbed639fbf5bd4e82ec2ca063b59f05a9a73008cf95daa6f7382d"
+    },
+    "assets/environments/misty/env_marsh_log_01.png": {
+      "group": "legacy_art",
+      "sha256": "1f474d18e4d735f7f955604e4b4f595c60d7850492c8674ad16c1e2f76e3c5c0"
+    },
+    "assets/environments/misty/env_marsh_mist_overlay_01.png": {
+      "group": "legacy_art",
+      "sha256": "3e67af18b25fb655c193f23f6e16064a7b7d31c86f57169a409c90119eb07803"
+    },
+    "assets/environments/misty/env_marsh_reed_base_01.png": {
+      "group": "legacy_art",
+      "sha256": "aa8fb05608da57bbb7d63f907f71e5b95272f98ca29c03e74b29b25511073b55"
+    },
+    "assets/environments/misty/env_marsh_reed_foreground_01.png": {
+      "group": "legacy_art",
+      "sha256": "dd57b545552a92351f93276b3797500864c22b3ae47dae619f3f1c254ea26e05"
+    },
+    "assets/environments/misty/env_marsh_shore_corner_01.png": {
+      "group": "legacy_art",
+      "sha256": "7d368480ca63e7c1e1a5a4fa1241f9d0ad9c15d88597e1e5525fcff2d693964b"
+    },
+    "assets/environments/misty/env_marsh_shore_inner_corner_01.png": {
+      "group": "legacy_art",
+      "sha256": "6b9030b552719fb5820e2a0a7775d598c56922c962da58c619d5a9a97e186c95"
+    },
+    "assets/environments/misty/env_marsh_shore_straight_01.png": {
+      "group": "legacy_art",
+      "sha256": "2a25d3f839b4d63efa2b4e9d669597ec67fc6c2bf5324b5537ab3ed5bb4ff0df"
+    },
+    "assets/environments/misty/env_marsh_stone_moss_01.png": {
+      "group": "legacy_art",
+      "sha256": "16ad1e9973b4d731b8e6829a51c930776070f6133ef750578ed18a8b07888399"
+    },
+    "assets/environments/misty/env_marsh_water_shallow_01.png": {
+      "group": "legacy_art",
+      "sha256": "46e91a53e552cb0ae125b046c19d0225fd6cfe630a4e87beb8ef4f5a74baa0fb"
+    },
+    "assets/environments/rooftops/env_roof_balcony_01.png": {
+      "group": "legacy_art",
+      "sha256": "6d1eac7dc5a53689d9a7a244f6d0b7e535017cde1de183333e5f7904e9888959"
+    },
+    "assets/environments/rooftops/env_roof_banner_01.png": {
+      "group": "legacy_art",
+      "sha256": "b21a89064cfe1ce5e3dacb4863a182faeed873768d5ee3ba74f559188fa84d14"
+    },
+    "assets/environments/rooftops/env_roof_bridge_01.png": {
+      "group": "legacy_art",
+      "sha256": "a467732263794e12fc74600c5f89dcdc9209274cc4a8a13dd3790e8609421d23"
+    },
+    "assets/environments/rooftops/env_roof_edge_01.png": {
+      "group": "legacy_art",
+      "sha256": "ad555762c9a3f2e30238b65d8ea78bed02bae077338650c480b12af5bf8d3681"
+    },
+    "assets/environments/rooftops/env_roof_gap_edge_01.png": {
+      "group": "legacy_art",
+      "sha256": "33f50d35b9e5859dc5b55b0c64d4c16a778e5126d0ba1f9bc068bdf57093743c"
+    },
+    "assets/environments/rooftops/env_roof_lantern_01.png": {
+      "group": "legacy_art",
+      "sha256": "6c2f92481241c2ed4ca633480b60400a6607019baf72f342ac49fe1c16375d20"
+    },
+    "assets/environments/rooftops/env_roof_ridge_01.png": {
+      "group": "legacy_art",
+      "sha256": "ad555762c9a3f2e30238b65d8ea78bed02bae077338650c480b12af5bf8d3681"
+    },
+    "assets/environments/rooftops/env_roof_rope_01.png": {
+      "group": "legacy_art",
+      "sha256": "fb7af765d4606ee07aa4768b7fc80b79a77bf86c0c7d74434e00f8239b59b786"
+    },
+    "assets/environments/rooftops/env_roof_tile_01.png": {
+      "group": "legacy_art",
+      "sha256": "015c3de21b9489121408f3b7b09960eb99a6e30eeed7402d9fd237367196d18b"
+    },
+    "assets/environments/rooftops/env_roof_tower_01.png": {
+      "group": "legacy_art",
+      "sha256": "6354b1fb83472a279771f04cfbf906f34fc5ceb0c767a8116d33dab2aa4366b4"
+    },
+    "assets/environments/rooftops/env_roof_vent_01.png": {
+      "group": "legacy_art",
+      "sha256": "6354b1fb83472a279771f04cfbf906f34fc5ceb0c767a8116d33dab2aa4366b4"
+    },
+    "assets/environments/snow/env_snow_bridge_01.png": {
+      "group": "legacy_art",
+      "sha256": "2e00e17da3cb13063dd7697e0580bc622ccb13a4783e9905a03f108786120eea"
+    },
+    "assets/environments/snow/env_snow_conifer_base_01.png": {
+      "group": "legacy_art",
+      "sha256": "11d045440b8af718d43f8784f72bfb6b1dbc0de027593c7eef00d555b99a507e"
+    },
+    "assets/environments/snow/env_snow_conifer_crown_01.png": {
+      "group": "legacy_art",
+      "sha256": "88ea1673f69314f564b72f07f53846075b7984e583fe647db556b295d0ad29b9"
+    },
+    "assets/environments/snow/env_snow_drift_01.png": {
+      "group": "legacy_art",
+      "sha256": "dfca97fd856eb19fb65744ee045b7317ac8ba0ca6b8e63da1e586beae05b1502"
+    },
+    "assets/environments/snow/env_snow_fence_01.png": {
+      "group": "legacy_art",
+      "sha256": "605748800e1613fb9c8a4806656bdb6fcfc47a66d1c0813e9e3e243dc30ce4d5"
+    },
+    "assets/environments/snow/env_snow_floor_icy_stone_01.png": {
+      "group": "legacy_art",
+      "sha256": "e7c78170d5dbc883cc84981649884125e9664c494b31aa8650352a41d291c188"
+    },
+    "assets/environments/snow/env_snow_floor_packed_01.png": {
+      "group": "legacy_art",
+      "sha256": "c4ea1c7c9f15c5d6181671b1452c42a4037d068b416adab60610f89af8f6d8c1"
+    },
+    "assets/environments/snow/env_snow_floor_packed_02.png": {
+      "group": "legacy_art",
+      "sha256": "f2dd45dc062cb2019c6fb82c681c8f721b986b695dfc60900dfd2814dfde92cf"
+    },
+    "assets/environments/snow/env_snow_grass_dead_01.png": {
+      "group": "legacy_art",
+      "sha256": "701e828ed31a7721bc43a493cff40d71e137ed502d77bbd48297514680229497"
+    },
+    "assets/environments/snow/env_snow_icebank_corner_01.png": {
+      "group": "legacy_art",
+      "sha256": "bd5390135c4a126faac775513cf223ae8fb73de2f5a400ca0310dd2764ec3c15"
+    },
+    "assets/environments/snow/env_snow_icebank_inner_corner_01.png": {
+      "group": "legacy_art",
+      "sha256": "846a1ed8800fb3f7467af25c0fe349f95ea4ee70c457342747f8bcfc50511442"
+    },
+    "assets/environments/snow/env_snow_icebank_straight_01.png": {
+      "group": "legacy_art",
+      "sha256": "91afcfa2176a54a7224d702745964870939a2d4b2df0f03804f44519130fac77"
+    },
+    "assets/environments/snow/env_snow_lantern_01.png": {
+      "group": "legacy_art",
+      "sha256": "1b5e8360ac3b879601e36ed319471a77538c048fe712993ecf96f1f90addf870"
+    },
+    "assets/environments/snow/env_snow_log_01.png": {
+      "group": "legacy_art",
+      "sha256": "ea10a861e7b50f0ee839eb15c4b5f462a56a74e30d8b758a3c363bc2f1a1e7dd"
+    },
+    "assets/environments/snow/env_snow_path_corner_01.png": {
+      "group": "legacy_art",
+      "sha256": "508d5802a3beb84ccdf6326ebe12641548e073a0049679a0099141b64e4ee3f9"
+    },
+    "assets/environments/snow/env_snow_path_junction_01.png": {
+      "group": "legacy_art",
+      "sha256": "e14827dac763b32bb0bca6cf669490930b3bdf4188d111b9bb14612600914a01"
+    },
+    "assets/environments/snow/env_snow_path_straight_01.png": {
+      "group": "legacy_art",
+      "sha256": "8818a5a71031e323b737e171fd5cd4a7c2f854b2a54a615bb323cc02a04a4db1"
+    },
+    "assets/environments/snow/env_snow_pond_frozen_01.png": {
+      "group": "legacy_art",
+      "sha256": "92287bcc03224b86bdbfc4cba821c00c00a84bf09c9421ef0dffb83ae1488a31"
+    },
+    "assets/environments/snow/env_snow_rock_01.png": {
+      "group": "legacy_art",
+      "sha256": "b8dc3b2c84ff1aa77e2480c5f549dc90f7c6a184cf0c6d8be6b1db5e2478b9fc"
+    },
+    "assets/environments/snow/env_snow_rock_02.png": {
+      "group": "legacy_art",
+      "sha256": "7aeffc9269c53873fcab8402017c2f1e097b64912c129236139c90ba5b40a2a6"
+    },
+    "assets/environments/snow/env_snow_shrine_gate_01.png": {
+      "group": "legacy_art",
+      "sha256": "5054edba70aa1844ee3f497feacfc04b104e07dcfa98f2774664cbc708453fb5"
+    },
+    "assets/environments/snow/env_snow_shrub_bare_01.png": {
+      "group": "legacy_art",
+      "sha256": "815f9b52a513419b165305bddbb1460c2e5c2cc4313432532438e6135d39f173"
+    },
+    "assets/environments/snow/env_snow_wall_corner_01.png": {
+      "group": "legacy_art",
+      "sha256": "22e46615430f7f9cec9077769884b4fd17c5ef93a3c557acc19ee627299f8770"
+    },
+    "assets/environments/snow/env_snow_wall_end_01.png": {
+      "group": "legacy_art",
+      "sha256": "41259bf1c54dfe4b5bb8fcd167e72bd65d230c356ea32d6dd86b52cd4b8bcb5a"
+    },
+    "assets/environments/snow/env_snow_wall_straight_01.png": {
+      "group": "legacy_art",
+      "sha256": "b62fdb6a23f0c74f3531c904f93ddbd9d04df1b516bada26901cf1aaa4b82697"
+    },
+    "assets/environments/temple/env_temple_armour_stand_01.png": {
+      "group": "legacy_art",
+      "sha256": "16c58cc25317d25b18b6d76bf17016141e78dd34f97cc051a74db4451b393bd9"
+    },
+    "assets/environments/temple/env_temple_banner_01.png": {
+      "group": "legacy_art",
+      "sha256": "b21a89064cfe1ce5e3dacb4863a182faeed873768d5ee3ba74f559188fa84d14"
+    },
+    "assets/environments/temple/env_temple_floor_stone_01.png": {
+      "group": "legacy_art",
+      "sha256": "4f79b458fcd993dd68e61258b60e32e01351ec222b0a22321a7cd377639a5f3e"
+    },
+    "assets/environments/temple/env_temple_floor_tatami_01.png": {
+      "group": "legacy_art",
+      "sha256": "239b37e1b6a77a39a10103e4ae48c0e12ce7f4f65f76bade8aad8443df655b4f"
+    },
+    "assets/environments/temple/env_temple_floor_wood_01.png": {
+      "group": "legacy_art",
+      "sha256": "2fc6b1fa612ab6eb9954e93e32176b31c8e9a0c90037292273b8113867b30493"
+    },
+    "assets/environments/temple/env_temple_gate_01.png": {
+      "group": "legacy_art",
+      "sha256": "77df840dc5642aaf10bbd9ac850abb73e69f35d0539383d00fb1099f399bc020"
+    },
+    "assets/environments/temple/env_temple_lantern_01.png": {
+      "group": "legacy_art",
+      "sha256": "6c2f92481241c2ed4ca633480b60400a6607019baf72f342ac49fe1c16375d20"
+    },
+    "assets/environments/temple/env_temple_pillar_01.png": {
+      "group": "legacy_art",
+      "sha256": "d2763cacc83e79371e2cb29315b51252d07313b91a6a718d721c77816bcfe879"
+    },
+    "assets/environments/temple/env_temple_platform_edge_01.png": {
+      "group": "legacy_art",
+      "sha256": "795d237d0a31be76b6d6fb8accf267b6fba4578473eabff1ecff4c83e6b24398"
+    },
+    "assets/environments/temple/env_temple_roof_access_01.png": {
+      "group": "legacy_art",
+      "sha256": "f80116616d517ecd7f658c252ad2d2ef781891993fc110c2621d4e55bf8b5170"
+    },
+    "assets/environments/temple/env_temple_sliding_wall_01.png": {
+      "group": "legacy_art",
+      "sha256": "22d7ca3ba1920ebeb169a3e54e543708183213c30a3221fa0c3fc90c43d1be86"
+    },
+    "assets/environments/temple/env_temple_stair_01.png": {
+      "group": "legacy_art",
+      "sha256": "1d135aedf6552a4bb94d240ccb25e39c477526bc26ac830e41f476a5d845cf02"
+    },
+    "assets/environments/temple/env_temple_statue_01.png": {
+      "group": "legacy_art",
+      "sha256": "59d3e6a63204d155e5c4deeefbf442e7a501f0b1e74d451d591734d4881838df"
+    },
+    "assets/environments/temple/env_temple_threshold_01.png": {
+      "group": "legacy_art",
+      "sha256": "24d884d65220cce7502d45bfd81e8cb3241969f758d6791b80b9aa2eebeef759"
+    },
+    "assets/environments/temple/env_temple_wall_broken_01.png": {
+      "group": "legacy_art",
+      "sha256": "8e1baa2cef6b42d875085d42bf9854c3800853a6375b559b283ecd10d9b75d33"
+    },
+    "assets/environments/temple/env_temple_weapon_rack_01.png": {
+      "group": "legacy_art",
+      "sha256": "13eb9b65de873fc9e0e57a454e9c082d3e99b1edf2743001b53aa8a4c6fe340b"
+    },
+    "assets/environments/training/env_training_banner_01.png": {
+      "group": "legacy_art",
+      "sha256": "f3bdc389741c03b06fcfd8156aa49edc99a8ad5d2763492a2c9e035aca0423f8"
+    },
+    "assets/environments/training/env_training_crate_01.png": {
+      "group": "legacy_art",
+      "sha256": "6635d1bef7622e4be3d72ac611df80e28cc0689b4775095d23776666beed64c9"
+    },
+    "assets/environments/training/env_training_dojo_wall_01.png": {
+      "group": "legacy_art",
+      "sha256": "ddad74f5e8ccae9d7b569ca7ce6caebdc84f0ace292fb3fe1178d7a7c0d2103d"
+    },
+    "assets/environments/training/env_training_fence_01.png": {
+      "group": "legacy_art",
+      "sha256": "1c2e33bc50b1793fb117300e50c307c86537b4762f4bbcdbada5ece6440e7899"
+    },
+    "assets/environments/training/env_training_fence_corner_01.png": {
+      "group": "legacy_art",
+      "sha256": "96207dffdcd55876bab0da811d189e31ceb5e97f2cabb79b7a3137719e307aa5"
+    },
+    "assets/environments/training/env_training_floor_earth_01.png": {
+      "group": "legacy_art",
+      "sha256": "1b764f96f31aa2ad4016f0a6559a5f786355645bda3a0d6039b0bf67ae9293b6"
+    },
+    "assets/environments/training/env_training_floor_earth_02.png": {
+      "group": "legacy_art",
+      "sha256": "54e35023501bdc1b188d3aecbd49708e7b4dc5f9f75cdac56c3b72c9373c4182"
+    },
+    "assets/environments/training/env_training_floor_stone_01.png": {
+      "group": "legacy_art",
+      "sha256": "4f79b458fcd993dd68e61258b60e32e01351ec222b0a22321a7cd377639a5f3e"
+    },
+    "assets/environments/training/env_training_floor_stone_02.png": {
+      "group": "legacy_art",
+      "sha256": "36943733d3c1681a0de3d160e56f3804dc56b97a1da6febd04d8c19ad71ac604"
+    },
+    "assets/environments/training/env_training_gate_01.png": {
+      "group": "legacy_art",
+      "sha256": "f2b61c2bcd50f50317e9281722e01182e51cd38776e077bcbd3d598485167a97"
+    },
+    "assets/environments/training/env_training_grass_01.png": {
+      "group": "legacy_art",
+      "sha256": "bcbeefaf2b740d231dffb24fae22220050f083e3f7c1b44bd2efce059fbc24a2"
+    },
+    "assets/environments/training/env_training_hanging_target_01.png": {
+      "group": "legacy_art",
+      "sha256": "6d04b0b0f1f5c5cab43724f88253bdce9c31adaa7c7ff569bb128f3e39a53104"
+    },
+    "assets/environments/training/env_training_lantern_01.png": {
+      "group": "legacy_art",
+      "sha256": "b71053739e63cbfc1570a4a58375d754a46d347ce6479d2ac144e9e0da9f86b7"
+    },
+    "assets/environments/training/env_training_leaf_scatter_01.png": {
+      "group": "legacy_art",
+      "sha256": "3f96549d7fd8aa9e8b0242dd82108d3df9f86a101878d8d2d0703b681f1877e5"
+    },
+    "assets/environments/training/env_training_low_wall_01.png": {
+      "group": "legacy_art",
+      "sha256": "fb05cd1fb56a3584f58364956013cc8432f76ebe7abdab08188acd769f800694"
+    },
+    "assets/environments/training/env_training_mat_01.png": {
+      "group": "legacy_art",
+      "sha256": "239b37e1b6a77a39a10103e4ae48c0e12ce7f4f65f76bade8aad8443df655b4f"
+    },
+    "assets/environments/training/env_training_pillar_01.png": {
+      "group": "legacy_art",
+      "sha256": "d2763cacc83e79371e2cb29315b51252d07313b91a6a718d721c77816bcfe879"
+    },
+    "assets/environments/training/env_training_platform_01.png": {
+      "group": "legacy_art",
+      "sha256": "5b48d275306d586878ee76a6da5ad53fb689b09c1341a1d83bee39ac348ba5a0"
+    },
+    "assets/environments/training/env_training_platform_edge_01.png": {
+      "group": "legacy_art",
+      "sha256": "ad555762c9a3f2e30238b65d8ea78bed02bae077338650c480b12af5bf8d3681"
+    },
+    "assets/environments/training/env_training_post_01.png": {
+      "group": "legacy_art",
+      "sha256": "ba60b80150bd8dc2d742ca3480105910ef6c374be35774d77feb787b2dae9a16"
+    },
+    "assets/environments/training/env_training_practice_mark_01.png": {
+      "group": "legacy_art",
+      "sha256": "f2729b784f439e3ec287fa046d735c6e8a1d4e24e909a709f2d5ce44b8597417"
+    },
+    "assets/environments/training/env_training_rock_01.png": {
+      "group": "legacy_art",
+      "sha256": "32a0f2ca5f7d05d8a68946998952bc952d196ac948623cf6ed35cbd686ae468f"
+    },
+    "assets/environments/training/env_training_rock_02.png": {
+      "group": "legacy_art",
+      "sha256": "ef903856b41f081afd5da7f0ad3a310637388e9e0942e8919a5e81e36d3a28a5"
+    },
+    "assets/environments/training/env_training_rope_01.png": {
+      "group": "legacy_art",
+      "sha256": "fb7af765d4606ee07aa4768b7fc80b79a77bf86c0c7d74434e00f8239b59b786"
+    },
+    "assets/environments/training/env_training_sentry_01.png": {
+      "group": "legacy_art",
+      "sha256": "9c661d9d62b97f22952bfdc33cfbc664b4d5bb56cfb94b10cbfdf97b5df74eaf"
+    },
+    "assets/environments/training/env_training_shrub_01.png": {
+      "group": "legacy_art",
+      "sha256": "3478fc74dc9ef2735b21bc3012e4abc4775401f1264113b9e9934a73aa4bcf6c"
+    },
+    "assets/environments/training/env_training_stationary_target_01.png": {
+      "group": "legacy_art",
+      "sha256": "4324218dda07140709f10cba811f398869f12b6760961f14e53008a9783e321e"
+    },
+    "assets/environments/training/env_training_straw_dummy_01.png": {
+      "group": "legacy_art",
+      "sha256": "e937efbaaad02ca47616a3a07c59d06cbb91eea1657b96bd321dd7681faffcd0"
+    },
+    "assets/environments/training/env_training_sword_dummy_01.png": {
+      "group": "legacy_art",
+      "sha256": "ab2ff218dfd7ce8e80cbc45a9ff4f30f8a7f816cb086bcb2c3931cd2e914b136"
+    },
+    "assets/environments/training/env_training_target_01.png": {
+      "group": "legacy_art",
+      "sha256": "bc23f71a22d1df4952756d3ebb6aebbd8b503c1c7926f1785e010f9a1548fd48"
+    },
+    "assets/environments/training/env_training_tree_01.png": {
+      "group": "legacy_art",
+      "sha256": "d55ced7cc1989b4050f80f38c793d5d14657e792407bfaa8d6bd291b92c20219"
+    },
+    "assets/environments/training/env_training_wall_01.png": {
+      "group": "legacy_art",
+      "sha256": "4cca429fd077e84d3c07ab9d9538fa43617d93f05e70c5762bc3c8d23280da89"
+    },
+    "assets/environments/training/env_training_wall_corner_01.png": {
+      "group": "legacy_art",
+      "sha256": "7e0aa45acb2b3c740a6f2053b04415cfcedb37a6596011286f5eae4c7c8407fd"
+    },
+    "assets/environments/training/env_training_wall_end_01.png": {
+      "group": "legacy_art",
+      "sha256": "b7d6df2a13f70a18a35b1aaef3e407e726ee16dc1041a62e42fa5d237a2da50a"
+    },
+    "assets/environments/training/env_training_weapon_rack_01.png": {
+      "group": "legacy_art",
+      "sha256": "8d805c6dd1f2ea4d38679e6db8b61271bb7968d85765f4757280572f90e07bc3"
+    },
+    "assets/fonts/SourceSans3-Regular.otf": {
+      "group": "type",
+      "sha256": "08df266400933d3178d081a45f94a08814c3e55b4b7dd2e0ff69cb1329f13ab6"
+    },
+    "assets/fonts/Spectral-Regular.ttf": {
+      "group": "type",
+      "sha256": "c89021dc20720c8d0dcf40b0b2f6e00c13665fa8041717f581396f51b8c78f5d"
+    },
+    "assets/living-ink/atlas.jpg": {
+      "group": "design",
+      "sha256": "1f544a2732ed6d214e2bb62a5e404416e26d689c9c67a8dcfae11dfa4c834807"
+    },
+    "assets/living-ink/cache-breaking.png": {
+      "group": "design",
+      "sha256": "2c3dfbe09e0d91f68a91e4db09768a8cbb2d663d4e770fd1bfa9a6c15dd7cdee"
+    },
+    "assets/living-ink/cache-breaking.svg": {
+      "group": "design",
+      "sha256": "a5386cb4d2eec8806801ac02118bd9fd04d1df84e6131dbe4ace38da1312de12"
+    },
+    "assets/living-ink/cache-closed.png": {
+      "group": "design",
+      "sha256": "df440508cb5b1ac390c1ad0b00fe550c5ff6ae2894dce0115ca042581e1ad704"
+    },
+    "assets/living-ink/cache-closed.svg": {
+      "group": "design",
+      "sha256": "881cbd8a503aba29669b1f2a488290545a76e6252963de54852927d4ec4606c4"
+    },
+    "assets/living-ink/cache-empty.png": {
+      "group": "design",
+      "sha256": "47f6267fdfba1527d9150ec7f542be785753722d70d0af7d6b6b50f663440ba3"
+    },
+    "assets/living-ink/cache-empty.svg": {
+      "group": "design",
+      "sha256": "11ea5981afeed4e4f5270982dc737ed40af9406502f1808aecb9ca72d4e3db3e"
+    },
+    "assets/living-ink/cache-open.png": {
+      "group": "design",
+      "sha256": "555fe4d569033faf81d4ff8f9da1335b27beb863c958c64f48d7b582d92b698f"
+    },
+    "assets/living-ink/cache-open.svg": {
+      "group": "design",
+      "sha256": "4a16765431226e5a85f7afe2a13f263a458f45934a3dff68dcee84f2c9a59bc3"
+    },
+    "assets/living-ink/control-burst.png": {
+      "group": "design",
+      "sha256": "89942020af5bc7a407aa2ae8ef90150323dd49db3adc87d6a49a06769e1ffd1e"
+    },
+    "assets/living-ink/control-burst.svg": {
+      "group": "design",
+      "sha256": "51df528effcc2433648a9d0b7ad9cf8c174cf4026862064ac89f5c89c81e95cf"
+    },
+    "assets/living-ink/control-dash.png": {
+      "group": "design",
+      "sha256": "147008cdbcfa27aa27f3c09f40feec0e884dfad8bb6fabc78bd0e432189a5f5f"
+    },
+    "assets/living-ink/control-dash.svg": {
+      "group": "design",
+      "sha256": "27a3a4badcb45151de65d3814f4f42a6e135f813510b98d655589fad9737edbe"
+    },
+    "assets/living-ink/control-move.png": {
+      "group": "design",
+      "sha256": "2617cc5591e54c7cea4307d4b2029966852e88db336a008fbab7aeb4f5b92df7"
+    },
+    "assets/living-ink/control-move.svg": {
+      "group": "design",
+      "sha256": "fbea1ffc2a8d54006a42c5efe1ece1cf06666a3183105ea7f580905a2518e073"
+    },
+    "assets/living-ink/control-pause.png": {
+      "group": "design",
+      "sha256": "e59f363d79d8e28e0f15e4213fe7af3dd8f9458e224ee0661106f023485ca464"
+    },
+    "assets/living-ink/control-pause.svg": {
+      "group": "design",
+      "sha256": "968ebfb97ed24d756d495fb5d1e35334f02f4533a157548963a56c5748f54f06"
+    },
+    "assets/living-ink/control-slash.png": {
+      "group": "design",
+      "sha256": "5b6b6190bcc1e334e5967b9901de5fca5274ed60c06d0df4faabf25a087a2d28"
+    },
+    "assets/living-ink/control-slash.svg": {
+      "group": "design",
+      "sha256": "59c880a7bfbb81eefc0e4e124849cf90876b22571718ce6b8b1d26c368519aae"
+    },
+    "assets/living-ink/control-throw.png": {
+      "group": "design",
+      "sha256": "fbeba92c5d9cd9a6265a56da40bbb57029b7517407fc9766fd3932b551377691"
+    },
+    "assets/living-ink/control-throw.svg": {
+      "group": "design",
+      "sha256": "b08fc2ce9d1c0cfef2a6cef8418ca609482a7efc55430b879b6032630668fdd4"
+    },
+    "assets/living-ink/control-use.png": {
+      "group": "design",
+      "sha256": "d811b795f699a7cc17ccf9e7048accd99abaf3834656c620800964f6584fbb95"
+    },
+    "assets/living-ink/control-use.svg": {
+      "group": "design",
+      "sha256": "ad73d87b0f4107ebe4b2787e59178539be26bcbf5a85f22e9f8c75363a086629"
+    },
+    "assets/living-ink/crest.png": {
+      "group": "design",
+      "sha256": "5deb61ca9fac0bc453ef737db6f70d1fd88b65a0c5a698969270eb321803d5cd"
+    },
+    "assets/living-ink/crest.svg": {
+      "group": "design",
+      "sha256": "7e860f55ec553293da58e8fb8641ff6083d9cfa9ec97cd857bac1c6cf8581b8f"
+    },
+    "assets/living-ink/danger.png": {
+      "group": "design",
+      "sha256": "0524cd5c8027a77608ed3d8b785c0973d7c1d3abfa12a1e306e92f1badaf7983"
+    },
+    "assets/living-ink/danger.svg": {
+      "group": "design",
+      "sha256": "d60ca61c5ced194b70ef81bbf16bc280cc8c9c5aa4efebccdc8fb5300948e20d"
+    },
+    "assets/living-ink/dash-smoke.png": {
+      "group": "design",
+      "sha256": "f891921bc5e0c8db87f76da84750e9edb02683429802aed5a2d5f46bc4af69de"
+    },
+    "assets/living-ink/dash-smoke.svg": {
+      "group": "design",
+      "sha256": "76a343fea9055fa09e70791d8127b642ced05059b14d5a644788b82aaec29edd"
+    },
+    "assets/living-ink/duelist.png": {
+      "group": "design",
+      "sha256": "20651cc67148731a823f8d1c78ecba2bdec57a58055a238c212d5d299c09b4ae"
+    },
+    "assets/living-ink/fog.png": {
+      "group": "design",
+      "sha256": "db2de5ca222fb2e69177a12d7917e20575198181e9c4acfc9f916778e146caff"
+    },
+    "assets/living-ink/fog.svg": {
+      "group": "design",
+      "sha256": "3415705c5a64157442819e9e1992bbf7605fb5c7f8312cbc31938a9add829bea"
+    },
+    "assets/living-ink/footwork.png": {
+      "group": "design",
+      "sha256": "76ef909807184e62517a33e9374866d23577d575e6d2ebab501641264f4f335c"
+    },
+    "assets/living-ink/footwork.svg": {
+      "group": "design",
+      "sha256": "dd719b37f76dca6a89f43712c6ae93a590d9376c8bc09ffca4d446b7b5673cf1"
+    },
+    "assets/living-ink/guardian-fallen.png": {
+      "group": "design",
+      "sha256": "7a67a6fd19d31e83e9551068dbb2765e9bf61376ea877394e2dc202d9c6391f9"
+    },
+    "assets/living-ink/guardian.png": {
+      "group": "design",
+      "sha256": "cfb5a041a44dd5c81368e8c6f99091df6da6786b7c8090565ecb340478d0b01c"
+    },
+    "assets/living-ink/haste.png": {
+      "group": "design",
+      "sha256": "27f15269ec3b56fcd34a1e77b0f857ec25204dd37044d366224ae9b8f3227744"
+    },
+    "assets/living-ink/haste.svg": {
+      "group": "design",
+      "sha256": "8d7e9f232e619b4e6f512d4c7c79c076e3509f09972f1d41f8673f6becc62803"
+    },
+    "assets/living-ink/home.jpg": {
+      "group": "design",
+      "sha256": "ae08191ab71e97bd7ff91f33aa6a241dc2e2ad79973a07e2ce87a1cf45503e5e"
+    },
+    "assets/living-ink/keeper.png": {
+      "group": "design",
+      "sha256": "40a412fdd93ba313654b3e2eb08d73492280adb7c071e226f59c7f8a2206a96b"
+    },
+    "assets/living-ink/lantern-locked.png": {
+      "group": "design",
+      "sha256": "18f7b37ea1ba1d4cd2eff06985fdd45accea98fa6a4ebd66f19d111278c9750f"
+    },
+    "assets/living-ink/lantern-locked.svg": {
+      "group": "design",
+      "sha256": "0ea6234886a4ae50305d9e72d7513e8868f65e7309ef6c1008c11d896c54f6a9"
+    },
+    "assets/living-ink/lantern-ready.png": {
+      "group": "design",
+      "sha256": "a997effc70fe69ab588872d639ecef6123a23517ba4ae33808e95652924b3558"
+    },
+    "assets/living-ink/lantern-ready.svg": {
+      "group": "design",
+      "sha256": "b2a98f5cdc17c938770f192e05498a07a070c3244ce1fb4278d9d1c428260654"
+    },
+    "assets/living-ink/parry.png": {
+      "group": "design",
+      "sha256": "6e1238a978b38a4d7a89e4c8b2773288490f5972fc650f5e15b0e7bd81d64fe9"
+    },
+    "assets/living-ink/parry.svg": {
+      "group": "design",
+      "sha256": "569bf78750e613cd3b6f52ba7bf8fb2f8ad15b711d5e804893a7367317e5b10b"
+    },
+    "assets/living-ink/path.png": {
+      "group": "design",
+      "sha256": "bdb5188f213eb21aad0d9d7e539e0ad14d5c0bb9175a422f91e75687f2657608"
+    },
+    "assets/living-ink/path.svg": {
+      "group": "design",
+      "sha256": "1921cd8d323afc91ee879d745350144573099217e3960ef53ef32fa7b49c9769"
+    },
+    "assets/living-ink/player-ink.png": {
+      "group": "design",
+      "sha256": "9e4f5e0a858472fa3b1c7c32b801e65e09f195c9e03bb7ab551b0fcc9c585544"
+    },
+    "assets/living-ink/player-reed.png": {
+      "group": "design",
+      "sha256": "45a11da5b53c40d06bcc821d233144625f947647007c1fb8b6c54d56df23cc1b"
+    },
+    "assets/living-ink/rapid-throw.png": {
+      "group": "design",
+      "sha256": "e8084132a436a76decb8c3feeb62e56ce70da8f0585e36e38cf898a3abeaceb7"
+    },
+    "assets/living-ink/rapid-throw.svg": {
+      "group": "design",
+      "sha256": "2306ade9dda6dae06a7a567e5f7fcba237683fcbc543459cf08dd6f4b000456f"
+    },
+    "assets/living-ink/reach.png": {
+      "group": "design",
+      "sha256": "cbf7d0825b2b771dd76612e46a2e425a2fe1b64e25cfabe687f07cf2ea4d15f7"
+    },
+    "assets/living-ink/reach.svg": {
+      "group": "design",
+      "sha256": "e1a66af5e4c36ab0954dfed2441beb6aa663b6a3624a8b3c67043335357bc5b8"
+    },
+    "assets/living-ink/scroll-burst.png": {
+      "group": "design",
+      "sha256": "7708ec462f009e7c12e9c269c8c068a43c36fce7d831c31e8a25407f406c0e3b"
+    },
+    "assets/living-ink/scroll-burst.svg": {
+      "group": "design",
+      "sha256": "06aae854cec4ea6cbd8cb03b921632d2eb8ccabe7686df3dac5f68977552aa96"
+    },
+    "assets/living-ink/scroll-card.png": {
+      "group": "design",
+      "sha256": "7351bb19f42e800a0816cbc26c1dad42c954e5a1c42b26d3a35a7af41b1ff64f"
+    },
+    "assets/living-ink/scroll-card.svg": {
+      "group": "design",
+      "sha256": "8841381883727d3ffc6954a536cee32beb93c9616eb890b81e09c6ae945a4bd0"
+    },
+    "assets/living-ink/scroll-technique.png": {
+      "group": "design",
+      "sha256": "17d0a053d927d9bbde674a18bfc9fcf34208e7788a1bf5364ca4ac743ecca6b4"
+    },
+    "assets/living-ink/scroll-technique.svg": {
+      "group": "design",
+      "sha256": "3c07e74b0c4913638489cdf2d2a6f0c4dbb12cef4e7925a9d7e1643ecb8f8f8b"
+    },
+    "assets/living-ink/shrine-cache.png": {
+      "group": "design",
+      "sha256": "f8702aced77248c5d67a813a2f9decda2fdb301ba32506f843600d946e1988c0"
+    },
+    "assets/living-ink/shrine-halo.png": {
+      "group": "design",
+      "sha256": "d1f84f9556106e7419ee53850000c5b8154188b72108bd1408c7d32ff8e43fbe"
+    },
+    "assets/living-ink/shrine-halo.svg": {
+      "group": "design",
+      "sha256": "ff6e6e3a102e144353ec3bfcd92ff9db8555c33c261be3d22976a10603cc1066"
+    },
+    "assets/living-ink/shrine-seal.png": {
+      "group": "design",
+      "sha256": "1a83e5f9f501631e9c0015bb4ca947c11703d5e7f7983ef728346462b1674d23"
+    },
+    "assets/living-ink/shrine-seal.svg": {
+      "group": "design",
+      "sha256": "3bffe660826b62d9c8c14917b9ea6aab456e2650b7c575be12e1e0feffb57ec1"
+    },
+    "assets/living-ink/shrine-sigil.png": {
+      "group": "design",
+      "sha256": "191421334e2e75b7cbbd33517302779593e900fc51fed829635bf10d3ffca79e"
+    },
+    "assets/living-ink/shrine-sigil.svg": {
+      "group": "design",
+      "sha256": "c3f843b9afb511a5765698441964d585f47b2f4dd35021d061578b0b9de5eb22"
+    },
+    "assets/living-ink/shuriken-trail.png": {
+      "group": "design",
+      "sha256": "63adb884fe716d7ccff28b3f83b0856c3e8b1ef849104d8318c6831c2fa07a10"
+    },
+    "assets/living-ink/shuriken-trail.svg": {
+      "group": "design",
+      "sha256": "c9c7b672d97bbc4eb6074c00f901244808e82f0527ab8b4d78daf9852623506d"
+    },
+    "assets/living-ink/spirit-cache.png": {
+      "group": "design",
+      "sha256": "fde27217d7bff0755beb53f1ecd81d9ff691dd63a28a176ee136c64a47c4390f"
+    },
+    "assets/living-ink/spirit-seal.png": {
+      "group": "design",
+      "sha256": "ac04ff344a8655aaa372c13e84bcd1742f49e790bb76ba1892f054112900e772"
+    },
+    "assets/living-ink/spirit-seal.svg": {
+      "group": "design",
+      "sha256": "5927838d53003d0e102ea8f1ffe77ccbdd1f4ee6534e68fa17cb4f0649337d13"
+    },
+    "assets/living-ink/spirit-sigil.png": {
+      "group": "design",
+      "sha256": "423c4070531c7d4b11f2427c262866ab5592f30032b4095bb42b579fa2c7b1dd"
+    },
+    "assets/living-ink/spirit-sigil.svg": {
+      "group": "design",
+      "sha256": "ad1ec2807ff7c08c98b804992fe3e562aa170e4be7c39193c3909917c558f5cc"
+    },
+    "assets/living-ink/sword-impact.png": {
+      "group": "design",
+      "sha256": "30ae06e78decd8c9c756af00c1298cf82d7ecd05b7c1bbdf42fec22c2a419ce7"
+    },
+    "assets/living-ink/sword-impact.svg": {
+      "group": "design",
+      "sha256": "ae8b63514d1f78320cb2e19a14adb4ae0719c91822c92f2cfac7a2acbfe27885"
+    },
+    "assets/living-ink/wanderer-cache.png": {
+      "group": "design",
+      "sha256": "01e785a8c340e3ddeef63755e68553229e3b384540a6c37e55c9998395719c74"
+    },
+    "assets/living-ink/wanderer-sigil.png": {
+      "group": "design",
+      "sha256": "d0d07c43072bf16fd5272caf06a9b910e3b9b765b5539f5ebe2fb54c6defdf8a"
+    },
+    "assets/living-ink/wanderer-sigil.svg": {
+      "group": "design",
+      "sha256": "5af138e0433867c8ba25b7dbeb37b32e0f21415421fe4280773c8868a8ae4e65"
+    },
+    "assets/living-ink/warden.png": {
+      "group": "design",
+      "sha256": "efc0074f451d899c10f9b50c36ecca7e8b34c438da8b9ac6445b0959ae72dea4"
+    },
+    "assets/living-ink/wardrobe.jpg": {
+      "group": "design",
+      "sha256": "87823dbb79275bfbda4b54154a986b816062ef6be424476e0d67ab435743ac10"
+    },
+    "assets/living-ink/wordmark.png": {
+      "group": "design",
+      "sha256": "c18bcfafbba1de436ccaa11011dd5a1d08e01de34dad91ced1dd733525c59120"
+    },
+    "assets/living-ink/wordmark.svg": {
+      "group": "design",
+      "sha256": "1aaf3f9abeaabc3db6fa4b4e41b69156993140376b0001b2581631a2dfa60460"
+    },
+    "assets/materials/courtyard-wash.jpg": {
+      "group": "beta_wash",
+      "sha256": "cda4d89d6a037fa875f3461f8e9f711ce00f45d6fe68c0a52f9b8ead47a2a672"
+    },
+    "assets/powerups/cache_available.png": {
+      "group": "legacy_art",
+      "sha256": "84f18428898e4e29612c01b39b084979d476e84e99a20d10afde5b8b234a0e4d"
+    },
+    "assets/powerups/cache_closed.png": {
+      "group": "legacy_art",
+      "sha256": "506e419b850f5ffb29abd79e92a5cc26521c6308682d93a73fcdf79a9adf0801"
+    },
+    "assets/powerups/cache_empty.png": {
+      "group": "legacy_art",
+      "sha256": "8dfce6a71ff0abc240ae0d27ed73cd69adf0b625d3d1fe5ba52847beee144546"
+    },
+    "assets/powerups/cache_opening_01.png": {
+      "group": "legacy_art",
+      "sha256": "02b357b04db8177e53c87985a57b31204d764a4c4122cf3f287c469ae85a55e4"
+    },
+    "assets/powerups/cache_opening_02.png": {
+      "group": "legacy_art",
+      "sha256": "320d4ed94cbf7d26a9dc77ba3137ff4be9a7dce90680831e38840354c61ba365"
+    },
+    "assets/powerups/cache_opening_03.png": {
+      "group": "legacy_art",
+      "sha256": "e7f98d1b2262f41b2a65a7c1a449d53244de73e39ccb6cc4dd571cd225b685cc"
+    },
+    "assets/powerups/cache_opening_04.png": {
+      "group": "legacy_art",
+      "sha256": "e22fbd25fb2ab0ad5c4c7d60a6ebbf284f639cfabadbb8746561c8d8b36e46e4"
+    },
+    "assets/powerups/cache_shadow.png": {
+      "group": "legacy_art",
+      "sha256": "22a5dac3623ceda0e3230a15aca9cc33282ae7f86d8ffd39edf48d6a33e3118e"
+    },
+    "assets/powerups/icon_flow.png": {
+      "group": "legacy_art",
+      "sha256": "9d14b52970fa7296bbb99f4824ea36965eaa3d1209590047659a3e5ff6cd244b"
+    },
+    "assets/powerups/icon_footwork.png": {
+      "group": "legacy_art",
+      "sha256": "cd565e53b97257666243f1ea6f67fdc96f731b4aee9c0f6f61cef7fedc9a6c6c"
+    },
+    "assets/powerups/icon_frenzy.png": {
+      "group": "legacy_art",
+      "sha256": "2205d9d5a54fb88c54641bdb0d0ee1c0d12977920a7fb1fc44af005aa889fca0"
+    },
+    "assets/powerups/icon_haste.png": {
+      "group": "legacy_art",
+      "sha256": "471299ea5dc1f15247ede79c0c1f982ac38e367ac568b13057ef398e461496a2"
+    },
+    "assets/powerups/icon_lingering_echo.png": {
+      "group": "legacy_art",
+      "sha256": "fde15a59246422d0e5f8193332b791918c704e3749d1f82f52b2dbed2d0fb040"
+    },
+    "assets/powerups/icon_long_throw.png": {
+      "group": "legacy_art",
+      "sha256": "b54a66d66a365ec85c17796b47c9eda732589554b971e54a9df236734cb9812b"
+    },
+    "assets/powerups/icon_parry.png": {
+      "group": "legacy_art",
+      "sha256": "1fb252675b64927da687224e5493d50c4d2b4267f1a3a8ca81f258a3e1279948"
+    },
+    "assets/powerups/icon_quick_charge.png": {
+      "group": "legacy_art",
+      "sha256": "aa46e8919ebd9632e1251f812573729d197d70235648010e18548dcf490deea3"
+    },
+    "assets/powerups/icon_rapid_throw.png": {
+      "group": "legacy_art",
+      "sha256": "914e9f87568aa37d9882141ebe0f2c10d9fb54ac2ed2b7694a51e81f9c579f53"
+    },
+    "assets/powerups/icon_reach.png": {
+      "group": "legacy_art",
+      "sha256": "1bde13a83a8faf6663d7bdf585aa09040e723be5fdfffb0ab8e3b0db597e1e79"
+    },
+    "assets/powerups/icon_sharpening.png": {
+      "group": "legacy_art",
+      "sha256": "d36fc84897d6c65407067c68c6071bdac819b85280c27e76c51bd19936c954f0"
+    },
+    "assets/powerups/icon_smoke_veil.png": {
+      "group": "legacy_art",
+      "sha256": "ab1794b1a19ff1ac7a1311b67bc53374026cbd1b9f03015f373ebd8bcf4fec68"
+    },
+    "assets/powerups/interaction_indicator.png": {
+      "group": "legacy_art",
+      "sha256": "71c8387eae69501732776ba0c7691b7c9e9a0b4f73ce94d8e902df08469d3629"
+    },
+    "assets/powerups/scroll_burst_sealed.png": {
+      "group": "legacy_art",
+      "sha256": "d2262cde00cd525557679aae874381aa1d9f071e583452302efcef983a240cf6"
+    },
+    "assets/powerups/scroll_technique_sealed.png": {
+      "group": "legacy_art",
+      "sha256": "f2801445943731c4bb34a14c4ca53035689fa53db192ef172e65e3cd2060fbbc"
+    },
+    "assets/powerups/ui_scroll_card_background.png": {
+      "group": "legacy_art",
+      "sha256": "70d0f3a81393101c7d59fef3f24bf565aa1df8cd82fd41d8428fe644f14027ad"
+    },
+    "assets/powerups/ui_selection_border.png": {
+      "group": "legacy_art",
+      "sha256": "1049c09945abb0ea3f9681d05df61cf3bf4ffc5d1f755a0c76c141f8c9c4889d"
+    },
+    "mobile/web/icon-192.png": {
+      "group": "app_icons",
+      "sha256": "d756a4f3cd13814a9e83104d85d5c90f46faae7b3741cc66ed65c23adc9a928d"
+    },
+    "mobile/web/icon-512.png": {
+      "group": "app_icons",
+      "sha256": "460c42ed0967622b20c4a6f9842f2f3dec8419d481ead114e33a79c1c38d238d"
+    }
+  }
+}

@@ -166,7 +166,10 @@ def deal_damage(world, target: Entity, amount: int, kind: str, owner="player", a
     if target is getattr(world, "warden", None) and not world.room.gates_cleared:
         return
     boss = getattr(target,"boss","")
-    if boss:
+    if boss and world.reading.rules >= 17:
+        from shroud.guardians import adjust_damage
+        amount = adjust_damage(world, target, amount, kind, owner)
+    elif boss:
         from shroud.enemy import EnemyState
         if target.state==EnemyState.COOLDOWN and not target.pending:
             amount=round(amount*(1.6 if kind in ("slash","reflected") else 1.25))
@@ -237,6 +240,8 @@ def deal_damage(world, target: Entity, amount: int, kind: str, owner="player", a
             distance = world.player.position.distance_to(target.position)
         if reading.rules < 9 and target.role == "skirmisher" and not broke_ward:
             world.reading.runner_contact(kind, distance, target.entity_id)
+        from shroud.mastery import contact
+        contact(world, target, kind, distance)
         world.reading.contact(kind, distance, world.time, action_id, broke_ward, target.entity_id)
     world.events.emit("player_hit" if is_player else "enemy_hit", timestamp=world.time,
                       position=tuple(target.position), damage=amount, source=kind, owner=owner,
@@ -349,6 +354,10 @@ def resolve_enemy_projectile(world, projectile, stop_at=2.0):
     elif defender is not None:
         world.stats["deflections"] += 1
         if defender is player:
+            if world.assessed:
+                world.reading.parries += 1
+                feats = world.reading.feats
+                feats["parry"] = feats.get("parry", 0) + 1
             if world.assessed and world.reading.rules >= 14:
                 world.reading.last_unanswered_hit = -1
             if world.practice:

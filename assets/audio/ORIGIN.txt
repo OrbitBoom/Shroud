@@ -1,16 +1,9 @@
-Shroud audio sources
+The original lantern.wav home melody is retained byte for byte from the Living Ink baseline.
+The project documented it at https://github.com/OrbitBoom/Shroud/blob/199f3d19701b801a36d4f28a949f89e53d406e8f/README.md.
 
-lantern.wav is the original plucked home melody from Shroud. Its first
-publication is documented in the project README at commit 199f3d1.
-https://github.com/OrbitBoom/Shroud/blob/199f3d19701b801a36d4f28a949f89e53d406e8f/README.md
-The original is retained unchanged.
-
-All other WAV files in this folder were composed or synthesized for Living Ink
-in tools/compose_audio.py. The source contains the notes for the exploration,
-combat, boss and victory pieces and the short navigation, parry, lantern,
-relic and warning cues. It also generates the slash, throw, dash, impact,
-injury and scroll effects from oscillators, envelopes and seeded noise.
-
-No external samples or recordings are used in the synthesized files. The source
-and assets are provided with Shroud for use in the game; no third-party music
-licence or attribution is required for those generated sounds.
+The remaining WAVs are original deterministic compositions and effects synthesized in tools/compose_audio.py.
+The beta arrangements of explore, combat and boss have three related phrases. Victory is a one-shot.
+Arrival, shrine, break_seal and impact respond to distinct gameplay events. The short air and paper textures use seeded noise.
+No external samples, voice recordings or music service were used. The sounds are intended for use with Shroud.
+File-level hashes, channel count, sample rate, length, normalized sample peak and RMS are in assets/provenance.json.
+Technical level checks cannot establish whether the game sounds good through a particular speaker.

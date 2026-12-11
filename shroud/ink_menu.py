@@ -118,7 +118,11 @@ def draw(menu, surface, world, dt):
             if status in (*MEDALS[1:], "Cleared")
             else "Reach three shrines to light the lantern. First clear earns 3 seals."
         )
-        text(surface, detail, (278, 660), 18, C["muted"])
+        from shroud.mastery import label as goal_label
+        text(surface, detail, (278, 649), 17, C["muted"])
+        if status != "Locked":
+            text(surface, goal_label(menu), (278, 676), 18, C["gold"])
+        text(surface, f"{len(menu.marks)} / 18 mastery marks", (322, 718), 19, C["paper"])
     for i, (label, rect) in enumerate(zip(menu.options(), menu.rects())):
         caption = (
             f"{menu.seals} seals"

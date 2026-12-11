@@ -16,7 +16,7 @@ TRIAL_REASONS = {
     "regroup": "Pressure eased for the next patrol. Its archers fire single shots.",
     "": "No dominant range this time. The next patrol uses its usual defenses.",
 }
-JOURNEY_RULES = 16
+JOURNEY_RULES = 17
 MELEE_POWERS = {"sharpening", "quick_charge", "reach"}
 RANGE_POWERS = {"rapid_throw", "long_throw"}
 VOLLEY_GAP = 0.85
@@ -87,6 +87,12 @@ class RoomReading:
     exposed_hits: list = field(default_factory=list)
     seconds_played: float = 0
     used_touch: bool = False
+    used_keys: bool = False
+    used_mouse: bool = False
+    boss_cycles: int = 0
+    boss_hits: int = 0
+    parries: int = 0
+    feats: dict = field(default_factory=dict)
     boss_kind: str = "none"
     aim_mode: str = "guided"
     actions_used: dict = field(default_factory=dict)
@@ -564,6 +570,7 @@ class RoomReading:
         return "regroup" if signed < 0 else ""
 
     def reset_attempt(self):
+        self.feats.clear()
         self.last_unanswered_hit = -1
         self.last_throw_at = -1
         self.blocked_ward_actions.clear()

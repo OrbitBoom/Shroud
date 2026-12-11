@@ -1,4 +1,5 @@
 """Landscape touch input expressed as the same actions the desktop player uses."""
+from functools import lru_cache
 import pygame
 from pygame import Vector2
 from shroud import interface as ui
@@ -9,6 +10,20 @@ BUTTONS = {"slash": (1150, 629, 49), "throw": (1039, 645, 44), "dash": (1110, 52
            "use": (960, 564, 44), "burst": (1210, 506, 44), "pause": (1225, 187, 44),
            "skip": (1110, 187, 44), "map": (1030, 187, 44)}
 KEYS = {"use": pygame.K_e, "burst": pygame.K_q, "pause": pygame.K_ESCAPE, "skip": pygame.K_RETURN, "map": pygame.K_TAB}
+
+
+@lru_cache(maxsize=64)
+def button_face(action, radius, opacity):
+    from shroud.ink import art, COLORS
+    gauge = pygame.Surface((radius*2+4, radius*2+4), pygame.SRCALPHA)
+    center = (radius+2, radius+2)
+    pygame.draw.circle(gauge, (*COLORS["ink"],230),center,radius)
+    pygame.draw.circle(gauge,COLORS["gold"] if action=="slash" else COLORS["muted"],center,radius,2)
+    icon = (art("control-"+action,(radius,radius)) if action in ("slash","throw","dash","burst","use","pause")
+            else ui.rendered(action.title(),20,ui.PAPER))
+    gauge.blit(icon,icon.get_rect(center=center))
+    gauge.set_alpha(round(255*opacity/100))
+    return gauge
 
 
 class TouchControls:
@@ -63,7 +78,7 @@ class TouchControls:
             if not playing:
                 if event.type == pygame.FINGERDOWN:
                     if map_open:
-                        result.append(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+                        result.append(pygame.event.Event(pygame.KEYDOWN, from_touch=True, key=pygame.K_ESCAPE))
                     else:
                         result.append(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=tuple(pos)))
                 elif not map_open:
@@ -79,10 +94,10 @@ class TouchControls:
                                 or pos.distance_to((x, y)) > radius):
                             continue
                         if action in KEYS:
-                            result.append(pygame.event.Event(pygame.KEYDOWN, key=KEYS[action]))
+                            result.append(pygame.event.Event(pygame.KEYDOWN, from_touch=True, key=KEYS[action]))
                         elif action == "dash":
                             self.fingers[finger] = (action, pos)
-                            result.append(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
+                            result.append(pygame.event.Event(pygame.KEYDOWN, from_touch=True, key=pygame.K_SPACE))
                         elif not any(v[0] in ("slash", "throw") for v in self.fingers.values()):
                             self.fingers[finger] = (action, pos)
                             self.commands.append(Command("hold_" + action))
@@ -96,7 +111,7 @@ class TouchControls:
                 self.movement = Vector2() if released else (delta / (58*self.scale)).clamp_magnitude(1)
             elif action == "dash":
                 if released:
-                    result.append(pygame.event.Event(pygame.KEYUP, key=pygame.K_SPACE))
+                    result.append(pygame.event.Event(pygame.KEYUP, from_touch=True, key=pygame.K_SPACE))
             else:
                 self.aim = delta.normalize() if delta.length_squared() >= 12 ** 2 else None
                 if released:
@@ -126,20 +141,11 @@ class TouchControls:
                 continue
             if world and action=="burst" and not world.rewards.stored:
                 continue
-            gauge=pygame.Surface((radius*2+4,radius*2+4),pygame.SRCALPHA)
-            center=(radius+2,radius+2)
-            pygame.draw.circle(gauge,(*COLORS["ink"],230),center,radius)
-            pygame.draw.circle(gauge,COLORS["gold"] if action=="slash" else COLORS["muted"],center,radius,2)
-            if action in ("slash","throw","dash","burst","use","pause"):
-                icon=art("control-"+action,(radius,radius))
-                gauge.blit(icon,icon.get_rect(center=center))
-            else:
-                label=ui.rendered(action.title(),20,ui.PAPER)
-                gauge.blit(label,label.get_rect(center=center))
+            gauge = button_face(action, radius, self.opacity)
             if world and action in world.player.cooldowns and world.player.cooldowns[action]>0:
+                gauge = gauge.copy()
                 ready=1-world.player.cooldowns[action]/world.player.cooldown_totals[action]
                 pygame.draw.arc(gauge,COLORS["gold"],gauge.get_rect().inflate(-8,-8),0,max(.04,ready*math.tau),4)
-            gauge.set_alpha(round(255*self.opacity/100))
             surface.blit(gauge,gauge.get_rect(center=(x,y)))
         r=round(61*self.scale)
         stick=pygame.Surface((r*2+4,r*2+4),pygame.SRCALPHA)

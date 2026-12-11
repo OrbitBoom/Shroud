@@ -1,5 +1,6 @@
 """Named, password-free profiles on this device. Each write replaces one atomic checkpoint."""
 import json
+import math
 from pathlib import Path
 import sqlite3
 import sys
@@ -11,11 +12,44 @@ from shroud import relics
 from shroud.relics import OUTFITS
 EXPORT_ROOM_FIELDS = (
     "layout", "biome", "trial", "rules", "chapter", "platform", "guided", "entry_pace", "pace",
-    "pace_drops", "boss_kind", "aim_mode", "cleared", "seconds_played", "used_touch", "assisted_taps", "attacks", "throws",
+    "pace_drops", "boss_kind", "aim_mode", "cleared", "seconds_played", "used_touch", "used_keys", "used_mouse", "boss_cycles", "boss_hits", "parries", "assisted_taps", "attacks", "throws",
     "distant", "melee", "aimed_bolts", "dodges", "injuries", "deaths", "ward_misses", "ward_answered",
     "branch", "power_pick", "powers_taken", "actions_used", "hits_by_weapon", "mastery_at_entry",
     "pressure_counts", "evidence_weight", "adjustments", "votes",
 )
+
+
+def decode_checkpoint(raw):
+    """Check the navigation envelope before indexing it or allocating a scene."""
+    saved = json.loads(raw or "null")
+    if saved is None:
+        return None
+    if not isinstance(saved, dict):
+        raise ValueError("Checkpoint is not an object")
+    if saved.get("version") == 1:
+        from shroud.campaign import LEVEL_IDS, BIOME_IDS, PACES
+        route, index, rooms = saved["layouts"], saved["index"], saved["rooms"]
+        if (type(index) is not int or not 0 <= index < len(route) <= len(LEVEL_IDS)
+                or not all(layout in LEVEL_IDS for layout in route)
+                or saved["biome"] not in BIOME_IDS or saved["difficulty"] not in PACES
+                or not isinstance(rooms, list) or len(rooms) != index + 1
+                or any(r["layout"] != route[i] or r.get("chapter", 0) not in range(7)
+                       for i, r in enumerate(rooms))
+                or len(saved["position"]) != 2 or not all(math.isfinite(n) for n in saved["position"])):
+            raise ValueError("Invalid journey checkpoint")
+        # Fields consumed on every restore, including a rules-6 checkpoint.
+        for name in ("health","time","elapsed","biome_elapsed","invulnerability","action_serial"):
+            if type(saved[name]) not in (int,float) or not math.isfinite(saved[name]):
+                raise ValueError("Invalid saved number")
+        if len(saved["facing"]) != 2 or not all(math.isfinite(n) for n in saved["facing"]):
+            raise ValueError("Invalid facing")
+        for name in ("stats","cooldowns","cooldown_totals","rewards","caches"):
+            if not isinstance(saved[name],dict):
+                raise ValueError("Invalid saved inventory")
+        if (not isinstance(saved["enemies"],list) or not isinstance(saved["bamboo"],list)
+                or type(saved["complete"]) is not bool):
+            raise ValueError("Invalid encounter snapshot")
+    return saved
 
 
 class SaveConflict(Exception):
@@ -27,6 +61,7 @@ class PlayerSlots:
         Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, timeout=1)
         self.db.row_factory = sqlite3.Row
+        self.recovery_message = ""
         self.db.execute("""CREATE TABLE IF NOT EXISTS players(
             id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE,
             revision INTEGER NOT NULL DEFAULT 0, checkpoint TEXT, last_result TEXT)""")
@@ -44,11 +79,21 @@ class PlayerSlots:
                 PRIMARY KEY(player,chapter));
             CREATE TABLE IF NOT EXISTS stage_medals(player INTEGER, chapter INTEGER, stage INTEGER, best INTEGER NOT NULL,
                 PRIMARY KEY(player,chapter,stage));
+            CREATE TABLE IF NOT EXISTS previous_save(player INTEGER PRIMARY KEY, checkpoint TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS completed_ids(player INTEGER, run TEXT, PRIMARY KEY(player,run));
+            CREATE TABLE IF NOT EXISTS stage_mastery(player INTEGER, layout TEXT, PRIMARY KEY(player,layout));
             CREATE TABLE IF NOT EXISTS participants(player INTEGER PRIMARY KEY, token TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS study_events(id INTEGER PRIMARY KEY AUTOINCREMENT, player INTEGER,
                 run TEXT, room INTEGER, stage TEXT, attempt INTEGER, payload TEXT,
                 UNIQUE(player,run,room,stage,attempt));""")
 
+        # Backfill pre-beta reports once. Other format migrations retain original rows.
+        if not self.db.execute("SELECT 1 FROM preferences WHERE player=0 AND key='completed_backfill'").fetchone():
+            with self.db:
+                self.db.execute("""INSERT OR IGNORE INTO completed_ids
+                    SELECT player_id,json_extract(report,'$.run_id') FROM finished_runs
+                    WHERE CASE WHEN json_valid(report) THEN json_type(report,'$.run_id')='text' ELSE 0 END""")
+                self.db.execute("INSERT INTO preferences VALUES(0,'completed_backfill','true')")
         relics.install(self.db)
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS study_receipts(player INTEGER, token TEXT, PRIMARY KEY(player,token));
@@ -66,9 +111,32 @@ class PlayerSlots:
                 self.db.execute("DELETE FROM participants")
 
 
+        # Consent v3 covers input modes and mastery. Retain receipts for deletion requests.
+        with self.db:
+            self.db.execute("INSERT OR IGNORE INTO study_receipts SELECT player,token FROM participants WHERE consent IS NOT 3")
+            for table in ("study_events", "pilot_activity"):
+                self.db.execute(f"DELETE FROM {table} WHERE player NOT IN (SELECT player FROM participants WHERE consent=3)")
+            self.db.execute("DELETE FROM participants WHERE consent IS NOT 3")
+
+    def bind_study(self, endpoint):
+        """Never forward a previous project's backlog to a different study."""
+        if self.preference(0, "study_endpoint", None) != endpoint:
+            with self.db:
+                self.db.execute("INSERT OR IGNORE INTO study_receipts SELECT player,token FROM participants")
+                for table in ("study_events", "pilot_activity", "participants"):
+                    self.db.execute(f"DELETE FROM {table}")
+                self.db.execute("INSERT OR REPLACE INTO preferences VALUES(0,'study_endpoint',?)",
+                                (json.dumps(endpoint),))
+
     def preference(self, player, key, default):
         row = self.db.execute("SELECT value FROM preferences WHERE player=? AND key=?", (player, key)).fetchone()
-        return json.loads(row[0]) if row else default
+        try:
+            value = json.loads(row[0]) if row else default
+            if default is not None and type(value) is not type(default):
+                return default
+            return value
+        except (ValueError, TypeError):
+            return default
 
     def set_preference(self, player, key, value):
         with self.db:
@@ -80,6 +148,14 @@ class PlayerSlots:
     def stage_medals(self, player):
         return {(row[0],row[1]):row[2] for row in self.db.execute(
             "SELECT chapter,stage,best FROM stage_medals WHERE player=?", (player,))}
+
+    def marks(self, player):
+        return {row[0] for row in self.db.execute("SELECT layout FROM stage_mastery WHERE player=?", (player,))}
+
+    def practice_mark(self, player, layout):
+        with self.db:
+            self.db.execute("""INSERT OR IGNORE INTO stage_mastery SELECT id,? FROM players WHERE id=?""",
+                            (layout, player))
 
     def wardrobe(self, player):
         earned, rooms = self.db.execute("SELECT coalesce(sum(amount),0),count(*) FROM seals WHERE player=?", (player,)).fetchone()
@@ -98,7 +174,7 @@ class PlayerSlots:
     def share(self, player, enabled):
         with self.db:
             if enabled:
-                self.db.execute("INSERT OR IGNORE INTO participants(player,token,consent) VALUES(?,?,2)",(player,uuid4().hex))
+                self.db.execute("INSERT OR IGNORE INTO participants(player,token,consent) VALUES(?,?,3)",(player,uuid4().hex))
                 self.db.execute("INSERT OR IGNORE INTO study_receipts SELECT player,token FROM participants WHERE player=?",(player,))
                 self.db.execute("INSERT OR IGNORE INTO pilot_activity(player) VALUES(?)",(player,))
             else:
@@ -119,7 +195,7 @@ class PlayerSlots:
             if removed.rowcount!=1:
                 raise SaveConflict("Reopen this profile before deleting it.")
             self.db.execute("DELETE FROM finished_runs WHERE player_id=?",(player,))
-            for table in ("seals","outfits","preferences","chapter_medals","stage_medals","relic_grants",
+            for table in ("seals","outfits","preferences","chapter_medals","stage_medals","previous_save","completed_ids","stage_mastery","relic_grants",
                           "free_finishes","participants","study_events","pilot_activity","study_receipts"):
                 self.db.execute(f"DELETE FROM {table} WHERE player=?",(player,))
 
@@ -127,8 +203,18 @@ class PlayerSlots:
         return [json.loads(row[0]) for row in self.db.execute(
             "SELECT report FROM finished_runs WHERE player_id=? ORDER BY id DESC LIMIT ?",(player,count))]
 
+    def previous_checkpoint(self, player_id, run):
+        backup = self.db.execute("SELECT checkpoint FROM previous_save WHERE player=?", (player_id,)).fetchone()
+        if backup and run:
+            saved = decode_checkpoint(backup[0])
+            if saved and saved.get("run_id")==run:
+                return saved
+        return None
+
     def pending_event(self):
-        return self.db.execute("SELECT id,payload FROM study_events WHERE length(payload)>0 ORDER BY id LIMIT 1").fetchone()
+        return self.db.execute("""SELECT e.id,e.payload FROM study_events e
+            JOIN participants p ON p.player=e.player AND p.consent=3
+            WHERE length(e.payload)>0 ORDER BY e.id LIMIT 1""").fetchone()
 
     def acknowledge(self, row_id, rejected=False):
         with self.db:
@@ -196,17 +282,64 @@ class PlayerSlots:
 
     def read(self, player_id):
         row = self.db.execute("SELECT * FROM players WHERE id=?", (player_id,)).fetchone()
-        return row["revision"], json.loads(row["checkpoint"] or "null"), json.loads(row["last_result"] or "null")
+        if row is None:
+            raise SaveConflict("This profile is no longer available.")
+        self.recovery_message = ""
+        try:
+            saved = decode_checkpoint(row["checkpoint"])
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError, RecursionError):
+            backup = self.db.execute("SELECT checkpoint FROM previous_save WHERE player=?", (player_id,)).fetchone()
+            try:
+                saved = decode_checkpoint(backup[0]) if backup else None
+            except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError, RecursionError):
+                saved = None
+            # Keep a failed save visible. New journeys must pass the replacement confirmation.
+            if saved:
+                self.recovery_message = "Damaged checkpoint. Continue from the previous save."
+            else:
+                saved = {"version": 0}
+                self.recovery_message = "Checkpoint damaged. Start a new journey to replace it."
+        try:
+            result = json.loads(row["last_result"] or "null")
+        except (ValueError, TypeError, RecursionError):
+            result = None
+        return row["revision"], saved, result
 
-    def write(self, player_id, revision, checkpoint, result=None, *, report=None, award=None, study=None, stage_clear=None):
+    def write(self, player_id, revision, checkpoint, result=None, *, report=None, award=None, study=None, stage_clear=None, mark=None):
         # Save the checkpoint and finished run together so a failed save can be retried.
         with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            old = self.db.execute("SELECT checkpoint FROM players WHERE id=? AND revision=?",
+                                  (player_id, revision)).fetchone()
+            if checkpoint and old and old[0]:
+                try:
+                    prior = decode_checkpoint(old[0])
+                except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError, RecursionError):
+                    prior = None
+                if prior and prior.get("run_id") and prior["run_id"] == checkpoint.get("run_id"):
+                    self.db.execute("INSERT OR REPLACE INTO previous_save VALUES(?,?)", (player_id, old[0]))
+                else:
+                    # A fallback can survive repairing this run, never replacing it.
+                    backup = self.db.execute("SELECT checkpoint FROM previous_save WHERE player=?", (player_id,)).fetchone()
+                    try:
+                        previous = decode_checkpoint(backup[0]) if backup else None
+                    except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError, RecursionError):
+                        previous = None
+                    if prior or not previous or previous.get("run_id") != checkpoint.get("run_id"):
+                        self.db.execute("DELETE FROM previous_save WHERE player=?", (player_id,))
+            else:
+                self.db.execute("DELETE FROM previous_save WHERE player=?", (player_id,))
             update = self.db.execute("""UPDATE players SET revision=revision+1, checkpoint=?,
                 last_result=coalesce(?,last_result) WHERE id=? AND revision=?""",
                 (json.dumps(checkpoint) if checkpoint is not None else None,
                  json.dumps(result) if result is not None else None, player_id, revision))
             if update.rowcount != 1:
                 raise SaveConflict("Another window saved this profile. Reopen it to use the newer save.")
+            if report and report.get("run_id"):
+                first = self.db.execute("INSERT OR IGNORE INTO completed_ids VALUES(?,?)",
+                                        (player_id, report["run_id"]))
+                if not first.rowcount:
+                    report = None
             if report is not None:
                 self.db.execute("INSERT INTO finished_runs(player_id,report) VALUES(?,?)",
                                 (player_id, json.dumps(report)))
@@ -220,6 +353,8 @@ class PlayerSlots:
                                     (player_id, "guided_pace", json.dumps(report["next_pace"])))
             if report and not report.get("developer"):
                 relics.award(self.db,player_id,report)
+            if stage_clear and mark:
+                self.db.execute("INSERT OR IGNORE INTO stage_mastery VALUES(?,?)", (player_id, mark))
             if stage_clear:
                 self.db.execute("""INSERT INTO stage_medals VALUES(?,?,?,?) ON CONFLICT(player,chapter,stage)
                     DO UPDATE SET best=max(best,excluded.best)""", (player_id, *stage_clear))

@@ -1,6 +1,7 @@
 """Opt-in room observations. The game thread owns SQLite; the worker only sends HTTPS."""
 import json
 import os
+import re
 import sqlite3
 import sys
 from datetime import datetime, timezone
@@ -30,7 +31,8 @@ def service_config():
         key = os.environ.get("SHROUD_STUDY_KEY", config["publishable_key"])
         host = urlparse(url)
         if (host.scheme == "https" and host.hostname and not host.username and not host.password
-                and not host.path and not host.query and not host.fragment and key.startswith("sb_publishable_")):
+                and not host.path and not host.query and not host.fragment and re.fullmatch(r"sb_publishable_[A-Za-z0-9_.-]+", key)
+                and re.fullmatch(r"https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?", url) and host.port != 0):
             return url + "/rest/v1/rpc/submit_shroud_room", key
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         pass
@@ -75,6 +77,13 @@ def room_event(world, run_id, stage):
     if reading.rules>=16:
         event.update(boss=reading.boss_kind,aim=reading.aim_mode,consent=2)
         metrics.update(cache_opens=0,seal_purchases=0,gear_changes=0)
+    if reading.rules >= 17:
+        from shroud.mastery import achieved
+        event.update(schema=2, consent=3)
+        metrics.update(keys=int(reading.used_keys), mouse=int(reading.used_mouse),
+                       boss_cycles=reading.boss_cycles, boss_hits=reading.boss_hits,
+                       objective=int(stage == "clear" and achieved(reading)),
+                       parries=reading.parries)
     return event
 
 
@@ -86,6 +95,7 @@ class Delivery:
         self.next_check = 0
 
     def send(self, row_id, payload):
+        state = "retry"
         try:
             request = Request(self.endpoint, json.dumps({"event": json.loads(payload)}).encode(),
                               {"Content-Type": "application/json", "apikey": self.key})
@@ -93,7 +103,9 @@ class Delivery:
                 state = "sent" if 200 <= response.status < 300 else "retry"
         except HTTPError as error:
             state = "rejected" if error.code in (400, 413, 422) else "retry"
-        except (URLError, OSError, ValueError):
+        except (TypeError, ValueError, RecursionError):
+            state = "rejected"
+        except (URLError, OSError):
             state = "retry"
         self.results.put((row_id, state))
 
@@ -107,6 +119,8 @@ class Delivery:
                 headers={"Content-Type": "application/json", "apikey": self.key},
                 credentials="omit", redirect="error", referrerPolicy="no-referrer"), timeout=5)
             state = ("sent" if response.ok else "rejected" if response.status in (400, 413, 422) else "retry")
+        except (TypeError, ValueError, RecursionError):
+            state = "rejected"
         except (OSError, TimeoutError):
             state = "retry"
         finally:

@@ -4,7 +4,7 @@ import math
 import random
 import pygame
 from pygame import Vector2
-from shroud import settings as S
+from shroud import settings as S, arena_art, guardians, mastery
 from shroud.ink import style_image
 from shroud.player import PlayerState, EchoState, AnimationController, SpriteLibrary
 from shroud.enemy import EnemyState
@@ -47,13 +47,17 @@ class Renderer:
         self.large = UI.font(48, True)
         self.reward_ui = RewardUI()
         # Opaque layers prevent transparent sprite pixels making holes in the pause overlay.
-        self.scene = pygame.Surface((S.WIDTH, S.HEIGHT), depth=24)
+        self.scene = pygame.Surface((S.WIDTH, S.HEIGHT), depth=32)
         self.camera = camera if camera is not None else Camera(world.room.bounds)
         self.world_layer = self.scene.subsurface(pygame.Rect(self.camera.viewport))
         self.zoomed_layer = pygame.Surface(self.camera.display_view.size, depth=self.scene)
         self.environment = {}
         palette = world.room.palette
-        names = set(world.room.tiles.values()) | {palette["outside"], palette["fence"]}
+        region, tiles = arena_art.materials(world.room)
+        self.lamp, self.tint = arena_art.REGIONS[region]
+        self.mark_layer = pygame.Surface(self.camera.viewport.size, pygame.SRCALPHA) if world.warden else None
+        self.flipped = {}
+        names = set(world.room.tiles.values()) | set(tiles.values()) | {palette["outside"], palette["fence"], self.lamp}
         names.update(prop.asset for prop in world.room.props + world.room.decorations)
         if world.room.bamboo:
             names.update(("bamboo_cluster", "bamboo_cut"))
@@ -71,6 +75,7 @@ class Renderer:
             else:
                 size = tuple(round(value * S.ENVIRONMENT_SCALE) for value in source.get_size())
             self.environment[name, 0] = pygame.transform.smoothscale(source, size)
+        self.floors = arena_art.floors(tiles, self.environment, self.tint)
         self.lantern_glow = pygame.Surface((80, 80), pygame.SRCALPHA)
         for radius in range(39, 1, -2):
             pygame.draw.circle(self.lantern_glow, (255, 206, 112, 80 - radius * 2), (40, 40), radius)
@@ -78,6 +83,11 @@ class Renderer:
         self.outer_floor.fill((*palette["tint"], 255), special_flags=pygame.BLEND_RGBA_MULT)
         self.accent = palette["accent"]
         self.room = world.room
+        self.ground_origin = None
+        self.ground_cache = pygame.Surface((self.world_layer.get_width() + S.TILE_SIZE*2,
+                                            self.world_layer.get_height() + S.TILE_SIZE*2),depth=32)
+        self.props = [(p.rect, max((c.bottom for c in p.colliders()), default=p.position.y), p)
+                      for p in world.room.props]
         self.minimap = self.overview = self.phone_map = None
         self.signposts = []
         if world.room.data:
@@ -148,17 +158,22 @@ class Renderer:
         return self.environment[name, angle]
 
     def _ground(self, world):
-        self.scene.fill(INK)
         self.scene.set_clip(self.camera.viewport)
         visible = self.camera.visible_rect
         tile = S.TILE_SIZE
-        origin = self.point((0, 0))
-        for y in range(math.floor(visible.top / tile), math.ceil(visible.bottom / tile)):
-            for x in range(math.floor(visible.left / tile), math.ceil(visible.right / tile)):
-                name = world.room.tiles.get((x, y))
-                image = self._asset(name) if name else self.outer_floor
-                # Round the shared origin once so neighboring tiles never leave a seam.
-                self.scene.blit(image, (round(origin.x) + x * tile, round(origin.y) + y * tile))
+        # Keep an opaque patch a tile wider on each side. A stationary camera needs one blit.
+        x, y = round(self.camera.offset.x), round(self.camera.offset.y)
+        if self.ground_origin is None or not self.ground_origin.contains((x,y,self.world_layer.get_width(),self.world_layer.get_height())):
+            left, top = x-tile, y-tile
+            self.ground_origin = self.ground_cache.get_rect(topleft=(left,top))
+            self.ground_cache.fill(INK)
+            for row in range(top//tile, math.ceil(self.ground_origin.bottom/tile)):
+                for col in range(left//tile, math.ceil(self.ground_origin.right/tile)):
+                    self.ground_cache.blit(self.floors.get((col,row),self.outer_floor),
+                                           (col*tile-left,row*tile-top))
+        self.world_layer.blit(self.ground_cache,(0,0),(x-self.ground_origin.x,y-self.ground_origin.y,
+                                                       *self.world_layer.get_size()))
+        arena_art.light(self, world)
         for prop in world.room.decorations:
             if visible.colliderect(prop.rect):
                 self._prop(prop, world)
@@ -183,7 +198,7 @@ class Renderer:
             self._lantern(center + Vector2(-30, 10), checkpoint == world.checkpoint)
 
     def _lantern(self, position, lit):
-        lamp = self._asset("temple_lantern")
+        lamp = self._asset(self.lamp)
         if lit:
             glow = self.lantern_glow
             self.scene.blit(glow, glow.get_rect(center=position))
@@ -191,7 +206,7 @@ class Renderer:
 
     def _prop(self, prop, world):
         image = self._asset(prop.asset, prop.angle)
-        if (prop.asset == "tree" or prop.asset.endswith("_crown")) and prop.rect.collidepoint(world.player.position):
+        if prop.rect.inflate(30, 36).collidepoint(world.player.position):
             image = image.copy()
             image.set_alpha(105)
         self.scene.blit(image, image.get_rect(center=self.point(prop.position)))
@@ -214,19 +229,25 @@ class Renderer:
 
     def draw(self, screen, world, debug, fps, paused):
         self._ground(world)
+        self.dim_flash = getattr(world, "reduce_flash", False)
+        if world.warden and world.warden.marks and self.mist is None:
+            arena_art.warnings(self, world.warden)
         visible = self.camera.visible_rect.inflate(180, 180)
         for position, frame, age in self.trails:
             ghost = frame.copy()
             ghost.set_alpha(int(100 * age / .16))
+            if getattr(world, "gear", {}).get("Trail") == "Plum rain":
+                center = self.point(position)
+                for i in range(3):
+                    drift = Vector2(1,0).rotate(i*120 + age*480) * (45 - age*145)
+                    pygame.draw.ellipse(self.scene, (248,172,190), (*tuple(center + drift),7,4))
             self.scene.blit(ghost, ghost.get_rect(center=self.point(position)))
         objects = []
         for cache in world.caches:
             if visible.collidepoint(cache.position):
                 objects.append((cache.position.y + 12, "cache", cache))
-        for prop in world.room.props:
-            if visible.colliderect(prop.rect):
-                bodies = prop.colliders()
-                depth = max(body.bottom for body in bodies) if bodies else prop.position.y
+        for rect, depth, prop in self.props:
+            if visible.colliderect(rect):
                 objects.append((depth, "prop", prop))
         for screen_cover in world.room.bamboo:
             if visible.colliderect(screen_cover.prop.rect):
@@ -268,17 +289,27 @@ class Renderer:
         if world.practice and world.tutorial.stage == "Block with cover":
             spot = self.point(world.tutorial.shelter)
             pygame.draw.ellipse(self.scene, MINT, pygame.Rect(spot.x-23, spot.y-10, 46, 20), 3)
-        if not getattr(world,"quiet_fx",False):
-            self._weather(world)
+        # Mist and gust indicators carry information even with reduced motion.
+        self._weather(world)
+        if self.mist is not None and world.warden and world.warden.marks:
+            arena_art.warnings(self, world.warden)
         # Telegraphs and every incoming projectile stay readable above the mist.
         for enemy in world.enemies:
             if enemy.state == EnemyState.ATTACK and visible.collidepoint(enemy.position):
                 position = self.point(enemy.position)
-                if enemy.boss:
+                if enemy.boss and world.reading.rules < 17:
                     from shroud.bosses import warning
                     warning(self.scene,position,enemy,GOLD)
                 for angle in (() if enemy.boss else enemy.shot_angles()):
-                    pygame.draw.line(self.scene, (157, 119, 92), position, position + enemy.aim.rotate(angle) * (105 if enemy.role == "tank" else 220), 1)
+                    direction = (enemy.locked_target-enemy.position if enemy.role == "skirmisher" else enemy.aim)
+                    d = direction.normalize() if direction else enemy.aim
+                    if enemy.role == "tank":
+                        arc = [position+d.rotate(i)*105 for i in range(-90,91,6)]
+                        pygame.draw.lines(self.scene, GOLD, True, [position,*arc], 2)
+                    else:
+                        tip = position + d.rotate(angle) * 295
+                        pygame.draw.line(self.scene, INK, position, tip, 4)
+                        pygame.draw.line(self.scene, GOLD, position, tip, 2)
                 progress = 1 - enemy.timer / enemy.warning_duration
                 pygame.draw.circle(self.scene, GOLD, position, int(42 - progress * 10), 2)
         for projectile in world.projectiles:
@@ -293,6 +324,8 @@ class Renderer:
                     trail = pygame.transform.rotate(art("shuriken-trail",(31,15)),-Vector2(1,0).angle_to(axis))
                     self.scene.blit(trail,trail.get_rect(center=position-axis*14))
                 source=style_image(source,getattr(world,"gear",{}).get("Shuriken")) if projectile.owner=="player" else source
+                if projectile.owner == "player" and getattr(world,"gear",{}).get("Shuriken") == "Sunwheel":
+                    pygame.draw.circle(self.scene, GOLD, position, 17, 2)
                 star = pygame.transform.rotate(source,-world.time*950)
                 self.scene.blit(star, star.get_rect(center=position))
             elif projectile.velocity.length_squared():
@@ -332,7 +365,8 @@ class Renderer:
             self.scene.blit(self.mist, self.point(world.player.position) - Vector2(S.WIDTH, S.HEIGHT))
         # Deterministic ambience consumes neither simulation RNG nor extra entities.
         biome=world.room.biome
-        if biome in ("snow","bamboo","marsh"):
+        quiet = getattr(world, "quiet_fx", False)
+        if not quiet and biome in ("snow","bamboo","marsh"):
             now=world.biome_elapsed
             for i in range(18 if biome=="snow" else 10):
                 x=(i*163+now*(14 if biome=="snow" else 24))%self.scene.get_width()
@@ -354,7 +388,7 @@ class Renderer:
                 pygame.draw.line(self.scene, color, origin - direction * 25, tip, 3)
                 for angle in (-30, 30):
                     pygame.draw.line(self.scene, color, tip, tip - direction.rotate(angle) * 12, 3)
-                if phase == "gust":
+                if phase == "gust" and not quiet:
                     for i in range(18):
                         offset = direction * world.biome_elapsed * 180
                         start = Vector2((i * 173 + offset.x) % self.camera.viewport.w,
@@ -389,6 +423,10 @@ class Renderer:
                 state = "defeated"
             elif enemy.flash > 0:
                 state = "hurt"
+            elif enemy.marks and enemy.clock >= enemy.warning_duration:
+                state = "chain_attack" if chain else "attack"
+            elif enemy.boss == "duelist" and enemy.state == EnemyState.COOLDOWN:
+                state = "interrupted" if enemy.clock < enemy.warning_duration else "recovery"
             elif enemy.state == EnemyState.ATTACK:
                 state = "chain_windup" if chain else "windup"
             elif enemy.state == EnemyState.COOLDOWN and enemy.timer > S.ENEMY_COOLDOWN * enemy.difficulty[1] - .18:
@@ -397,7 +435,9 @@ class Renderer:
                                  "warden": "enemy_bell_"}[enemy.role]
             image = self._asset(family + state)
             if enemy.aim.x < 0:
-                image = pygame.transform.flip(image, True, False)
+                if image not in self.flipped:
+                    self.flipped[image] = pygame.transform.flip(image, True, False)
+                image = self.flipped[image]
         elif enemy.sprite == "enemy_ranged_idle":
             state = "idle"
             if not enemy.alive:
@@ -410,15 +450,26 @@ class Renderer:
                 state = "fire"
             image = self._asset(f"enemy_ranged_{state}")
             if enemy.aim.x < 0:
-                image = pygame.transform.flip(image, True, False)
+                if image not in self.flipped:
+                    self.flipped[image] = pygame.transform.flip(image, True, False)
+                image = self.flipped[image]
         else:
             image = self._asset(enemy.sprite)
         if not enemy.alive and enemy.sprite not in ("enemy_ranged_idle", "enemy_bell_idle"):
             image = pygame.transform.rotate(image, 90)
             image.set_alpha(75)
-        elif enemy.flash > 0:
+        elif enemy.flash > 0 and not getattr(self,"dim_flash",False):
             image = image.copy()
             image.fill((150, 150, 130, 0), special_flags=pygame.BLEND_RGBA_ADD)
+        if enemy.boss and enemy.alive:
+            open_guard = enemy.state == EnemyState.COOLDOWN and not enemy.pending
+            if open_guard:
+                pygame.draw.circle(self.scene, INK, position, 46, 5)
+                pygame.draw.circle(self.scene, MINT, position, 45, 3)
+            elif enemy.boss == "guardian":
+                for i in range(4):
+                    pygame.draw.arc(self.scene, GOLD, (position.x-44,position.y-44,88,88),
+                                    i*math.pi/2+.18,(i+1)*math.pi/2-.18,4)
         self.scene.blit(image, image.get_rect(center=position))
         if enemy.alive:
             if enemy.ward:
@@ -549,7 +600,7 @@ class Renderer:
             color = {"parry": MINT, "echo": MINT, "hurt": RED, "defeat": GOLD, "bamboo": (177, 223, 127), "bamboo_hit": (241, 219, 139)}.get(effect.kind, PAPER)
             radius = int(8 + progress * (44 if effect.kind == "parry" else 24))
             pygame.draw.circle(self.scene, color, position, radius, max(1, int(3 * (1 - progress))))
-            if effect.kind != "wall":
+            if effect.kind != "wall" and not getattr(world, "quiet_fx", False):
                 for i in range(6):
                     direction = Vector2(1, 0).rotate(i * 60 + 20)
                     pygame.draw.line(self.scene, color, position + direction * radius,
@@ -604,16 +655,27 @@ class Renderer:
             name,line=DRILLS[world.tutorial.index]
             line=TOUCH_DRILLS.get(name,line)
         boss=world.warden if world.room.gates_cleared else None
+        if not world.practice and world.room.data and world.room.data["id"] == "training_01" and not done:
+            line = "Move with the stick   ·   Tap the blade near a guard"
         if boss and boss.alive:
             from shroud.bosses import PATTERNS
             name=PATTERNS[boss.boss or "warden"].name+("   II" if boss.phase==2 else "   I")
-            line=f"Vitality {boss.health}/{boss.max_health}   ·   Watch the marked attack"
-        if world.counter_hint_until>world.time:
+            line=guardians.prompt(boss) if world.reading.rules >= 17 else "Watch the marked attack"
+            pygame.draw.rect(screen,c["jade"],(350,y+66,565,8))
+            pygame.draw.rect(screen,RED,(350,y+66,round(565*boss.health/boss.max_health),8))
+        if world.counter_hint_until>world.time and not (boss and boss.alive):
             line=world.counter_hint
-        elif getattr(world,"reward_notice",""):
+        elif getattr(world,"reward_notice","") and not (boss and boss.alive):
             line=world.reward_notice
+        if self.room.data and not world.practice and not (boss and boss.alive):
+            from shroud.rewards import nearby_cache
+            if nearby_cache(world):
+                line = "Tap the chest button to choose a scroll"
         UI.text(screen,name,(365,y+2),24,PAPER,True)
-        UI.text(screen,line,(365,y+33),18,c["gold"])
+        size = 22
+        while size > 15 and UI.font(round(size * UI.TEXT_SCALE)).size(line)[0] > 540:
+            size -= 1
+        UI.text(screen,line,(365,y+31),size,c["gold"])
         if self.phone_map and not world.practice:
             # Reposition only the cached map. Walls and floor tiles are drawn once per room.
             self.phone_map.frame.midtop = (1197, y+82)
@@ -664,7 +726,7 @@ class Renderer:
             from shroud.bosses import PATTERNS
             boss=PATTERNS[world.warden.boss or "warden"]
             label=boss.name+("   ·   Phase II" if world.warden.phase==2 else "   ·   Phase I")
-            caption=boss.hint
+            caption=guardians.prompt(world.warden) if world.reading.rules>=17 else boss.hint
         UI.text(screen,label,(352,21),28,PAPER,serif=True)
         UI.text(screen,caption,(352,61),20,COLORS["muted"])
         if boss_fight:
@@ -688,7 +750,7 @@ class Renderer:
             if world.exit_open:
                 hint += " / Seals open: reach the exit."
             elif boss_fight:
-                hint += " / Defeat the Warden at the shrine."
+                hint += " / Defeat the guardian."
         if self.minimap:
             panel = pygame.Rect(973, 5, 287, 124)
             pygame.draw.rect(screen, nav.BORDER, panel, 1, border_radius=5)
@@ -701,7 +763,9 @@ class Renderer:
                 UI.text(screen, label, (1190, y), 17, PAPER)
             if not getattr(world, "touch_mode", False):
                 UI.text(screen, "Tab  Map", (1169, 100), 18, MUTED)
-        if world.time < world.counter_hint_until:
+        if boss_fight and world.reading.rules >= 17:
+            hint = mastery.progress(world.reading) or "A green ring means the guard is open."
+        elif world.time < world.counter_hint_until:
             self.field_note(screen, "Guard counter", world.counter_hint)
         elif getattr(world, "reward_notice", ""):
             self.field_note(screen, "Scrolls", world.reward_notice)
@@ -711,7 +775,10 @@ class Renderer:
                       "bamboo": "Slash through bamboo cover to open a path.",
                       "marsh": "Move into the mist to reveal the next guard.",
                       "grounds": "Firm footing and open sightlines."}
-            self.field_note(screen, BIOME_NAMES[world.room.biome], effect[world.room.biome])
+            if world.reading.layout=="training_01":
+                self.field_note(screen, "First steps", "WASD to move. E opens the chest. Click to slash.")
+            else:
+                self.field_note(screen, BIOME_NAMES[world.room.biome], effect[world.room.biome])
         elif world.reading.trial and world.elapsed < 9 and not world.room.gates_cleared:
             self.field_note(screen, "Next patrol", TRIAL_HINTS[world.reading.trial])
         if not world.developer_view:
@@ -736,7 +803,9 @@ class Renderer:
         if world.difficulty == "gentle" and area == "Echo lesson":
             objective = "Clear the two marked targets to open the exit."
         if world.room.gates_cleared and not world.exit_open:
-            objective = "The Warden guards the shrine. Sidestep the bell's aim and strike during recovery."
+            from shroud.bosses import PATTERNS
+            objective = (guardians.prompt(world.warden) if world.reading.rules >= 17
+                         else PATTERNS[world.warden.boss or "warden"].hint)
         elif world.exit_open:
             objective = "All seals open — reach the mint exit. TAB shows the route."
         elif area == "Combat courtyard" and "courtyard" in world.room.open_gates:

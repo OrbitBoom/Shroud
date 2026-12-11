@@ -1,4 +1,5 @@
 """Letterboxed window and logical pointer coordinates; simulation stays 1280×800."""
+import sys
 from pathlib import Path
 import pygame
 from shroud import interface as UI
@@ -22,6 +23,7 @@ class Desktop:
         self.scale=min(w/1280,h/800)
         self.viewport=pygame.Rect(0,0,round(1280*self.scale),round(800*self.scale))
         self.viewport.center=(w//2,h//2)
+        self.scaled_canvas = pygame.Surface(self.viewport.size, depth=self.canvas)
 
     def point(self,pos):
         return ((pos[0]-self.viewport.x)/self.scale,(pos[1]-self.viewport.y)/self.scale)
@@ -56,8 +58,13 @@ class Desktop:
         UI.TEXT_QUEUE.clear()
 
     def present(self):
-        self.window.fill(UI.INK)
-        self.window.blit(pygame.transform.smoothscale(self.canvas,self.viewport.size),self.viewport)
+        if self.viewport.size == self.canvas.get_size():
+            self.window.blit(self.canvas, self.viewport)
+        else:
+            self.window.fill(UI.INK)
+            scale = pygame.transform.scale if sys.platform == "emscripten" else pygame.transform.smoothscale
+            scale(self.canvas,self.viewport.size,self.scaled_canvas)
+            self.window.blit(self.scaled_canvas,self.viewport)
         for message,pos,size,color,serif,center in UI.TEXT_QUEUE:
             image=UI.rendered(message,max(12,round(size*self.scale)),color,serif)
             point=(round(self.viewport.x+pos[0]*self.scale),round(self.viewport.y+pos[1]*self.scale))

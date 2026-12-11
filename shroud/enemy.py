@@ -28,6 +28,9 @@ class Enemy(Entity):
         self.ward = ""
         self.boss = ""
         self.pending = []
+        self.marks = []
+        self.clock = 0.
+        self.adaptive_move = False
         self.beat = 0
         self.phase = 1
         self.bolt_speed = 0.
@@ -57,11 +60,17 @@ class Enemy(Entity):
             speed = 48 if distance > 65 else 0
         elif self.role == "skirmisher" and distance < 235:
             speed = -265
+        elif self.adaptive_move and self.role in ("ninja", "deflector"):
+            # Hold a useful range. Alternate flanks after each shot instead of sticking at the leash.
+            side = 1 if (self.entity_id + self.beat) % 2 else -1
+            angle = 42 if distance > 325 else 130 if distance < 120 else 90
+            direction = direction.rotate(angle * side)
+            speed = 82 if self.state == EnemyState.COOLDOWN else 48
         else:
             direction = direction.rotate(90 if self.entity_id % 2 else -90)
             speed = 32
         desired = self.position + direction * speed * dt
-        leash = 210 if self.role == "skirmisher" else 80
+        leash = 210 if self.role == "skirmisher" else 132 if self.adaptive_move else 80
         desired = self.home + (desired - self.home).clamp_magnitude(leash)
         step = (desired - self.position).clamp_magnitude(abs(speed) * dt)
         moved = room.move(self.position, step, self.radius)
@@ -114,6 +123,8 @@ class Enemy(Entity):
                 self.timer = PATTERNS[self.boss].recovery*self.difficulty[1] + self.pending[-1][0]
                 self.bolt_speed = S.ENEMY_PROJECTILE_SPEED * self.difficulty[2]
                 return None
+            if self.adaptive_move:
+                self.beat += 1
             if self.role == "tank":
                 return None
             direction = self.aim
@@ -126,5 +137,7 @@ class Enemy(Entity):
     def receive_damage(self, amount: int) -> bool:
         accepted = super().receive_damage(amount)
         if accepted and not self.alive:
+            self.marks.clear()
+            self.pending.clear()
             self.state, self.timer = EnemyState.DEAD, S.ENEMY_RESPAWN
         return accepted

@@ -121,7 +121,7 @@ def test_full_cache_ui_and_equipping(desktop):
     assert g.menu.grants[0]["seen"] == 1
 
 
-def test_all_guardians_present_telegraph_fire_and_reset(tmp_path):
+def test_rules16_guardians_present_telegraph_fire_and_reset(tmp_path):
     from shroud import bosses
     from shroud.campaign import CHAPTERS, load_level
     from shroud.enemy import EnemyState
@@ -135,7 +135,7 @@ def test_all_guardians_present_telegraph_fire_and_reset(tmp_path):
         w = Sandbox(
             room=Room(load_level(layout)),
             progress=(3, 3),
-            reading=RoomReading(layout, chapter=n),
+            reading=RoomReading(layout, chapter=n, rules=16),
         )
         e = w.warden
         assert e.boss == region["boss"]

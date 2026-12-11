@@ -1,4 +1,4 @@
-"""Chapter guardians share ordinary projectile collision and one warning clock."""
+"""Guardian names, poses and recovery times. Legacy fights use these projectile patterns."""
 
 from dataclasses import dataclass
 from pygame import Vector2

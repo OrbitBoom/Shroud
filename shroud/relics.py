@@ -30,6 +30,9 @@ ITEMS = {
     "Smoke": Style("Trail", 0, None),
     "Fireflies": Style("Trail", 6, (247, 209, 110)),
     "Reed mist": Style("Trail", 4, (140, 222, 180)),
+    "Plum rain": Style("Trail", 10, (244, 157, 179)),
+    "Frost": Style("Blade", 10, (180, 206, 255)),
+    "Sunwheel": Style("Shuriken", 10, (255, 200, 85)),
 }
 CATEGORIES = tuple(dict.fromkeys(s.category for s in ITEMS.values()))
 DEFAULT = {v.category: k for k, v in ITEMS.items() if v.price == 0}
@@ -93,7 +96,7 @@ def shelf(db, player):
     ]
 
 
-def open_grant(db, player, token):
+def open_grant(db, player, token, *, rng=None):
     with db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute(
@@ -102,10 +105,13 @@ def open_grant(db, player, token):
         if row is None:
             raise ValueError("Earn this cache before opening it.")
         if row["item"] is None:
+            owned = {r[0] for r in db.execute("SELECT name FROM outfits WHERE player=?", (player,))}
+            pool = POOLS[row["kind"]]
+            unseen = [item for item in pool if item not in owned]
             name = (
                 "Reedshade"
                 if token == "chapter-1"
-                else random.SystemRandom().choice(POOLS[row["kind"]])
+                else (rng or random.SystemRandom()).choice(unseen or pool)
             )
             db.execute(
                 "UPDATE pilot_activity SET caches=min(1000000,caches+1) WHERE player=?",

@@ -88,7 +88,7 @@ def describe(m):
             )
         )
     if m.page == "caches":
-        return f"{sum(not r['seen'] for r in m.grants)} waiting   ·   {m.seals} seals\nEarned in play. Each duplicate returns {relics.DUPLICATE} seals."
+        return f"{sum(not r['seen'] for r in m.grants)} waiting   ·   {m.seals} seals\nNew finds first. Duplicates return {relics.DUPLICATE} seals."
     if m.page == "cache_preview":
         grant = available(m, m.kind)
         if grant and grant["item"]:
@@ -96,7 +96,7 @@ def describe(m):
         elif grant and grant["token"] == "chapter-1":
             preview = "First chapter reward · Reedshade."
         else:
-            preview = "Possible rewards · " + ", ".join(relics.POOLS[m.kind])
+            preview = "Unowned first · " + ", ".join(relics.POOLS[m.kind])
             if m.kind == "Wanderer":
                 preview += ". The first chapter guarantees Reedshade."
         return m.kind + " Cache\n" + relics.KINDS[m.kind] + ".\n" + preview
@@ -112,6 +112,7 @@ def describe(m):
             + f"\nWallet · {m.seals} seals"
         )
     from shroud.bosses import PATTERNS
+    from shroud.guardians import HINTS
     from shroud.ink import REGIONS
 
     seen = {
@@ -120,7 +121,7 @@ def describe(m):
         if 1 <= n <= len(REGIONS) and (n, 3) in m.stage_marks
     }
     return "\n".join(
-        p.name + " · " + (p.hint if k in seen else "Undiscovered")
+        p.name + " · " + (HINTS[k] if k in seen else "Undiscovered")
         for k, p in PATTERNS.items()
     )
 
@@ -218,7 +219,7 @@ def transition(game, label):
         m.opened_at = pygame.time.get_ticks()
         m.page = "receipt"
         game.feedback("relic")
-        if game.audio:
+        if game.audio and label=="Break seal":
             game.audio.play("relic")
     elif prev == "receipt" and label in ("Collect", "Equip reward"):
         relics.collect(

@@ -19,6 +19,7 @@ from shroud.campaign import CHAPTERS, PACES, guided_pace, LEVEL_IDS, BIOME_IDS, 
 from shroud.journey import CLOSE_DISTANCE, Journey, RoomReading, TRIAL_HINTS, TRIAL_REASONS
 from shroud.save_slots import SaveConflict
 from shroud.playtest import Delivery, room_event, service_config
+from shroud import guardians, mastery as stage_goals
 from shroud import checkpoint, access, relic_menu, relics, journal
 from shroud.tutorial import Tutorial
 from shroud.touch import TouchControls
@@ -40,6 +41,8 @@ class InputHandler:
     def __init__(self) -> None:
         self.keys = {action: tuple(pygame.key.key_code(key) for key in names)
                      for action, names in S.BINDINGS.items()}
+        self.combat_keys = frozenset(code for action in ("up","down","left","right","slash","throw","dash","burst","interact")
+                                     for code in self.keys[action])
         self.cursor = None
         self.mouse_buttons = set()
         self.space_pressed_at = None
@@ -190,7 +193,19 @@ class Sandbox:
             "regroup": ("ninja", "skirmisher", "ninja", "tank"),
         }
         formation = formations[self.reading.roster]
+        varied = (self.reading.rules >= 17 and self.reading.chapter > 1
+                  and not self.practice and self.difficulty != "gentle")
+        if varied and self.reading.roster == "mixed":
+            # Chapter signatures apply only to neutral patrols. Honour the director's counter trial.
+            formation = {
+                2: ("skirmisher", "ninja", "deflector", "ninja"),
+                3: ("ninja", "deflector", "tank", "ninja"),
+                4: ("tank", "ninja", "skirmisher", "tank", "deflector"),
+                5: ("deflector", "skirmisher", "ninja", "tank"),
+                6: ("ninja", "tank", "deflector", "skirmisher", "ninja"),
+            }[self.reading.chapter]
         for enemy in self.enemies:
+            enemy.adaptive_move = varied
             if enemy.sprite == "enemy_ranged_idle":
                 enemy.configure(formation[(enemy.entity_id - 1) % len(formation)])
             enemy.difficulty = DIFFICULTIES[self.difficulty][2:]
@@ -216,6 +231,12 @@ class Sandbox:
                 self.warden.boss = REGIONS[self.reading.chapter-1]["boss"] if self.reading.chapter else "warden"
                 if self.warden.boss=="guardian":
                     self.warden.health = self.warden.max_health = 135
+            if self.reading.rules >= 17:
+                self.warden.timer = .45
+                # A fully upgraded ranged hit should always be within encounter range.
+                self.warden.activation_range = max(S.ENEMY_ACTIVATION_RANGE, S.SHURIKEN_RANGE*1.50+96)
+                if self.difficulty == "demanding":
+                    self.warden.health = self.warden.max_health = 225
             self.warden.difficulty = DIFFICULTIES[self.difficulty][2:]
             if self.difficulty == "gentle":
                 self.warden.health = self.warden.max_health = 120
@@ -337,6 +358,8 @@ class Sandbox:
                 if self.room.route_quotas:
                     self.refuge_defeats = [enemy.entity_id for enemy in self.enemies if not enemy.alive]
                 self.player.health = self.player.max_health
+                self.reading.feats["refuge"] = 1
+                self.events.emit("shrine_lit")
                 self.observe("checkpoint_reached", checkpoint=checkpoint)
 
     def impact(self, position: Vector2, kind: str) -> None:
@@ -346,6 +369,7 @@ class Sandbox:
 
     def score_power_choice(self, event):
         if self.assessed:
+            self.reading.feats["scroll"] = 1
             self.reading.power_choice(event)
 
     def observe_branch(self):
@@ -379,6 +403,9 @@ class Sandbox:
                  S.DASH_SPEED * S.DASH_DURATION if action == "dash" else captured.reach)
         candidates = []
         for enemy in self.enemies:
+            # Boss-specific mastery prompts would bias the ordinary patrol observations.
+            if enemy.boss and self.reading.rules >= 17:
+                continue
             offset = enemy.position - player.position
             distance = offset.length()
             in_reach = distance <= reach + enemy.radius
@@ -625,9 +652,18 @@ class Sandbox:
         if self.echo is not None:
             resolve_melee(self, self.echo)
         for enemy in self.enemies:
+            if not enemy.alive and not enemy.respawn:
+                continue
             can_attack = self.player.alive and self.rewards.active != "smoke_veil" and self.room.rules.visible_enemy(self.player.position, enemy.position)
+            if enemy.activation_range and enemy.position.distance_squared_to(self.player.position) > enemy.activation_range**2:
+                # A committed area attack persists even if the player moves away.
+                if not (enemy.boss and enemy.marks):
+                    can_attack = False
             if self.room.data and can_attack:
                 can_attack = not self.room.projectile_blocked(enemy.position, self.player.position, 0)
+            if enemy.boss and self.reading.rules >= 17:
+                guardians.tick(self, enemy, dt, can_attack)
+                continue
             if enemy is self.warden and not self.room.gates_cleared:
                 can_attack = False
             if self.room.data and self.room.data.get("enemies") and can_attack and self.difficulty != "gentle" and not self.practice:
@@ -758,6 +794,8 @@ class Game:
         self.slots = slots
         config = service_config() if slots else None
         self.delivery = Delivery(config) if config else None
+        if self.delivery:
+            slots.bind_study(self.delivery.endpoint)
         self.menu.study_available = bool(config)
         self.player_id = None
         self.platform = "desktop"
@@ -836,7 +874,8 @@ class Game:
         self.last_fight = -10.
         world.outfit = self.menu.outfit
         world.gear = dict(self.menu.gear)
-        if self.delivery and self.player_id is not None and not self.practice and not self.stage_visit and not self.menu.developer:
+        if (self.delivery and world.reading.rules == 17 and self.player_id is not None
+                and not self.practice and not self.stage_visit and not self.menu.developer):
             world.study_id = self.slots.participant(self.player_id)
         world.biome_pin = self.biome_override
         world.reading.biome = world.room.biome
@@ -856,7 +895,7 @@ class Game:
         for name in ("reward_confirmed", "burst_activated", "burst_expired"):
             world.events.subscribe(name, lambda payload, name=name: self.reward_notification(name, payload))
         world.events.subscribe("level_completed", self.level_cleared)
-        for event,cue in (("player_hit","hit"),("player_parry","parry")):
+        for event,cue in (("player_hit","hit"),("player_parry","parry"),("boss_counter","parry"),("shrine_lit","relic")):
             world.events.subscribe(event,lambda data,c=cue:self.feedback(c))
         self.selector_biome = self.biome_override
         self.selecting = self.paused = self.map_open = False
@@ -899,6 +938,13 @@ class Game:
         self.save_progress()
 
     def level_cleared(self, payload):
+        if (self.stage_visit and not self.menu.developer and self.player_id is not None
+                and stage_goals.achieved(self.world.reading)):
+            try:
+                self.slots.practice_mark(self.player_id, self.world.reading.layout)
+                self.menu.marks = self.slots.marks(self.player_id)
+            except sqlite3.Error:
+                self.menu.message = "Could not save the practice mark. Your journey is unchanged."
         if self.world.assessed and self.run_state.following:
             # Plan from the room just cleared so the result screen can preview the next challenge.
             trial = self.world.reading.next_trial()
@@ -954,7 +1000,7 @@ class Game:
         self.menu.trail_pace = self.slots.preference(player_id, "trail_pace", "Guided")
         self.menu.insights = self.slots.preference(player_id,"insights",True)
         self.menu.sharing = bool(self.slots.participant(player_id))
-        self.menu.message = ""
+        self.menu.message = self.slots.recovery_message
         self.menu.page, self.menu.focus = "title", 0
 
     def refresh_wardrobe(self):
@@ -962,6 +1008,7 @@ class Game:
          self.menu.outfit) = self.slots.wardrobe(self.player_id)
         self.menu.medals = self.slots.medals(self.player_id)
         self.menu.stage_marks = self.slots.stage_medals(self.player_id)
+        self.menu.marks = self.slots.marks(self.player_id)
         self.menu.grants = relics.shelf(self.slots.db,self.player_id)
         self.menu.collection,self.menu.gear = relics.equipment(self.slots,self.player_id)
 
@@ -979,7 +1026,7 @@ class Game:
                               next_pace=guided_pace(self.journey.rooms) if self.world.reading.guided else self.world.difficulty)
             award = study = None
             if self.world.reading.rules >= 11:
-                if self.world.complete:
+                if self.world.complete and not self.menu.developer:
                     bonus = min(2, self.world.run_length - 1) if finished else 0
                     award = (self.journey.run_id, self.world.run_position, 1 + bonus)
                 if self.world.study_id and not self.menu.developer and self.world.assessed:
@@ -996,7 +1043,8 @@ class Game:
             if award and r.chapter and not self.menu.developer:
                 stage_clear = (r.chapter,self.world.run_position,1 + int(r.deaths==0) + int(r.injuries==0))
             self.revision = self.slots.write(self.player_id, self.revision, saved, result, report=report,
-                                             award=award, study=study, stage_clear=stage_clear)
+                                             award=award, study=study, stage_clear=stage_clear,
+                                             mark=r.layout if stage_clear and stage_goals.achieved(r) else None)
             if award:
                 previous = self.menu.medals
                 self.refresh_wardrobe()
@@ -1025,7 +1073,7 @@ class Game:
     def resume_profile(self):
         self.stage_visit = False
         saved = self.saved
-        if saved["version"] != 1:
+        if saved.get("version") != 1:
             self.menu.message = "This save requires another version of Shroud."
             return
         self.practice = False
@@ -1042,7 +1090,8 @@ class Game:
             self.journey.run_id = saved["run_id"]
         self.rewards = RunRewards(self.rewards.rng)
         self._load_current(saved["biome"], mastery=saved.get("mastery", 0))
-        self.world.study_id = saved.get("study_id") if self.delivery else None
+        if self.world.study_id != saved.get("study_id"):
+            self.world.study_id = None
         checkpoint.restore_scene(self, saved)
         self.menu_open = self.paused = False
         self.slot_active = True
@@ -1230,8 +1279,20 @@ class Game:
         elif result in ("Continue journey", "Resume chapter"):
             try:
                 self.resume_profile()
-            except (ValueError, KeyError, TypeError, IndexError) as error:
+            except (ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError) as error:
+                # The envelope can be readable while a restored enemy, RNG or cache is damaged.
                 self.slot_active = False
+                try:
+                    backup = self.slots.previous_checkpoint(self.player_id,self.saved.get("run_id"))
+                    if backup is not None and backup != self.saved:
+                        self.saved = backup
+                        self.resume_profile()
+                        self.reward_notice = "Recovered the previous checkpoint."
+                        self.reward_notice_time = 4.
+                        return True
+                except (ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError, RecursionError):
+                    self.slot_active = False
+                self.menu_open = True
                 self.menu.message = f"Could not resume this save. {error}"
         elif result in ("Lantern trail","Return to atlas","Start journey"):
             self.stage_visit = False
@@ -1350,6 +1411,9 @@ class Game:
         elif page=="consent" and result in ("Play locally","back"):
             self.menu.page="title" if self.menu.consent_origin=="study_invite" else "sharing"
         elif (page=="sharing" and result=="Stop sharing") or (page=="consent" and result=="I am 18 or older and consent"):
+            if page == "consent" and (not self.delivery or self.menu.developer):
+                self.menu.page = "title"
+                return True
             self.slots.share(self.player_id,page=="consent")
             self.menu.sharing = bool(self.slots.participant(self.player_id))
             self.menu.study_status = self.slots.study_status(self.player_id)
@@ -1494,6 +1558,16 @@ class Game:
             if any(event.type == pygame.QUIT for event in events):
                 running = False
             inputs = InputFrame() if blocked_frame else self.input.read(events, self.world.player.position)
+            if not blocked_frame and getattr(self,"desktop",None) and not self.menu_open:
+                if any(getattr(event, "from_touch", False) for event in events):
+                    self.world.reading.used_touch = True
+                # Inspect real input before touch commands are merged, including stick releases.
+                reading = self.world.reading
+                reading.used_keys |= bool(inputs.movement) or any(
+                    e.type == pygame.KEYDOWN and e.key in self.input.combat_keys
+                    and not getattr(e, "from_touch", False) for e in events)
+                reading.used_mouse |= any(e.type == pygame.MOUSEBUTTONDOWN and e.button in S.MOUSE_BINDINGS
+                                          and not getattr(e, "touch", False) for e in events)
             if not blocked_frame and getattr(self, "touch", None) and self.touch.visible:
                 if self.touch.commands or self.touch.fingers:
                     self.world.reading.used_touch = True
@@ -1626,7 +1700,8 @@ class Game:
             if getattr(self,"audio",None):
                 if any(e.state==EnemyState.ATTACK for e in self.world.enemies):
                     self.last_fight=self.world.time
-                scene=("victory" if self.world.complete else "home" if self.menu_open else
+                scene=("victory" if self.world.complete and self.menu.page in ("complete","finished","stage_done")
+                       else "home" if self.menu_open else
                        "boss" if self.world.warden and self.world.warden.alive and self.world.room.gates_cleared else
                        "combat" if 0<=self.world.time-self.last_fight<3.5 else "explore")
                 self.audio.music_scene(scene)

@@ -6,7 +6,8 @@ ROOT = Path(__file__).resolve().parents[1] / "assets" / "audio"
 MUSIC = {"home":"lantern","explore":"explore","combat":"combat","boss":"boss","victory":"victory"}
 EFFECTS = {"player_slash":"slash","player_throw_shuriken":"throw","player_dash":"dash",
            "enemy_hit":"hit","player_hit":"hurt","reward_confirmed":"scroll","player_parry":"parry",
-           "boss_warning":"warning","level_completed":"kindle"}
+           "boss_warning":"warning","level_completed":"kindle","boss_impact":"impact",
+           "shrine_lit":"shrine","boss_counter":"parry","reward_offered":"break_seal"}
 
 
 class Audio:
@@ -15,6 +16,7 @@ class Audio:
         self.sounds={}
         self.scene="home"
         self.channel=0
+        self.last_cue={}
         self.volume=(75,75)
         try:
             pygame.mixer.init()
@@ -48,9 +50,11 @@ class Audio:
             return
         self.scene=scene
         if self.enabled and (cue:=self.sound(MUSIC[scene])):
-            self.channels[self.channel].fadeout(380)
+            if scene == "boss" and not force:
+                self.play("arrival")
+            self.channels[self.channel].fadeout(650)
             self.channel=1-self.channel
-            self.channels[self.channel].play(cue,loops=-1,fade_ms=410)
+            self.channels[self.channel].play(cue,loops=0 if scene == "victory" else -1,fade_ms=620)
 
     def toggle(self):
         if pygame.mixer.get_init() and hasattr(self,"channels"):
@@ -72,4 +76,8 @@ class Audio:
 
     def play(self,name):
         if self.enabled and (cue:=self.sound(name)):
-            cue.play()
+            now = pygame.time.get_ticks()
+            # Simultaneous contacts should not stack the same transient at full volume.
+            if now - self.last_cue.get(name, -1000) >= 65:
+                self.last_cue[name] = now
+                cue.play()
