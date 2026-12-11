@@ -55,6 +55,11 @@ final class GameScreen: UIViewController, WKNavigationDelegate, WKScriptMessageH
         web?.evaluateJavaScript("window.shroudSuspend?.()")
     }
 
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // A memory eviction loses the current WebAssembly heap. Reopen the last durable save.
+        webView.load(URLRequest(url: URL(string: "shroud://game/index.html")!))
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = action.request.url

@@ -24,6 +24,10 @@ def build(out):
             if rel.parts[0] in ("assets", "data"):
                 (payload / rel).parent.mkdir(parents=True, exist_ok=True)
                 copy2(ROOT / rel, payload / rel)
+        notices = payload / "licenses"
+        notices.mkdir()
+        for name in ("PYTHON.txt","PYGAME-LGPL.txt","SDL.txt","SOURCES.txt"):
+            copy2(ROOT/"mobile/runtime-licenses"/name, notices/name)
         freeze(out, payload)
     subprocess.run(
         [
@@ -62,6 +66,8 @@ def freeze(out, payload):
             str(payload / "assets") + ":assets",
             "--add-data",
             str(payload / "data") + ":data",
+            "--add-data",
+            str(payload / "licenses") + ":licenses",
             str(ROOT / "main.py"),
         ],
         cwd=ROOT,

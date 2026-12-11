@@ -1,4 +1,5 @@
--- Run once in the study owner's Supabase SQL Editor.
+-- Owner migration. Existing observations stay readable only to the owner.
+begin;
 create table if not exists public.shroud_playtest (
     participant uuid not null,
     run_id uuid not null,
@@ -19,6 +20,13 @@ create table if not exists public.shroud_upload_budget (
 alter table public.shroud_upload_budget enable row level security;
 revoke all on public.shroud_upload_budget from public, anon, authenticated;
 
+-- Prevent an offline client from immediately restoring a deleted record.
+create table if not exists public.shroud_suppression (
+    digest bytea primary key, until_at timestamptz not null
+);
+alter table public.shroud_suppression enable row level security;
+revoke all on public.shroud_suppression from public, anon, authenticated;
+
 create or replace function public.submit_shroud_room(event jsonb)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
@@ -33,32 +41,32 @@ declare
         'picked_long_throw','picked_lingering_echo','picked_parry','picked_smoke_veil','picked_haste','picked_frenzy','picked_flow'];
     over_budget boolean;
 begin
-    if event->>'rules' in ('15','16') then
-        fields := fields || array['entry_pace','guided','chapter','platform'];
-        metrics := metrics || array['early_return','overlap','rushed_throw','timed_throw','pace_drops','assisted_taps'];
-        if event->>'entry_pace' not in ('gentle','balanced','demanding')
-           or event->>'platform' not in ('desktop','browser','ios')
-           or jsonb_typeof(event->'chapter') <> 'number' or event->>'chapter' !~ '^[0-6]$'
-           or jsonb_typeof(event->'guided') <> 'boolean'
-           or (event->>'chapter' = '0' and event->>'guided' = 'true') then
-            raise exception 'Invalid room context' using errcode = '22023';
-        end if;
+    if event is null or jsonb_typeof(event) <> 'object' or octet_length(event::text) > 4096 then
+        raise exception 'Invalid room envelope' using errcode = '22023';
     end if;
-    if event->>'rules' = '16' then
-        fields := fields || array['boss','aim','consent'];
-        metrics := metrics || array['cache_opens','seal_purchases','gear_changes'];
-        if event->'consent' <> '2'::jsonb or event->>'boss' not in ('none','guardian','duelist','keeper','warden')
-           or event->>'aim' not in ('manual','guided','assisted') then
-            raise exception 'Invalid pilot context' using errcode = '22023';
-        end if;
+    -- This endpoint deliberately accepts only the new consenting cohort.
+    fields := fields || array['entry_pace','guided','chapter','platform','boss','aim','consent'];
+    metrics := metrics || array['early_return','overlap','rushed_throw','timed_throw','pace_drops',
+                                'assisted_taps','cache_opens','seal_purchases','gear_changes',
+                                'keys','mouse','boss_cycles','boss_hits','objective','parries'];
+    if event->'schema' <> '2'::jsonb or event->'rules' <> '17'::jsonb or event->'consent' <> '3'::jsonb
+       or event->>'entry_pace' not in ('gentle','balanced','demanding')
+       or event->>'platform' not in ('desktop','browser','ios')
+       or event->>'boss' not in ('none','guardian','duelist','keeper','warden')
+       or event->>'aim' not in ('manual','guided','assisted')
+       or jsonb_typeof(event->'guided') <> 'boolean'
+       or event->>'chapter' !~ '^[0-6]$'
+       or (event->>'chapter' = '0' and event->>'guided' = 'true')
+       or (event->>'chapter' <> '0' and event->>'room_count' <> '3')
+       or exists (select from jsonb_each(event) kv
+                  where kv.key in ('schema','rules','consent','room_no','room_count','chapter','attempt')
+                    and (jsonb_typeof(kv.value) <> 'number' or kv.value::text !~ '^[0-9]{1,5}$'))
+       or event->>'participant' !~* '^([a-f0-9]{32}|[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12})$'
+       or event->>'run_id' !~* '^([a-f0-9]{32}|[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12})$' then
+        raise exception 'Invalid pilot context' using errcode = '22023';
     end if;
-    if event->>'rules' = '14' then
-        metrics := array_append(metrics, 'unanswered_hits');
-    end if;
-    if event is null or jsonb_typeof(event) <> 'object' or octet_length(event::text) > 4096
-       or not (event ?& fields) or (event - fields) <> '{}'::jsonb
+    if not (event ?& fields) or (event - fields) <> '{}'::jsonb
        or exists (select 1 from jsonb_each(event) as v where v.value = 'null'::jsonb)
-       or event->>'schema' <> '1' or (event->>'rules')::integer not in (11,12,13,14,15,16)
        or event->>'played_on' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
        or to_char((event->>'played_on')::date, 'YYYY-MM-DD') <> event->>'played_on'
        or (event->>'played_on')::date not between (now() at time zone 'UTC')::date - 90 and (now() at time zone 'UTC')::date + 1
@@ -81,12 +89,22 @@ begin
                   or case when right(m.key,4) = '_net' then abs((m.value::text)::numeric) >
                            (event->'metrics'->>(left(m.key,-4) || '_weight'))::numeric
                           when m.key = 'route' then m.value::text not in ('-1','0','1')
-                          when m.key in ('touch','ward_answered') then m.value::text not in ('0','1')
+                          when m.key in ('touch','ward_answered','keys','mouse','objective') then m.value::text not in ('0','1')
                           when right(m.key,7) = '_weight' then (m.value::text)::numeric not between 0 and 15
                           else m.value::text !~ '^[0-9]{1,8}$' or (m.value::text)::numeric > 10000000 end)
+       or (event->>'stage' = 'death' and event->'attempt' <> event->'metrics'->'deaths')
+       or (event->>'stage' = 'enter' and event->'metrics'->>'deaths' <> '0')
+       or (event->'metrics'->>'objective' = '1' and (event->>'stage' <> 'clear' or event->>'chapter' = '0'))
+       or (event->>'boss' = 'none' and (event->'metrics'->>'boss_hits' <> '0' or event->'metrics'->>'boss_cycles' <> '0'))
+       or (event->'metrics'->>'boss_hits')::int > (event->'metrics'->>'injuries')::int
        or (event->'metrics'->>'deaths')::int > (event->'metrics'->>'injuries')::int
        or (event->'metrics'->>'distant')::int > (event->'metrics'->>'throws')::int then
         raise exception 'Invalid room metric' using errcode = '22023';
+    end if;
+    perform pg_advisory_xact_lock(hashtextextended(((event->>'participant')::uuid)::text,0));
+    if exists (select from public.shroud_suppression where until_at > now()
+               and digest=sha256(uuid_send((event->>'participant')::uuid))) then
+        raise exception 'Participation retired' using errcode = '22023';
     end if;
     insert into public.shroud_playtest(participant,run_id,room_no,stage,attempt,event) values ((event->>'participant')::uuid, (event->>'run_id')::uuid,
         (event->>'room_no')::integer, event->>'stage', (event->>'attempt')::integer, event)
@@ -114,6 +132,7 @@ grant execute on function public.submit_shroud_room(jsonb) to anon;
 create or replace function public.prune_shroud_playtest() returns void
 language sql set search_path = '' as $$
     delete from public.shroud_playtest where received_at < now() - interval '90 days';
+    delete from public.shroud_suppression where until_at <= now();
     delete from public.shroud_upload_budget where minute < now() - interval '2 days';
 $$;
 revoke all on function public.prune_shroud_playtest() from public, anon, authenticated;
@@ -121,7 +140,11 @@ revoke all on function public.prune_shroud_playtest() from public, anon, authent
 -- Operator only. Use the participant's receipt to honour a verified request.
 create or replace function public.erase_shroud_participant(receipt uuid)
 returns void language sql set search_path = '' as $$
+    select pg_advisory_xact_lock(hashtextextended(receipt::text,0));
+    insert into public.shroud_suppression values(sha256(uuid_send(receipt)),now()+interval '91 days')
+        on conflict(digest) do update set until_at=excluded.until_at;
     delete from public.shroud_playtest where participant=receipt;
     delete from public.shroud_upload_budget where bucket=receipt::text;
 $$;
 revoke all on function public.erase_shroud_participant(uuid) from public, anon, authenticated;
+commit;

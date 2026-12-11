@@ -23,6 +23,13 @@ final class MobileJourneyTests: XCTestCase {
         else { app.buttons["Start chapter"].firstMatch.tap() }
         let game = app.descendants(matching: .any).matching(identifier: "Shroud game").firstMatch
         XCTAssertTrue(game.waitForExistence(timeout: 15))
+        let controls = game.coordinate(withNormalizedOffset: CGVector(dx: 0.11, dy: 0.74))
+        controls.press(forDuration: 0.1, thenDragTo: controls.withOffset(CGVector(dx: 36, dy: 0)))
+        game.coordinate(withNormalizedOffset: CGVector(dx: 0.81, dy: 0.75)).tap()
+        let capture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        capture.name = "Gameplay after movement"
+        capture.lifetime = .keepAlways
+        add(capture)
         // Return to the home screen while in a real room. The iOS scene callback checkpoints it.
         XCUIDevice.shared.press(.home)
         app.activate()

@@ -6,6 +6,7 @@ import re
 
 METADATA = {
     "assets/catalog.json",
+    "assets/provenance.json",
     "assets/living-ink/world.json",
     "assets/living-ink/manifest.json",
     "assets/characters/new_enemies/manifest.json",
@@ -18,7 +19,8 @@ MEDIA = {".png", ".jpg", ".svg", ".wav", ".otf", ".ttf"}
 
 def runtime_files(root):
     root = Path(root)
-    study_origin(root / "data/playtest-service.json")
+    if study_origin(root / "data/playtest-service.json"):
+        raise ValueError("Keep distribution config empty. Use a separate pilot config.")
     yield Path("data/playtest-service.json")
     for folder, pattern in (
         ("assets", "*"),

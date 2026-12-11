@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-FEATURES = ("seconds", "touch", "attacks", "melee", "throws", "distant", "bolts", "dodges", "injuries",
+FEATURES = ("keys", "mouse", "boss_cycles", "boss_hits", "seconds", "touch", "attacks", "melee", "throws", "distant", "bolts", "dodges", "injuries",
             "deaths", "offered", "cover", "guard", "counter", "withdrawal", "overcommit", "ward_misses",
             "fortitude_weight", "adaptability_weight", "risk_taking_weight", "used_slash", "used_throw",
             "used_dash", "mastery", "hits_shuriken", "hits_slash", "hits_dash", "recovery", "overlap",
@@ -31,7 +31,9 @@ def observations(path):
                 continue
             metrics = {key: room.get(key) for key in FEATURES}
             metrics.update(room.get("pressure_counts", {}))
-            metrics.update(seconds=room.get("seconds_played"), touch=int(room.get("used_touch", False)),
+            metrics.update(keys=int(room.get("used_keys", False)) if run.get("rules",6)>=17 else None,
+                           mouse=int(room.get("used_mouse", False)) if run.get("rules",6)>=17 else None,
+                           seconds=room.get("seconds_played"), touch=int(room.get("used_touch", False)),
                            bolts=room.get("aimed_bolts"), mastery=room.get("mastery_at_entry"))
             for action in ("slash", "throw", "dash"):
                 metrics["used_" + action] = room.get("actions_used", {}).get(action, 0)
@@ -81,7 +83,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inputs", type=Path, nargs="+")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--rules", type=int, default=16)
+    parser.add_argument("--rules", type=int, default=17)
     args = parser.parse_args()
     rows = examples((event for path in args.inputs for event in observations(path)), args.rules)
     with args.output.open("x", encoding="utf8", newline="") as output:

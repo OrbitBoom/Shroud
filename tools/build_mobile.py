@@ -37,9 +37,13 @@ def runtime_file(cache, name, digest):
     return path
 
 
-def build(output, cache, bundle=None):
-    config = ROOT / "data/playtest-service.json"
+def build(output, cache, bundle=None, pilot_config=None):
+    config = pilot_config or ROOT / "data/playtest-service.json"
     origin = study_origin(config)
+    if bool(origin) != bool(pilot_config):
+        raise ValueError("Leave the public config empty. Specify a separate populated --pilot-config for research.")
+    if pilot_config and output.resolve() == (ROOT / "build/mobile").resolve():
+        raise ValueError("Use a separate --output directory for the study.")
     cache.mkdir(parents=True, exist_ok=True)
     (output / "runtime").mkdir(parents=True, exist_ok=True)
     sources = [runtime_file(cache, name, digest) for name, digest in CORE.items()]
@@ -73,7 +77,7 @@ def build(output, cache, bundle=None):
     files.append(Path("game.zip"))
     with ZipFile(output / "game.zip", "w", ZIP_DEFLATED) as archive:
         for rel in runtime_files(ROOT):
-            archive.write(ROOT/rel,rel)
+            archive.write(config if str(rel)=="data/playtest-service.json" else ROOT/rel,rel)
         archive.write(ROOT / "mobile/client.py", "client.py")
     worker = (ROOT / "mobile/web/sw.js").read_text()
     fingerprint = hashlib.sha256(worker.encode())
@@ -97,5 +101,6 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, default=ROOT / "build/mobile")
     parser.add_argument("--cache", type=Path, default=ROOT / "build/runtime-cache")
     parser.add_argument("--zip", type=Path, help="Also package the complete site for static hosting.")
+    parser.add_argument("--pilot-config", type=Path, help="Explicit participant-only build with public project settings.")
     args = parser.parse_args()
-    build(args.output, args.cache, args.zip)
+    build(args.output, args.cache, args.zip, args.pilot_config)

@@ -8,6 +8,7 @@ const nameField = document.getElementById("name");
 let python, client, db, generation = 0, savedChanges = -1;
 const menu = document.getElementById("menu");
 let lastMenu = "";
+let offlineReady = location.protocol === "shroud:";
 let saving = null, running = false, lastFrame = 0, drawRequest = 0;
 const touches = new Set();
 
@@ -28,6 +29,11 @@ async function restore() {
   });
   python.FS.mkdirTree("/save");
   if (stored) {
+    if (!Number.isSafeInteger(stored.generation) || stored.generation < 0 ||
+        !(stored.bytes instanceof Uint8Array) || stored.bytes.length < 100 ||
+        new TextDecoder().decode(stored.bytes.subarray(0,15)) !== "SQLite format 3") {
+      throw new Error("This save appears damaged. Leave site data intact and contact the tester coordinator.");
+    }
     generation = stored.generation;
     python.FS.writeFile("/save/players.sqlite3", stored.bytes);
     savedChanges = 0;
@@ -249,7 +255,10 @@ function renderMenu() {
       illustration.append(mark);
     }
   }
-  if (page==="title" && !navigator.onLine) document.getElementById("eyebrow").textContent="OFFLINE   ·   LOCAL JOURNEY";
+  if (page==="title") {
+    if (!navigator.onLine) document.getElementById("eyebrow").textContent="OFFLINE   ·   LOCAL JOURNEY";
+    else if (offlineReady) document.getElementById("eyebrow").textContent="THE LANTERN TRAIL   ·   OFFLINE READY";
+  }
   const nav = document.getElementById("actions");
   nav.replaceChildren(...actions.map(label => {
     const button = document.createElement("button");
@@ -264,12 +273,25 @@ function renderMenu() {
       button.className="cache-card";
       const img=document.createElement("img"), condition=document.createElement("small"), state=document.createElement("span");
       img.alt="";img.src="living-ink/"+label.split(" ")[0].toLowerCase()+"-cache.png";
+      button.setAttribute("aria-description", card[1]+". "+card[2]);
       condition.textContent=card[1];state.textContent=card[2];
       button.replaceChildren(img,document.createTextNode(label),condition,state);
     }
-    button.onclick = () => {client.choose(page, label); renderMenu(); persist();};
+    button.onclick = () => {
+      try {
+        client.choose(page, label);
+        renderMenu();
+        persist();
+      } catch (error) {showError(error);}
+    };
     return button;
   }));
+  if (previousPage !== page) {
+    nav.scrollTop = 0;
+    menu.scrollTop = 0;
+    menu.querySelector("header").scrollTop = 0;
+    document.getElementById("heading").focus({preventScroll:true});
+  }
 }
 
 function updateViewport() {
@@ -303,14 +325,21 @@ play.onclick = async () => {
   play.disabled = true;
   try {
     statusLine.textContent = "Loading the game…";
-    db = await storage();
-    python = await loadPyodide({indexURL:new URL("runtime/", location.href).href});
+    const [database, runtime, archive] = await Promise.all([
+      storage(), loadPyodide({indexURL:new URL("runtime/", location.href).href}),
+      fetch("game.zip").then(response => {
+        if (!response.ok) throw new Error("Game files could not be loaded.");
+        return response.arrayBuffer();
+      })
+    ]);
+    db = database;
+    python = runtime;
+    statusLine.textContent = "Preparing artwork and sound…";
     python._api._skip_unwind_fatal_error = true;
     python.canvas.setCanvas2D(canvas);
     await python.loadPackage(["pygame-ce", "sqlite3"]);
-    const bundle = await fetch("game.zip");
-    if (!bundle.ok) throw new Error("Game files could not be loaded.");
-    python.unpackArchive(await bundle.arrayBuffer(), "zip", {extractDir:"/game"});
+    python.unpackArchive(archive, "zip", {extractDir:"/game"});
+    statusLine.textContent = "Opening your local profile…";
     await restore();
     python.runPython("import sys; sys.path.insert(0, '/game')");
     client = python.pyimport("client");
@@ -323,6 +352,9 @@ play.onclick = async () => {
   } catch (error) {showError(error);}
 };
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
-  navigator.serviceWorker.register("./sw.js").catch(error => console.warn("Offline installation unavailable", error));
+  navigator.serviceWorker.register("./sw.js").then(() => navigator.serviceWorker.ready).then(() => {
+    offlineReady = true;
+    if (running) lastMenu = "";
+  }).catch(error => console.warn("Offline installation unavailable", error));
 }
 window.shroudSuspend = suspend;

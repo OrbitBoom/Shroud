@@ -111,3 +111,29 @@ body.contrast{--paper:#fff;--muted:#eee;--jade:#a4b9ac}body.contrast #actions bu
 #lanterns .kindled::before{animation:kindle .9s ease-out}@keyframes kindle{0%{box-shadow:0 0 0 0 #ffe1a4}100%{box-shadow:0 0 28px 8px #e4b56a66}}
 #menu:is([data-page=complete],[data-page=finished],[data-page=retry]){background:linear-gradient(90deg,#101915ee 10%,#151f1ae5 50%,#151f1aab),url("living-ink/home.jpg") center/cover}
 #menu[data-page=finished] header>img,#menu[data-page=complete] header>img{display:block;filter:drop-shadow(0 0 10px #e8b76a88)}
+
+/* Keep text and primary actions reachable when a phone is short or text is enlarged. */
+#heading:focus {outline:none}
+#menu:not([data-page=title],[data-page=trail],[data-page=caches]) header {
+  min-height:0;max-height:83dvh;overflow:auto;padding-right:4px
+}
+#menu:not([data-page=title],[data-page=trail]) #actions {min-height:0}
+#menu[data-page=title] #actions {min-height:90px}
+#menu[data-page=trail] header {width:44%}
+#menu[data-page=trail] #detail {overflow-wrap:anywhere}
+#menu[data-page=trail] #actions {padding:0}
+#menu[data-page=caches] .cache-card {background:radial-gradient(ellipse at 50% 22%,#39493c,#1c2b26 73%)}
+#menu[data-page=caches] .cache-card img {width:clamp(54px,17dvh,136px);height:clamp(54px,17dvh,136px);flex:none;object-fit:contain}
+#menu[data-page=caches] .cache-card small {line-height:1.1}
+#menu #illustration[data-art^=cache] {background-position:center;background-color:#1c2925;border:1px solid var(--jade)}
+#menu[data-page=title] #actions button:focus-visible, #actions button:focus-visible {outline-offset:-4px;outline-color:#fff}
+body.contrast #menu #detail,body.contrast #notice {color:#fff}
+@media(max-height:405px) {
+  #menu[data-page=title] {gap:1.4vh;padding-block:2vh}
+  #menu[data-page=title] #actions {max-width:85%;flex-shrink:1}
+  #menu[data-page=title] h2 {width:38vw}
+  #menu[data-page=title] #detail {font-size:14px}
+  #menu[data-page=caches] #eyebrow, #menu[data-page=trail] #eyebrow {display:none}
+  #menu[data-page=caches] #actions {max-height:76dvh}
+  #menu[data-page=caches] .cache-card {min-height:44dvh}
+}

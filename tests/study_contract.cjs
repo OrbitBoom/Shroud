@@ -33,12 +33,16 @@ async function verify() {
     await db.exec("set role anon;");
     await send(room);
     await send(room);
-    await send(old);
-    for (const bad of [{...room,consent:1},{...room,boss:"unknown"},{...room,aim:"sample"},{...room,name:"unexpected"}, {...room,chapter:7}, {...room,played_on:"2001-01-01"},
+    await assert.rejects(send(old),{code:"22023"});
+    const other = {...room,run_id:randomUUID(),participant:randomUUID()};
+    await send(other);
+    for (const bad of [{...room,consent:1},{...room,consent:2},{...room,room_no:"1"},
+                      {...room,rules:"17"},{...room,schema:1},{...room,metrics:{...room.metrics,mouse:2}},
+                      {...room,stage:"death",attempt:2},{...room,metrics:{...room.metrics,objective:1}},{...room,boss:"unknown"},{...room,aim:"sample"},{...room,name:"unexpected"}, {...room,chapter:7}, {...room,played_on:"2001-01-01"},
                       {...room,metrics:{...room.metrics,throws:0,distant:1}}]) {
       await assert.rejects(send(bad),{code:"22023"});
     }
-    for (const command of ["select * from public.shroud_playtest", "delete from public.shroud_playtest",
+    for (const command of ["select * from public.shroud_suppression","select * from public.shroud_playtest", "delete from public.shroud_playtest",
                             "select * from public.shroud_upload_budget", "select public.prune_shroud_playtest()", "select public.erase_shroud_participant(gen_random_uuid())"]) {
       await assert.rejects(db.query(command),{code:"42501"});
     }
@@ -60,12 +64,16 @@ async function verify() {
     await assert.rejects(send({...room,participant:randomUUID()}),{code:"PT429"});
     await db.exec("reset role");
     assert.equal((await db.query("select count(*)::int as n from public.shroud_playtest")).rows[0].n,4);
-    await db.query("update public.shroud_playtest set received_at=now()-interval '91 days' where run_id=$1",[old.run_id]);
+    await db.query("update public.shroud_playtest set received_at=now()-interval '91 days' where run_id=$1",[other.run_id]);
     await db.exec("select public.prune_shroud_playtest()");
     assert.equal((await db.query("select count(*)::int as n from public.shroud_playtest")).rows[0].n,3);
     await db.query("select public.erase_shroud_participant($1::uuid)",[room.participant]);
     assert.equal((await db.query("select count(*)::int as n from public.shroud_playtest")).rows[0].n,1);
-    console.log("Study contract passed: migrations, current and older payloads, access, duplicates, quotas, retention, participant erasure.");
+    await db.exec("set role anon");
+    await assert.rejects(send(room),{code:"22023"});
+    await db.exec("reset role; set role authenticated");
+    await assert.rejects(send(room),{code:"42501"});
+    console.log("Synthetic study contract passed: migration, current consent only, roles, duplicates, quotas, pruning, erasure and delayed replay.");
   } finally {await db.close();}
 }
 verify().catch(error=>{console.error(error);process.exitCode=1;});

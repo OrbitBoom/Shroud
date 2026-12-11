@@ -34,7 +34,15 @@ async function verify(){
       await btn("Stage 1").click();
       await page.waitForFunction(()=>document.querySelector("#atlas").scrollLeft<10);
       await shot("atlas");
-      await btn("Back").click();await btn("Relic caches").click();await shot("caches");
+      await btn("Back").click();await btn("Relic caches").click();
+      await page.waitForFunction(()=>[...document.querySelectorAll(".cache-card img")].length===3);
+      const art=await page.locator(".cache-card img").first().evaluate(async el=>{
+        await el.decode();const {width,height}=el.getBoundingClientRect();
+        return [Math.round(width),Math.round(height),el.naturalWidth,el.naturalHeight];
+      });
+      console.log("Cache artwork CSS and source size",width,art);
+      assert(art[0]>=40 && art[1]>=40 && art[2]>=100);
+      await shot("caches");
       await btn("Spirit Cache").click();assert.equal(await btn("Break seal").count(),0);
       await btn("Back").click();await btn("Collection").click();await btn("Boss field guide").click();
       assert.match(await page.locator("#detail").innerText(),/Undiscovered/);

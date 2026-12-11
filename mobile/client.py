@@ -4,7 +4,7 @@ import os
 
 import pygame
 from js import window
-from shroud import relic_menu, journal
+from shroud import relic_menu, journal, mastery
 from shroud.atlas import stage_status
 from shroud.ink import REGIONS, WORLD
 from shroud.campaign import CHAPTERS, MEDALS, chapter_maps
@@ -81,6 +81,7 @@ def suspend():
         pygame.mixer.pause()
     if not game.menu_open:
         game.menu.page, game.menu.focus = "pause", 0
+        game.menu.visit_pause = bool(game.stage_visit)
         game.menu_open = game.paused = True
     game.cancel_combat_input()
     game.save_progress()
@@ -117,6 +118,8 @@ def menu_view():
         detail = (f"Stage {stage} · {chapter_maps(chapter)[stage-1]} · {stage_status(menu,chapter,stage)}\n" + reward)
         if menu.trail_pace == "Guided":
             detail += " Guided pace."
+        if stage_status(menu,chapter,stage) != "Locked":
+            detail += "\n" + mastery.label(menu)
     elif page == "difficulty":
         title = "Free journey"
         detail = f"{menu.run_length} maps. Gentle gives you more health and stationary guards."
@@ -165,7 +168,7 @@ def menu_view():
         title, detail = "Local profiles", "Choose who is playing on this device."
     elif page == "controls" and game.touch.visible:
         title = "Controls"
-        detail = ("Left stick to move. Tap Slash or Throw to attack, or drag from the button to aim. "
+        detail = ("Move with the round stick. Tap Slash or Throw to attack, or drag from the button to aim. "
                   "Tap Dash to dodge. Hold it while moving to sprint. Use opens a chest. Burst activates a stored scroll.")
     elif page == "trained":
         title, detail = "Training complete", "The Lantern Trail saves at each shrine."
@@ -176,6 +179,10 @@ def menu_view():
     if menu.developer and page in ("complete", "finished"):
         return ""
     actions = menu.options()
+    if page in ("complete", "finished", "stage_done", "pause"):
+        goal = mastery.progress(game.world.reading)
+        if goal:
+            detail += "\n" + goal
     trail = []
     if page == "trail":
         actions = [action for action in actions if action not in ("Next", "Previous")]
