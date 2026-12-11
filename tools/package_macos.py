@@ -1,7 +1,8 @@
-"""Build an unsigned local Mac playtest without touching release credentials."""
+"""Build and ad-hoc sign an Apple Silicon or Intel Mac playtest using the host interpreter."""
 
 import argparse
 from pathlib import Path
+import plistlib
 from shutil import copy2
 from tempfile import TemporaryDirectory
 import subprocess
@@ -28,7 +29,15 @@ def build(out):
         notices.mkdir()
         for name in ("PYTHON.txt","PYGAME-LGPL.txt","SDL.txt","SOURCES.txt"):
             copy2(ROOT/"mobile/runtime-licenses"/name, notices/name)
-        freeze(out, payload)
+        icon = make_icon(payload)
+        freeze(out, payload, icon)
+    app = out/"dist/Shroud.app"
+    plist = app/"Contents/Info.plist"
+    info = plistlib.loads(plist.read_bytes())
+    info.update(CFBundleShortVersionString="0.3.0", CFBundleVersion="2")
+    plist.write_bytes(plistlib.dumps(info))
+    subprocess.run(["codesign","--force","--sign","-","--timestamp=none",str(app)],check=True)
+    subprocess.run(["codesign","--verify","--deep","--strict",str(app)],check=True)
     subprocess.run(
         [
             "ditto",
@@ -43,7 +52,26 @@ def build(out):
     )
 
 
-def freeze(out, payload):
+def make_icon(payload):
+    """Use the project's app art at Finder and Dock scales."""
+    source=ROOT/"mobile/ios/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+    # An ICNS container consists of a big-endian length followed by sized image chunks.
+    # These standard chunk types contain PNGs which macOS can select at each resolution.
+    import struct
+    chunks=[]
+    for kind,pixels in (("icp4",16),("icp5",32),("icp6",64),("ic07",128),("ic08",256),("ic09",512),("ic10",1024)):
+        target=payload/(kind+".png")
+        subprocess.run(["sips","-z",str(pixels),str(pixels),str(source),"--out",str(target)],
+                       check=True,stdout=subprocess.DEVNULL)
+        png=target.read_bytes()
+        chunks.append(kind.encode("ascii")+struct.pack(">I",len(png)+8)+png)
+    body=b"".join(chunks)
+    dest=payload/"Shroud.icns"
+    dest.write_bytes(b"icns"+struct.pack(">I",len(body)+8)+body)
+    return dest
+
+
+def freeze(out, payload, icon):
     subprocess.run(
         [
             sys.executable,
@@ -54,6 +82,7 @@ def freeze(out, payload):
             "--windowed",
             "--name",
             "Shroud",
+            "--icon", str(icon),
             "--osx-bundle-identifier",
             "io.orbitboom.shroud",
             "--workpath",

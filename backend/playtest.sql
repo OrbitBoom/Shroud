@@ -39,6 +39,13 @@ declare
         'guards_deflector','guards_warden','used_slash','used_throw','used_dash','mastery',
         'picked_sharpening','picked_reach','picked_quick_charge','picked_footwork','picked_rapid_throw',
         'picked_long_throw','picked_lingering_echo','picked_parry','picked_smoke_veil','picked_haste','picked_frenzy','picked_flow'];
+    campaign text[] := array['training_01','temple_01','temple_02','rooftop_01','rooftop_02','rooftop_03',
+                            'misty_01','misty_02','misty_03','autumn_02','autumn_03','autumn_04',
+                            'snow_01','snow_02','snow_04','temple_04','final_01','final_02'];
+    guardians text[] := array['guardian','duelist','keeper','guardian','duelist','warden'];
+    chapter_no integer;
+    position_no integer;
+    expected_boss text := 'none';
     over_budget boolean;
 begin
     if event is null or jsonb_typeof(event) <> 'object' or octet_length(event::text) > 4096 then
@@ -83,6 +90,19 @@ begin
        or jsonb_typeof(event->'metrics') <> 'object' or not ((event->'metrics') ?& metrics)
        or ((event->'metrics') - metrics) <> '{}'::jsonb then
         raise exception 'Invalid room observation' using errcode = '22023';
+    end if;
+    chapter_no := (event->>'chapter')::int;
+    position_no := (event->>'room_no')::int;
+    if chapter_no > 0 then
+        if event->>'layout' <> campaign[3*(chapter_no-1)+position_no] then
+            raise exception 'Inconsistent chapter position' using errcode = '22023';
+        end if;
+        if position_no=3 then expected_boss := guardians[chapter_no]; end if;
+    elsif position_no=(event->>'room_count')::int and position_no>=3 and left(event->>'layout',6)='final_' then
+        expected_boss := 'warden';
+    end if;
+    if event->>'boss' <> expected_boss then
+        raise exception 'Inconsistent guardian' using errcode = '22023';
     end if;
     if exists (select 1 from jsonb_each(event->'metrics') as m
                where jsonb_typeof(m.value) <> 'number'

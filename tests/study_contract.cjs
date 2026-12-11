@@ -21,9 +21,18 @@ async function verify() {
       "def event(): return dict(room_event(w,uuid.uuid4().hex,'clear'),participant=uuid.uuid4().hex)",
       "new = event()",
       "w.reading.rules=14",
-      "print(json.dumps([new,event()]))",
+      "legacy=event()",
+      "from shroud.campaign import CHAPTERS",
+      "from shroud.journey import RoomReading",
+      "journeys=[]",
+      "for chapter,(_,layouts) in enumerate(CHAPTERS,1):",
+      " for pos,layout in enumerate(layouts,1):",
+      "  w=Sandbox(room=Room(load_level(layout)),progress=(pos,3),reading=RoomReading(layout,chapter=chapter,biome='grounds'))",
+      "  w.reading.boss_kind=w.warden.boss if w.warden else 'none'",
+      "  journeys.append(event())",
+      "print(json.dumps([new,legacy,journeys]))",
     ].join("\n");
-    const [room, old] = JSON.parse(execFileSync(process.argv[2] || "python3", ["-c",fixture],
+    const [room, old, journeys] = JSON.parse(execFileSync(process.argv[2] || "python3", ["-c",fixture],
       {cwd:root,env:{...process.env,PYGAME_HIDE_SUPPORT_PROMPT:"1"},encoding:"utf8"}).trim().split("\n").pop());
     const migration = fs.readFileSync(path.join(root,"backend","playtest.sql"),"utf8");
     await db.exec("create role anon; create role authenticated;");
@@ -31,12 +40,15 @@ async function verify() {
     await db.exec(migration);
     const send = event => db.query("select public.submit_shroud_room($1::jsonb)",[JSON.stringify(event)]);
     await db.exec("set role anon;");
+    await db.exec("begin");
+    for(const stage of journeys) await send(stage);
+    await db.exec("rollback");
     await send(room);
     await send(room);
     await assert.rejects(send(old),{code:"22023"});
     const other = {...room,run_id:randomUUID(),participant:randomUUID()};
     await send(other);
-    for (const bad of [{...room,consent:1},{...room,consent:2},{...room,room_no:"1"},
+    for (const bad of [{...room,chapter:1,layout:'final_02'},{...room,boss:'keeper'},{...room,consent:1},{...room,consent:2},{...room,room_no:"1"},
                       {...room,rules:"17"},{...room,schema:1},{...room,metrics:{...room.metrics,mouse:2}},
                       {...room,stage:"death",attempt:2},{...room,metrics:{...room.metrics,objective:1}},{...room,boss:"unknown"},{...room,aim:"sample"},{...room,name:"unexpected"}, {...room,chapter:7}, {...room,played_on:"2001-01-01"},
                       {...room,metrics:{...room.metrics,throws:0,distant:1}}]) {
