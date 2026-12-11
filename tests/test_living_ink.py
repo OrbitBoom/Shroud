@@ -361,3 +361,22 @@ def test_package_inputs_keep_unrelated_files_and_credentials_out(tmp_path):
     )
     with pytest.raises(ValueError):
         list(runtime_files(tmp_path))
+
+
+def test_score_and_cues_are_playable_pcm_and_texture_can_be_rebuilt(
+    tmp_path, monkeypatch
+):
+    import array, wave
+    from tools import compose_audio as composer
+
+    root = composer.ROOT
+    for path in root.glob("*.wav"):
+        with wave.open(str(path), "rb") as track:
+            samples = array.array("h", track.readframes(track.getnframes()))
+            assert samples and max(samples) > 100 and min(samples) < -100
+    monkeypatch.setattr(composer, "ROOT", tmp_path)
+    for name, voice in composer.TEXTURES.items():
+        composer.texture(name, voice)
+        assert (tmp_path / (name + ".wav")).read_bytes() == (
+            root / (name + ".wav")
+        ).read_bytes()

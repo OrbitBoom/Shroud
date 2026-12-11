@@ -2,6 +2,7 @@
 
 import array
 import math
+import random
 from pathlib import Path
 import wave
 
@@ -56,7 +57,42 @@ def render(name, beat, notes, loop):
             )
             data[at % len(data)] += env * v * 0.38
     pcm = array.array("h", (round(max(-1, min(1, x)) * 30000) for x in data))
-    with wave.open(str(ROOT / (name + ".wav")), "wb") as out:
+    write_pcm(ROOT / (name + ".wav"), pcm)
+
+
+# Short air, impact and paper sounds. Each voice keeps its own duration and noise colour.
+TEXTURES = {
+    "slash": (0.19, 1370, 240, 0.65, 0.72),
+    "throw": (0.14, 1950, 820, 0.55, 0.38),
+    "dash": (0.23, 530, 105, 0.22, 0.93),
+    "hit": (0.13, 245, 54, 0.36, 0.31),
+    "hurt": (0.25, 185, 74, 0.17, 0.28),
+    "scroll": (0.32, 620, 980, 0.34, 0.71),
+}
+
+
+def texture(name, voice):
+    seconds, high, low, smoothing, noise_share = voice
+    noise = random.Random(name)
+    filtered = phase = 0.0
+    pcm = array.array("h")
+    for i in range(round(seconds * RATE)):
+        progress = i / (seconds * RATE)
+        filtered += smoothing * (noise.uniform(-1, 1) - filtered)
+        phase += math.tau * (high * (low / high) ** progress) / RATE
+        if name in ("hit", "hurt"):
+            envelope = min(1, i / (RATE * 0.003)) * math.exp(-6 * progress)
+        else:
+            envelope = math.sin(math.pi * progress) ** 1.5 * (1 - progress * 0.45)
+        if name == "scroll":
+            envelope *= 0.45 + 0.55 * math.cos(progress * 15) ** 2
+        sample = noise_share * filtered + (1 - noise_share) * math.sin(phase)
+        pcm.append(round(envelope * sample * 24000))
+    write_pcm(ROOT / (name + ".wav"), pcm)
+
+
+def write_pcm(path, pcm):
+    with wave.open(str(path), "wb") as out:
         out.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
         out.writeframes(pcm.tobytes())
 
@@ -64,5 +100,7 @@ def render(name, beat, notes, loop):
 if __name__ == "__main__":
     for key, (beat, notes) in SCORES.items():
         render(key, beat, notes, True)
+    for key, voice in TEXTURES.items():
+        texture(key, voice)
     for key, notes in CUES.items():
         render(key, 0.095, notes, False)

@@ -1,12 +1,16 @@
-Living Ink audio
+Shroud audio sources
 
-explore.wav, combat.wav, boss.wav, victory.wav, navigate.wav, parry.wav,
-kindle.wav, relic.wav and warning.wav were synthesized for Shroud with
-tools/compose_audio.py. The tones, rhythm and envelopes are defined there.
-No recorded performances, external samples or third-party music were used
-in these files. These game assets are distributed as part of Shroud.
+lantern.wav is the original plucked home melody from Shroud. Its first
+publication is documented in the project README at commit 199f3d1.
+https://github.com/OrbitBoom/Shroud/blob/199f3d19701b801a36d4f28a949f89e53d406e8f/README.md
+The original is retained unchanged.
 
-lantern.wav, dash.wav, hit.wav, hurt.wav, scroll.wav, slash.wav and throw.wav
-are the project's pre-existing Shroud audio. They were preserved from the base
-revision. Their individual authors and licences are not identified in the base revision.
-Confirm the original provenance before a public release.
+All other WAV files in this folder were composed or synthesized for Living Ink
+in tools/compose_audio.py. The source contains the notes for the exploration,
+combat, boss and victory pieces and the short navigation, parry, lantern,
+relic and warning cues. It also generates the slash, throw, dash, impact,
+injury and scroll effects from oscillators, envelopes and seeded noise.
+
+No external samples or recordings are used in the synthesized files. The source
+and assets are provided with Shroud for use in the game; no third-party music
+licence or attribution is required for those generated sounds.
