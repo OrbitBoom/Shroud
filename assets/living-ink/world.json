@@ -1,0 +1,12 @@
+{
+  "size": [1142, 560],
+  "colors": {"ink":"#17201E","jade":"#465B4C","paper":"#EEE5D2","gold":"#E8B76A","red":"#B64F45","mist":"#9AAEB8","panel":"#202B27","muted":"#BBC9CC"},
+  "regions": [
+    {"chapter":1,"at":[126,322],"boss":"guardian"},
+    {"chapter":2,"at":[276,146],"boss":"duelist"},
+    {"chapter":3,"at":[566,318],"boss":"keeper"},
+    {"chapter":4,"at":[819,285],"boss":"guardian"},
+    {"chapter":5,"at":[715,136],"boss":"duelist"},
+    {"chapter":6,"at":[1007,171],"boss":"warden"}
+  ]
+}
