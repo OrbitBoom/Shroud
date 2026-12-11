@@ -1,5 +1,7 @@
 # Living Ink implementation
 
+This is the original rules-16 implementation report. The rules-17 closed beta has a [player guide](BETA_TESTERS.md), [audit and verification](BETA.md) and [build instructions](BETA_DISTRIBUTION.md). No public beta has been published.
+
 The design reference is the entire [Living Ink page](https://www.figma.com/design/vxaj5pPOizbShBiFHf5U6j/Untitled?node-id=78-179). Screen figures are examples. The save on this device supplies names, stages, resources, medallions and evidence. All screens use the existing Python simulation.
 
 ## Play this build

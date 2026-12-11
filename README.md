@@ -1,5 +1,7 @@
 # Shroud
 
+The rules-17 closed beta has a [player guide](docs/BETA_TESTERS.md), [audit and verification](docs/BETA.md) and [build instructions](docs/BETA_DISTRIBUTION.md). No public beta has been published.
+
 Shroud is a ninja action game for laptop and landscape touchscreens, built with Python and pygame-ce. Fight with a blade, shurikens and a dash. Follow a painted atlas across six chapters and 18 stages, learn four guardians, and spend earned seals on appearances. Your fighting style helps choose the next terrain and patrol.
 
 ## Download and play

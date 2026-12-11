@@ -1,0 +1,43 @@
+# Play Shroud
+
+**First session** · Allow about 15 minutes. Play on your own device and stop whenever you want. Ordinary play works offline after installation. There are no purchases. Choose **Play locally**. Only adults invited to a separate research pilot will see an optional offer to share summaries. You get the same game either way.
+
+| Your copy | How to start |
+| --- | --- |
+| Mac | Open the supplied Shroud app on an Apple Silicon Mac. For downloaded copies use the signed build your coordinator provides. If macOS cannot verify it, use the private web link or contact the coordinator. |
+| Windows | Extract the entire x64 ZIP to a folder you can write to. Open **Play Shroud.bat** inside the Shroud folder. Keep the runtime folder beside it. Report an unexpected OS warning to the coordinator. |
+| Mobile web | Open the coordinator’s private HTTPS link in Safari or Chrome. Tap **Play Shroud** while online and wait for **Offline ready** on the home screen. Safari’s Share menu offers **Add to Home Screen**. Chrome’s menu offers **Install app** or **Add to Home screen** on supported devices. Open the installed copy and make your profile there. Keep using the same copy and device. |
+| iOS TestFlight | After the coordinator sends your invitation, open it on your iPhone, accept in TestFlight, install Shroud and tap Play. |
+
+## Reach your first shrine
+
+1. Turn a phone sideways. On desktop, create or select a **local profile**. A phone starts with a local profile already selected. **Start journey** opens the first room. **Tutorial** is available from Home.
+2. Use the left stick or WASD / arrows to move. Use **Slash** (J) close to a guard and **Throw** (K) at a distance. A press and release of Space dashes. On touch, tap the arrow to dash, or drag from a weapon button to aim. Watch for the shape of the guard’s warning.
+3. Defeat the required patrol. At a scroll cache use the chest button or E, choose a scroll and confirm. Reach the lit exit shrine. The map is the small map button or Tab. Escape or the pause button lets you save and return home.
+4. After three shrines, check **Relic caches**. The first chapter earns a Wanderer cache. Break the seal, collect or equip the appearance. The wardrobe changes how you look. Open **World atlas** to see the next lantern or replay a cleared stage for its optional mark.
+
+Settings include larger menu text, stronger contrast, reduced motion, dimmer flashes, screen shake, separate music/effects levels, mirrored controls, button spacing and tap aiming. Some combat information is visual and the real-time arena still requires directional control. Tell us where an adjustment was insufficient. Low device storage, switching browsers or clearing site data can affect local saves. Keep one game window per profile. On a save error, leave the game open, free storage and use **Retry save**.
+
+## What to try
+
+| First visit | Returning or experienced |
+| --- | --- |
+| Start without coaching. Say where you think the first exit is. | Try a different range or route and explain when it helped. |
+| Use a scroll, pass a gate and find the shrine. Note the first moment you needed help. | Compare a boss tell, impact and recovery. Can you explain a safe answer without sound? |
+| Pause midway, return home and continue. Check your progress. | Practice a completed stage with an optional goal, then return to the original checkpoint. |
+| Open your first earned cache. Can you tell what changed? | Try greater difficulty, reduced effects and mirrored controls. On phone, background and return during a fight. |
+
+## Two-minute feedback
+
+Open [the offline feedback form](beta-feedback.html) in a browser. Skip any questions, then choose **Save my feedback as text** and share the file privately if you want. The form sends nothing. You can also answer the questions below in your own words.
+
+Use 1 (poor) to 5 (excellent) for enjoyment, control ease, visual readability, combat variety, audio feel and reward satisfaction. Name your platform, input type, difficulty and stage. **Please leave out names, email addresses, device IDs and research receipts.**
+
+- When did you first feel in control? Which button, goal or screen was unclear?
+- Describe one satisfying decision and one repetitive or frustrating moment.
+- If you took a boss hit, what did you think would happen? What actually happened?
+- Which reward or next goal mattered to you? Would you play again tomorrow, yes / maybe / no? Why?
+- Did the game stutter, lose sound, run hot, hide a warning or lose progress? Describe the last two or three actions and any access setting involved.
+- What one change would most improve another session?
+
+Give feedback privately through the invitation’s contact. You do not need to export your save or join research to give feedback.
