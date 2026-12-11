@@ -193,6 +193,8 @@ function renderMenu() {
   const lanterns = document.getElementById("lanterns");
   atlas.hidden = !trail.length;
   if (trail.length) {
+    const [worldWidth,worldHeight]=presentation.atlasSize;
+    lanterns.style.aspectRatio=worldWidth+"/"+worldHeight;
     const lastRegion = lanterns.dataset.region;
     const lit=trail.map(r=>["Bronze","Silver","Gold"].includes(r[1]));
     const newLights=lanterns.dataset.lit ? JSON.parse(lanterns.dataset.lit).map((v,i)=>lit[i]&&!v) : [];
@@ -205,8 +207,8 @@ function renderMenu() {
       lantern.textContent = name;
       lantern.dataset.medal = status;
       if(newLights[index]&&!accessibility.motion) lantern.classList.add("kindled");
-      lantern.style.left = (x / 1142 * 100) + "%";
-      lantern.style.top = (y / 560 * 100) + "%";
+      lantern.style.left = (x / worldWidth * 100) + "%";
+      lantern.style.top = (y / worldHeight * 100) + "%";
       lantern.setAttribute("aria-label", `Chapter ${index + 1}, ${name}, ${status}`);
       lantern.setAttribute("aria-pressed", String(selected));
       lantern.onclick = () => {

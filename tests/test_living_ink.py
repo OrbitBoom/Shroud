@@ -253,6 +253,12 @@ def test_hidden_and_mixed_journal(desktop):
     ]
     observed = journal.describe(g.slots, g.player_id, mixed)
     assert observed["evidence"]["fortitude"]["status"] == "Mixed across rooms"
+    within = journal.describe(
+        g.slots,
+        g.player_id,
+        [dict(rules=16, evidence_weight={"fortitude": 10}, votes={"fortitude": 0})],
+    )
+    assert within["evidence"]["fortitude"]["status"] == "Mixed within a room"
     select(g, "Back")
     select(g, "Settings")
     select(g, "Privacy and saves")

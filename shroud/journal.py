@@ -1,5 +1,6 @@
 """Describe observed play without turning performance or missing evidence into traits."""
 
+from shroud.campaign import CHAPTERS
 from shroud.journey import LABELS, PILLARS
 
 
@@ -20,24 +21,23 @@ def describe(store, player, current=None):
     evidence = {}
     for key, label in zip(PILLARS, LABELS):
         observed = [r for r in rows if r.get("evidence_weight", {}).get(key, 0) > 0]
-        signs = {
-            1 if value > 0 else -1
+        net = [
+            r.get("votes", {}).get(key, 0) * 5 + r.get("adjustments", {}).get(key, 0)
             for r in observed
-            if (
-                value := r.get("votes", {}).get(key, 0) * 5
-                + r.get("adjustments", {}).get(key, 0)
-            )
-            != 0
-        }
-        status = (
-            "No evidence yet"
-            if not observed
-            else "Mixed across rooms"
-            if len(signs) == 2
-            else "Limited evidence"
-            if len(observed) == 1
-            else "Observed"
+        ]
+        mixed_room = any(
+            abs(total) < r["evidence_weight"][key] for total, r in zip(net, observed)
         )
+        if not observed:
+            status = "No evidence yet"
+        elif min(net) < 0 < max(net):
+            status = "Mixed across rooms"
+        elif mixed_room:
+            status = "Mixed within a room"
+        elif len(observed) == 1:
+            status = "Limited evidence"
+        else:
+            status = "Observed"
         trend = [
             r["result"]["traits"][key]
             for r in reversed(eligible)
@@ -85,7 +85,7 @@ def lines(m, evidence=False):
         return rows + ["These readings describe choices within Shroud."]
     a = j["actions"]
     return [
-        f"{len(m.medals)} / 6 chapter lanterns   ·   {m.completed_rooms} rooms cleared",
+        f"{len(m.medals)} / {len(CHAPTERS)} chapter lanterns   ·   {m.completed_rooms} rooms cleared",
         f"{j['scope']}   ·   {j['clears']} cleared   ·   {j['injuries']} injuries"
         if j["rooms"]
         else "Play a room to start your journal.",

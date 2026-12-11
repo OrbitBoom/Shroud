@@ -6,7 +6,7 @@ import pygame
 from js import window
 from shroud import relic_menu, journal
 from shroud.atlas import stage_status
-from shroud.ink import REGIONS
+from shroud.ink import REGIONS, WORLD
 from shroud.campaign import CHAPTERS, MEDALS, chapter_maps
 from shroud.assets import BIOME_NAMES, TERRAIN_HELP
 from shroud.journey import LABELS, PILLARS, TRIAL_HINTS
@@ -105,16 +105,14 @@ def menu_view():
         title,detail=relic_menu.TITLES[page],relic_menu.describe(menu)
     elif page == "title":
         title = "Shroud"
-        detail = menu.save_location if menu.has_save else (f"{len(menu.medals)} of 6 lanterns lit" if menu.completed_rooms else "Follow the light through the mist. New here? Try the tutorial.")
+        detail = menu.save_location if menu.has_save else (f"{len(menu.medals)} of {len(CHAPTERS)} lanterns lit" if menu.completed_rooms else "Follow the light through the mist. New here? Try the tutorial.")
     elif page == "trail":
         chapter = menu.trail_selection
         title = CHAPTERS[chapter - 1][0]
-        maps = "   ›   ".join(chapter_maps(chapter))
         reward = ("First clear earns 3 extra seals." if chapter == 1 or chapter - 1 in menu.medals
                   else "Light the previous lantern to unlock.")
         if chapter in menu.medals:
             reward = MEDALS[menu.medals[chapter]] + " lantern. Silver for no retries, gold for no injuries."
-        detail = f"Chapter {chapter} of 6  ·  {maps}\n{reward}"
         stage = menu.stage_selection
         detail = (f"Stage {stage} · {chapter_maps(chapter)[stage-1]} · {stage_status(menu,chapter,stage)}\n" + reward)
         if menu.trail_pace == "Guided":
@@ -187,7 +185,16 @@ def menu_view():
     if page == "difficulty":
         actions = ["Fewer maps", "More maps"] + actions
     game.html_menu = True
-    return json.dumps([page,title,detail,actions,menu.message,trail,{"motion":menu.reduced_motion,"large":menu.prefs["large"]=="Large","contrast":menu.prefs["contrast"]},relic_menu.presentation(menu) if page in relic_menu.PAGES else ({"seals":menu.seals,"landmark":menu.save_location if menu.has_save else CHAPTERS[min(len(menu.medals),len(CHAPTERS)-1)][0]} if page=="title" else {})])
+    presentation={}
+    if page in relic_menu.PAGES:
+        presentation=relic_menu.presentation(menu)
+    elif page=="trail":
+        presentation={"atlasSize":WORLD["size"]}
+    elif page=="title":
+        landmark=menu.save_location if menu.has_save else CHAPTERS[min(len(menu.medals),len(CHAPTERS)-1)][0]
+        presentation={"seals":menu.seals,"landmark":landmark}
+    access={"motion":menu.reduced_motion,"large":menu.prefs["large"]=="Large","contrast":menu.prefs["contrast"]}
+    return json.dumps([page,title,detail,actions,menu.message,trail,access,presentation])
 
 
 def preview_chapter(number):
