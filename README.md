@@ -1,17 +1,16 @@
 # Shroud
 
-Shroud is a ninja action game for laptop and landscape touchscreens, built with Python and pygame-ce. Fight with a blade, shurikens and a dash. Light six lanterns across 18 maps, collect seals for outfits and return to a saved chapter. Your fighting style helps choose the next terrain and patrol.
+Shroud is a ninja action game for laptop and landscape touchscreens, built with Python and pygame-ce. Fight with a blade, shurikens and a dash. Follow a painted atlas across six chapters and 18 stages, learn four guardians, and spend earned seals on appearances. Your fighting style helps choose the next terrain and patrol.
 
 ## Download and play
 
 - [**Download for Mac**](https://github.com/OrbitBoom/Shroud/releases/download/v0.2.0/Shroud-Mac.zip) · Apple Silicon and Intel. Unzip and open **Shroud.app**.
 - [**Download for Windows**](https://github.com/OrbitBoom/Shroud/releases/download/v0.2.0/Shroud-Windows.zip) · 64-bit. Unzip, open the **Shroud** folder, and double-click **Play Shroud**.
 
-Both packages include the game and its runtime. Create a profile and open **Tutorial** to learn the controls. Then choose **Play**, select **2 maps** and **Balanced**, and reach the first exit to see how your play changes the next map.
+Those downloads install the previously published **v0.2.0**. **Living Ink is a local feature branch and has no public download yet.** To play this build, run it from the feature checkout or use a locally built package. Create a profile, take the short practice course if you want, then choose **Start journey**. **World atlas** opens the chapter map.
 
-The downloads above are release **v0.2.0**. To play the Lantern Trail and rules 15, use the updated project and the source or mobile instructions below.
-
-![First Lantern showing a guard objective, player actions and the minimap](docs/first-lantern.png)
+![The playable Living Ink home with its local journey and painted landscape](docs/living-ink/home.jpg)
+![The chapter atlas with available and locked lanterns](docs/living-ink/atlas.jpg)
 
 ## Run from source
 
@@ -39,7 +38,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe main.py
 ```
 
-The checkout includes the maps, fonts, sounds and sprites. No environment variables, API keys, server or external data are required. The commands below use the virtual environment's Python. On Windows, replace `python` with `.\.venv\Scripts\python.exe`.
+For the unreleased redesign, start in the existing Living Ink feature checkout. A fresh clone from GitHub currently gives you the published branch. The checkout includes the maps, fonts, sounds and sprites. No environment variables, API keys, server or external data are required. The commands below use the virtual environment's Python. On Windows, replace `python` with `.\.venv\Scripts\python.exe`.
 
 ## Play the mobile version
 
@@ -66,13 +65,13 @@ Launch without arguments to use named profiles. Saves live in `~/.shroud/players
 
 ## What to play
 
-Choose **Lantern trail → Start chapter**. Each chapter has three maps. Reaching the last shrine lights a lantern, awards three extra seals on the first clear, and unlocks the next chapter. Replay for silver by finishing without a death or gold by finishing without injury. Guided pace eases a failed retry and can increase after two clean fights. Tap a weapon for aim assistance in Guided, or drag to aim yourself. Gentle, Balanced and Demanding keep a fixed pace.
+Choose **World atlas → Enter chapter** (the accessible action names are **Lantern trail → Start chapter**). Each chapter has three maps. Reaching the last shrine lights a lantern, awards three extra seals on the first clear, and unlocks the next chapter. Replay for silver by finishing without a death or gold by finishing without injury. Guided pace eases a failed retry and can increase after two clean fights. Tap a weapon for aim assistance in Guided, or drag to aim yourself. Gentle, Balanced and Demanding keep a fixed pace.
 
-Choose **Play** for a free journey. Start a three-map free journey on a named profile to fight the Bell Warden at the last shrine. The first journey opens at a real patrol on the Pilgrim Fork. Later journeys can open on the rooftops, in the marsh layout or on the pass. Every map offers an upgrade and a signed fork between an alert patrol and a quieter approach. Techniques earned on earlier maps survive a retry. Clear three rooms across journeys to expand the trail chest offers. Seals buy ninja colours in **Wardrobe**. **Settings** saves separate music and effect levels.
+Choose **Free journey** for a variable-length route. Start a three-map free journey on a named profile to fight the Bell Warden at the last shrine. The first journey opens at a real patrol on the Pilgrim Fork. Later journeys can open on the rooftops, in the marsh layout or on the pass. Every map offers an upgrade and a signed fork between an alert patrol and a quieter approach. Techniques earned on earlier maps survive a retry. Clear three rooms across journeys to expand the trail chest offers. Seals buy outfits, masks, blade and shuriken styles, and dash trails. **Relic caches** shows exactly how each cache is earned. A duplicate gives two seals, and every appearance can be purchased directly. **Settings** saves separate music and effect levels.
 
 Each journey starts all three readings at 50. One observed choice can move a reading to 58 or 42, whatever the journey length. Repeated choices from one room have limited influence. The profile distinguishes mixed evidence from a trait the game barely observed. The grade for clearing maps and surviving stays separate.
 
-The optional playtest service receives room summaries only for players who turn on sharing. Setup, exact scoring rules, export instructions and the first dataset target are in the [playtest guide](docs/PLAYTEST.md).
+All progression works offline. The study connection is empty in this build. In a configured adult pilot the service receives room summaries only after explicit consent. Setup, exact scoring rules, export instructions and the first dataset target are in the [playtest guide](docs/PLAYTEST.md).
 
 ## Tests
 
@@ -81,7 +80,7 @@ python -m pytest -q
 python -m shroud.level_validation
 ```
 
-The test suite covers combat, scoring, adaptive progression and save restoration. The level validator checks all 90 layout–biome combinations.
+For browser and iOS checks, packaging commands, screenshots, measured performance and remaining release work, see [Living Ink verification](docs/LIVING_INK.md). The test suite covers combat, scoring, adaptive progression and save restoration. The level validator checks all 90 layout–biome combinations.
 
 ## Project structure
 
@@ -90,6 +89,8 @@ The test suite covers combat, scoring, adaptive progression and save restoration
 | `main.py`, `shroud/game.py` | Startup, input, simulation loop and scene transitions |
 | `shroud/player.py`, `enemy.py`, `combat.py`, `rewards.py` | Movement, enemy behaviour, hit detection and upgrades |
 | `shroud/journey.py`, `campaign.py`, `biomes.py`, `level.py` | Behaviour observations and scores, next-map selection, terrain and collision geometry |
+| `shroud/atlas.py`, `ink.py`, `ink_menu.py`, `assets/living-ink/` | Atlas coordinates, local Figma artwork, shared palette and navigation |
+| `shroud/bosses.py`, `relics.py`, `relic_menu.py`, `journal.py`, `access.py` | Boss patterns, reward transactions, collection, evidence and accessibility settings |
 | `shroud/drawing.py`, `interface.py`, `tutorial.py` | Rendering, menus and guided practice |
 | `shroud/checkpoint.py`, `save_slots.py` | Local profiles, resume and finished-run export |
 | `shroud/playtest.py`, `backend/playtest.sql`, `tools/prepare_playtest.py` | Opt-in delivery, private study storage and dataset preparation |
@@ -101,11 +102,12 @@ The test suite covers combat, scoring, adaptive progression and save restoration
 ## Known limitations
 
 - Profiles and wardrobe progress live on the current device. Study sharing is optional and requires a configured service.
-- The readings describe decisions in Shroud. Repeatability, difficulty effects and whether the new encounters improve replayability need human playtests on rules 15.
+- The readings describe decisions in Shroud. Repeatability, difficulty effects and whether the new encounters improve replayability need human playtests on rules 16.
 - The iOS app and mobile browser build share the desktop simulation. Physical-device performance, Android hardware, store distribution and live study delivery still need a pilot.
 
 ## Credits
 
+- [Living Ink art manifest](assets/living-ink/manifest.json) records the Figma node and checksum for each source or derivative. [Audio origins](assets/audio/ORIGIN.txt) records the sound sources.
 - Pyodide supplies WebAssembly builds of Python, pygame-ce and SQLite for the mobile game. Runtime licence notices ship with the web and iOS bundles. [Pyodide SDL support](https://pyodide.org/en/0.29.3/usage/sdl.html)
 
 - pygame-ce provides the game runtime and pytest runs the tests. [pygame-ce](https://pyga.me/) · [pytest](https://pytest.org/)

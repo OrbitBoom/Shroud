@@ -1,5 +1,7 @@
 # Shroud mobile playtest plan
 
+The current Living Ink checkout is rules 16. [Navigation, controls, builds and verification](LIVING_INK.md) describes the playable implementation. The original retention hypotheses and pilot plan follow.
+
 ## What the player comes back for
 
 The Lantern Trail has six chapters of three maps. Light the next lantern, keep the seals you earn and replay a cleared chapter for a better medal. A checkpoint lets a player put the game down after one room. Free journeys keep their reactive layout selection. The trail fixes its landmarks so players can learn them. Enemy challenges and terrain still react to play.
@@ -32,7 +34,7 @@ These are design hypotheses. The sources document the mechanics. Shroud needs it
 
 **Desktop preview of the phone build.** Run `python3 -m http.server 8000 --bind 127.0.0.1 --directory build/mobile` and open `http://127.0.0.1:8000` on that computer. The simulated iOS build and the browser keep separate local profiles. HTTPS or localhost is required for the browser’s offline cache.
 
-![Six lanterns in the mobile chapter picker](mobile-trail.png)
+![Landscape touch controls in a playable chapter](living-ink/combat-phone.jpg)
 
 **A link for friends.** GitHub Pages can serve the public game files. Put the extracted site at the root of a dedicated publishing branch, then choose **Settings → Pages → Deploy from a branch**, that branch, and **/(root)**. Use the website URL shown by Pages once deployment completes. Publish the static bundle only. Your study table and private CSV exports stay in Supabase and your private analysis folder. [GitHub Pages publishing instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 
