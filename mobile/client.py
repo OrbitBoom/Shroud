@@ -77,6 +77,7 @@ def changes():
 
 def menu_view():
     menu = game.menu
+    game.html_menu = False
     if not game.menu_open:
         return ""
     page, title, detail = menu.page, "", ""
@@ -140,6 +141,8 @@ def menu_view():
         title, detail = "Wardrobe", f"{menu.seals} seals   ·   {menu.completed_rooms} rooms cleared"
     elif page in ("replace_trail", "replace"):
         title, detail = "Replace saved journey?", menu.save_location
+    elif page in ("controls_setup","accessibility"):
+        title,detail = ("Touch controls","Tap a setting to cycle through its values.") if page=="controls_setup" else ("Accessibility","These preferences stay on this device.")
     elif page == "settings":
         title, detail = "Settings", "Tap a volume to change it."
     elif page == "profiles":
@@ -165,7 +168,8 @@ def menu_view():
             trail.append([name, status, n == menu.trail_selection, *REGIONS[n-1]["at"]])
     if page == "difficulty":
         actions = ["Fewer maps", "More maps"] + actions
-    return json.dumps([page, title, detail, actions, menu.message, trail])
+    game.html_menu = True
+    return json.dumps([page,title,detail,actions,menu.message,trail,{"motion":menu.reduced_motion,"large":menu.prefs["large"]=="Large","contrast":menu.prefs["contrast"]}])
 
 
 def preview_chapter(number):

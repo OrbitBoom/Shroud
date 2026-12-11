@@ -8,7 +8,7 @@ from shroud.campaign import CHAPTERS, LEVEL_IDS, guided_pace, load_level
 from shroud.combat import deal_damage, make_shuriken
 from shroud.enemy import EnemyState
 from shroud.game import Sandbox
-from shroud.journey import RoomReading
+from shroud.journey import JOURNEY_RULES, RoomReading
 from shroud.level import Room
 from shroud.player import InputFrame
 from shroud.save_slots import PlayerSlots, SaveConflict
@@ -44,7 +44,7 @@ def test_chapter_unlocks_from_play_and_survives_return(desktop, tmp_path, monkey
     a, b = (json.loads(file.read_text()) for file in files)
     assert a["participant"] == b["participant"]
     assert "pressure_origin" not in a["runs"][0]["rooms"][0]
-    assert len(list(examples([*observations(files[0]), *observations(files[1])], 15))) == 2
+    assert len(list(examples([*observations(files[0]), *observations(files[1])], JOURNEY_RULES))) == 2
 
 
 def test_all_chapters_have_three_distinct_landmarks():

@@ -130,12 +130,15 @@ function renderMenu() {
   lastMenu = snapshot;
   menu.hidden = !snapshot;
   if (!snapshot) return;
-  const [page, heading, detail, actions, notice, trail] = JSON.parse(snapshot);
+  const [page, heading, detail, actions, notice, trail, accessibility] = JSON.parse(snapshot);
   document.getElementById("heading").textContent = heading;
   document.getElementById("detail").textContent = detail;
   document.getElementById("notice").textContent = notice;
   const previousPage = menu.dataset.page;
   menu.dataset.page = page;
+  menu.dataset.motion = accessibility.motion ? "reduce" : "";
+  document.body.classList.toggle("large-text", accessibility.large);
+  document.body.classList.toggle("contrast", accessibility.contrast);
   document.getElementById("eyebrow").textContent = ({title:"THE LANTERN TRAIL",trail:"WORLD ATLAS",profile:"WANDERER’S JOURNAL",settings:"LOCAL PREFERENCES",wardrobe:"COSMETICS ONLY",caches:"EARNED IN PLAY"})[page] || "SHROUD";
   const atlas = document.getElementById("atlas");
   const lanterns = document.getElementById("lanterns");
@@ -176,7 +179,7 @@ function renderMenu() {
 
 function draw(now) {
   if (!running) return;
-  if (!document.hidden && now-lastFrame >= 1000/(lastMenu ? 10 : 45)) {
+  if (!document.hidden && now-lastFrame >= (lastMenu ? 95 : 1000/60-1.2)) {
     lastFrame = now;
     try {
       const page = client.frame();

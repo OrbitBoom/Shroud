@@ -8,7 +8,7 @@ from shroud.settings import RUN_LENGTH
 from shroud.save_slots import OUTFITS
 from shroud.ink import COLORS, art, shade
 from shroud.atlas import Atlas, stage_status
-from shroud import ink_menu
+from shroud import ink_menu, access
 from shroud.journey import PILLARS, LABELS, TRIAL_HINTS, TRIAL_REASONS
 
 INK = (23, 31, 30)
@@ -85,6 +85,7 @@ class Menu:
         self.rolling = []
         self.traits = dict.fromkeys(PILLARS, 50)
         self.sound_enabled = False
+        self.prefs = access.DEFAULTS.copy()
         self.reduced_motion = False
         self.pointer = (-1,-1)
         self.highlight = {}
@@ -116,10 +117,12 @@ class Menu:
         if self.page == "wardrobe":
             return [name + ("  ·  equipped" if name == self.outfit else "  ·  equip" if name in self.owned
                             else f"  ·  {price} seals") for name, (price, _) in OUTFITS.items()] + ["Back"]
+        if self.page in access.OPTIONS:
+            return access.choices(self.page,self.prefs) + ["Back"]
         if self.page == "settings":
             return [f"Music   {self.music_volume}%", f"Effects   {self.effects_volume}%", "Sound " + ("on" if self.sound_enabled else "off"),
                     "Reduce motion: " + ("On" if self.reduced_motion else "Off")] + (
-                    ["Playtest sharing"] if self.player_name and self.study_available else []) + ["Back"]
+                    ["Playtest sharing"] if self.player_name and self.study_available else []) + ["Touch controls","Accessibility","Haptics  ·  "+("On" if self.prefs["haptics"] else "Off"),"Back"]
         if self.page == "sharing":
             return ["Stop sharing" if self.sharing else "Share future rooms", "Back"]
         if self.page == "study_invite":
@@ -231,7 +234,7 @@ class Menu:
             surface.blit(art("home",(1280,800),True),(0,0))
             surface.blit(shade((1280,800),215,185),(0,0))
         pygame.draw.line(surface, RED, (600, 112), (680, 112), 3)
-        titles={'stage_done':'Practice complete', 'title':'Shroud', 'difficulty':'Start a journey', 'pause':'Paused',
+        titles={'controls_setup':'Touch controls', 'accessibility':'Accessibility', 'stage_done':'Practice complete', 'title':'Shroud', 'difficulty':'Start a journey', 'pause':'Paused',
                 'profiles':'Shroud', 'name':'New profile', 'replace':'Start a new journey?',
                 'trail':'Lantern trail', 'replace_trail':'Replace saved journey?', 'wardrobe':'Wardrobe', 'settings':'Settings', 'sharing':'Playtest sharing', 'study_invite':'Join the playtest?',
                 'replace_layout':'Start on the selected map?',

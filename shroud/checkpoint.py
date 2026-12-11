@@ -21,6 +21,7 @@ def capture(game):
                 facing=tuple(player.facing), health=player.health, cooldowns=player.cooldowns,
                 cooldown_totals=player.cooldown_totals, invulnerability=player.invulnerability,
                 time=world.time, elapsed=world.elapsed, biome_elapsed=world.biome_elapsed,
+                boss_beat=world.warden.beat if world.warden else 0,
                 action_serial=world.history.action_serial,
                 route_state=world.route_state, stats=world.stats, complete=world.complete,
                 checkpoint=world.checkpoint, refuge_defeats=world.refuge_defeats, enemies=[(e.health, e.ward, tuple(e.position)) for e in world.enemies],
@@ -52,6 +53,8 @@ def restore_scene(game, saved):
         world.reading.pressure_until = -1
         if not world.reading.ward_answered:
             world.reading.ward_hint_serial = None
+    if world.warden:
+        world.warden.beat = saved.get("boss_beat",0)
     world.refuge_defeats = saved.get("refuge_defeats")
     for enemy, saved_enemy in zip(world.enemies, saved["enemies"], strict=True):
         enemy.health, enemy.ward = saved_enemy[:2]

@@ -26,6 +26,11 @@ class Enemy(Entity):
         self.activation_range = activation_range
         self.difficulty = (1., 1., 1.)
         self.ward = ""
+        self.boss = ""
+        self.pending = []
+        self.beat = 0
+        self.phase = 1
+        self.bolt_speed = 0.
         self.fan = False
         self.role = "ninja"
         self.home = position.copy()
@@ -69,6 +74,9 @@ class Enemy(Entity):
 
     @property
     def warning_duration(self):
+        if self.boss:
+            from shroud.bosses import PATTERNS
+            return PATTERNS[self.boss].windup * self.difficulty[0]
         return S.ENEMY_TELEGRAPH * self.difficulty[0] * (1.5 if self.role == "warden" else 1)
 
     def tick(self, dt: float, target: Vector2, target_alive: bool) -> Projectile | None:
@@ -88,6 +96,9 @@ class Enemy(Entity):
         if self.timer > 0:
             return None
         if self.state in (EnemyState.IDLE, EnemyState.COOLDOWN):
+            if self.boss:
+                self.beat += 1
+                self.phase = 2 if self.health*2<=self.max_health else 1
             if self.role == "warden":
                 self.fan = self.health * 2 <= self.max_health and self.difficulty[0] <= 1
             self.locked_target = target.copy()
@@ -97,6 +108,12 @@ class Enemy(Entity):
             self.state, self.timer = EnemyState.ATTACK, self.warning_duration
         elif self.state == EnemyState.ATTACK:
             self.state, self.timer = EnemyState.COOLDOWN, S.ENEMY_COOLDOWN * self.difficulty[1]
+            if self.boss:
+                from shroud.bosses import PATTERNS, volleys
+                self.pending = volleys(self.boss,self.phase,self.beat)
+                self.timer = PATTERNS[self.boss].recovery*self.difficulty[1] + self.pending[-1][0]
+                self.bolt_speed = S.ENEMY_PROJECTILE_SPEED * self.difficulty[2]
+                return None
             if self.role == "tank":
                 return None
             direction = self.aim

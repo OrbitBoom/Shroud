@@ -16,7 +16,7 @@ TRIAL_REASONS = {
     "regroup": "Pressure eased for the next patrol. Its archers fire single shots.",
     "": "No dominant range this time. The next patrol uses its usual defenses.",
 }
-JOURNEY_RULES = 15
+JOURNEY_RULES = 16
 MELEE_POWERS = {"sharpening", "quick_charge", "reach"}
 RANGE_POWERS = {"rapid_throw", "long_throw"}
 VOLLEY_GAP = 0.85

@@ -264,12 +264,16 @@ class Renderer:
         if world.practice and world.tutorial.stage == "Block with cover":
             spot = self.point(world.tutorial.shelter)
             pygame.draw.ellipse(self.scene, MINT, pygame.Rect(spot.x-23, spot.y-10, 46, 20), 3)
-        self._weather(world)
+        if not getattr(world,"quiet_fx",False):
+            self._weather(world)
         # Telegraphs and every incoming projectile stay readable above the mist.
         for enemy in world.enemies:
             if enemy.state == EnemyState.ATTACK and visible.collidepoint(enemy.position):
                 position = self.point(enemy.position)
-                for angle in enemy.shot_angles():
+                if enemy.boss:
+                    from shroud.bosses import warning
+                    warning(self.scene,position,enemy,GOLD)
+                for angle in (() if enemy.boss else enemy.shot_angles()):
                     pygame.draw.line(self.scene, (157, 119, 92), position, position + enemy.aim.rotate(angle) * (105 if enemy.role == "tank" else 220), 1)
                 progress = 1 - enemy.timer / enemy.warning_duration
                 pygame.draw.circle(self.scene, GOLD, position, int(42 - progress * 10), 2)
@@ -279,6 +283,11 @@ class Renderer:
             position = self.point(projectile.position)
             if projectile.kind == "shuriken":
                 source = self._asset("projectile_echo_shuriken") if projectile.owner == "echo" else self.sprites.shuriken
+                if not getattr(world,"quiet_fx",False):
+                    from shroud.ink import art
+                    axis = projectile.velocity.normalize() if projectile.velocity.length_squared() else Vector2(1,0)
+                    trail = pygame.transform.rotate(art("shuriken-trail",(31,15)),-Vector2(1,0).angle_to(axis))
+                    self.scene.blit(trail,trail.get_rect(center=position-axis*14))
                 star = pygame.transform.rotate(source, -world.time * 950)
                 self.scene.blit(star, star.get_rect(center=position))
             elif projectile.velocity.length_squared():
@@ -355,7 +364,8 @@ class Renderer:
     def _enemy(self, enemy):
         position = self.point(enemy.position)
         if enemy.role in ("tank", "skirmisher", "deflector", "warden"):
-            chain = enemy.role == "skirmisher"
+            from shroud.bosses import PATTERNS
+            chain = enemy.role == "skirmisher" or enemy.boss=="duelist"
             state = "move" if enemy.moving else "idle"
             if not enemy.alive:
                 state = "defeated"
@@ -365,8 +375,9 @@ class Renderer:
                 state = "chain_windup" if chain else "windup"
             elif enemy.state == EnemyState.COOLDOWN and enemy.timer > S.ENEMY_COOLDOWN * enemy.difficulty[1] - .18:
                 state = "chain_attack" if chain else "attack"
-            image = self._asset({"tank": "enemy_heavy_", "skirmisher": "enemy_chain_duelist_", "deflector": "enemy_sword_",
-                                 "warden": "enemy_bell_"}[enemy.role] + state)
+            family = PATTERNS[enemy.boss].prefix if enemy.boss else {"tank": "enemy_heavy_", "skirmisher": "enemy_chain_duelist_", "deflector": "enemy_sword_",
+                                 "warden": "enemy_bell_"}[enemy.role]
+            image = self._asset(family + state)
             if enemy.aim.x < 0:
                 image = pygame.transform.flip(image, True, False)
         elif enemy.sprite == "enemy_ranged_idle":
@@ -409,10 +420,10 @@ class Renderer:
         player, pos = world.player, self.point(world.player.position)
         pygame.draw.ellipse(self.scene, (98, 119, 102), (pos.x - 23, pos.y + 20, 46, 14))
         frame = UI.outfit_frame(self.frame, world.outfit)
-        if player.flash > 0:
+        if player.flash > 0 and not getattr(world,"reduce_flash",False):
             frame = frame.copy()
             frame.fill((180, 180, 150, 0), special_flags=pygame.BLEND_RGBA_ADD)
-        elif player.invulnerability > 0 and int(world.time * 18) % 2:
+        elif player.invulnerability > 0 and (getattr(world,"reduce_flash",False) or int(world.time * 18) % 2):
             frame = frame.copy()
             frame.set_alpha(125)
         if not player.alive:
@@ -566,53 +577,43 @@ class Renderer:
             training = world.tutorial
             if not training.done:
                 title, detail = DRILLS[training.index]
-            if getattr(world, "touch_mode", False):
+            if not training.done and getattr(world, "touch_mode", False):
                 detail = TOUCH_DRILLS.get(title, detail)
                 self.field_note(screen, f"{training.index+1} / {len(DRILLS)}   ·   {title}", detail)
             controls = ("Skip   Next drill      Pause   Leave tutorial" if getattr(world, "touch_mode", False)
                         else "Enter   Skip this drill       Esc   Leave tutorial")
             self.text(screen, controls, (48, 758), MUTED, self.small)
             return
-        # A hanging seal, a room heading, and a separate objective cartouche.
-        pygame.draw.polygon(screen, RED, [(27, 0), (72, 0), (72, 83), (50, 72), (27, 83)])
-        UI.text(screen, str(world.run_position), (50, 37), 32, PAPER, serif=True, center=True)
-        data = world.room.data
-        label = data["name"] if data else "Training grounds"
-        UI.text(screen, f"{BIOME_NAMES[world.room.biome]}   /   MAP {world.run_position} OF {world.run_length}",
-                (88, 13), 17, brass)
-        UI.text(screen, label, (86, 32), 29, PAPER, serif=True)
-        earned, total = world.room.guard_progress(world.enemies)
-        pygame.draw.polygon(screen, lacquer, [(411, 12), (926, 12), (946, 41), (926, 72), (411, 72), (398, 42)])
-        pygame.draw.line(screen, brass, (417, 12), (923, 12))
-        pygame.draw.line(screen, brass, (417, 72), (923, 72))
-        label = "Exit open" if earned == total else f"{total - earned} guard{'s' if total - earned != 1 else ''} left"
-        boss_fight = earned == total and world.warden and world.warden.alive
-        if boss_fight:
-            label = "Defeat the Bell Warden"
-        UI.text(screen, label, (424, 18), 26, PAPER, serif=True)
-        caption = "Reach the shrine" if earned == total else ("Either route counts" if world.room.route_quotas else "Look for gold marks")
-        if boss_fight:
-            caption = "At the shrine   ·   move when the bell rises"
-        UI.text(screen, caption, (425, 47), 16, brass)
-        if boss_fight:
-            pygame.draw.rect(screen, (66, 68, 60), (775, 37, 136, 9))
-            pygame.draw.rect(screen, RED, (775, 37, round(136 * world.warden.health / world.warden.max_health), 9))
-        else:
-            for i in range(total):
-                x = 906 - (total - 1 - i) * 21
-                points = [(x, 31), (x + 7, 42), (x, 53), (x - 7, 42)]
-                pygame.draw.polygon(screen, brass, points, 0 if i < earned else 1)
-        UI.text(screen, "Vitality", (88, 87), 20, PAPER, serif=True)
+        # Keep guard warnings in the arena below these three HUD panels.
+        from shroud.ink import COLORS
+        for box in ((24,12,286,98),(331,12,622,98)):
+            pygame.draw.rect(screen,COLORS["panel"],box,border_radius=5)
+            pygame.draw.rect(screen,COLORS["jade"],box,1,border_radius=5)
+        UI.text(screen,"VITALITY",(44,24),18,brass)
+        UI.text(screen,f"{world.player.health} / {world.player.max_health}",(211,22),21,PAPER)
         for i in range(world.player.max_health):
-            x = 166 + i * 21
-            pygame.draw.polygon(screen, RED if i < world.player.health else (67, 64, 56),
-                                [(x, 92), (x + 7, 100), (x, 108), (x - 7, 100)])
-        for x, name, label in ((409, "dash", "Dash  /  Space"), (585, "slash", "Slash  /  LMB"), (763, "throw", "Throw  /  RMB")):
-            cooldown = world.player.cooldowns[name]
-            ready = 1 if cooldown <= 0 else max(0, 1 - cooldown / world.player.cooldown_totals[name])
-            UI.text(screen, name.title() if getattr(world, "touch_mode", False) else label, (x, 84), 19, PAPER)
-            pygame.draw.line(screen, lacquer, (x, 112), (x + 146, 112), 3)
-            pygame.draw.rect(screen, MINT if cooldown <= 0 else brass, (x, 111, round(146 * ready), 3))
+            width=242/world.player.max_health
+            pygame.draw.rect(screen,RED if i<world.player.health else (66,68,60),(44+i*width,58,width-4,11))
+        UI.text(screen,BIOME_NAMES[world.room.biome]+"   /   "+str(world.run_position)+" of "+str(world.run_length),(44,77),18,MUTED)
+        earned,total=world.room.guard_progress(world.enemies)
+        boss_fight=earned==total and world.warden and world.warden.alive
+        label=world.room.data["name"] if world.room.data else "Training grounds"
+        caption="Reach the shrine" if earned==total else f"Clear the patrol   ·   {earned} / {total}"
+        if world.room.route_quotas and earned<total:
+            caption+="   ·   Either route counts"
+        if boss_fight:
+            from shroud.bosses import PATTERNS
+            boss=PATTERNS[world.warden.boss or "warden"]
+            label=boss.name+("   ·   Phase II" if world.warden.phase==2 else "   ·   Phase I")
+            caption=boss.hint
+        UI.text(screen,label,(352,21),28,PAPER,serif=True)
+        UI.text(screen,caption,(352,61),20,COLORS["muted"])
+        if boss_fight:
+            pygame.draw.rect(screen,RED,(352,93,round(575*world.warden.health/world.warden.max_health),4))
+        else:
+            pygame.draw.line(screen,COLORS["jade"],(352,94),(926,94),2)
+            if total:
+                pygame.draw.line(screen,brass,(352,94),(352+round(574*earned/total),94),3)
         hint = "Bamboo walls: slash a path or go around. Three shots break a cluster." if world.room.bamboo and not world.room.gates_cleared else self._objective(world)
         if world.room.biome == "snow" and not world.room.gates_cleared:
             hint = "Ice: release movement early to brake; sprinting needs more stopping room."

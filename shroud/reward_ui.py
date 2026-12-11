@@ -53,6 +53,9 @@ class RewardUI:
         for name, size in sizes.items():
             source = pygame.image.load(ROOT / "powerups" / f"{name}.png").convert_alpha()
             self.images[name] = pygame.transform.smoothscale(source, size)
+        from shroud.ink import art
+        for key in ("reach","rapid_throw","footwork","parry","haste"):
+            self.images["icon_"+key]=art(key.replace("_","-"),(72,72))
         self.small_icons = {key: pygame.transform.smoothscale(self.images[f"icon_{key}"], (24, 24)) for key in REWARDS}
 
     def text(self, screen, text, position, color=PAPER, font=None, center=False):

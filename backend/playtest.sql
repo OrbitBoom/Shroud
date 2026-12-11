@@ -33,7 +33,7 @@ declare
         'picked_long_throw','picked_lingering_echo','picked_parry','picked_smoke_veil','picked_haste','picked_frenzy','picked_flow'];
     over_budget boolean;
 begin
-    if event->>'rules' = '15' then
+    if event->>'rules' in ('15','16') then
         fields := fields || array['entry_pace','guided','chapter','platform'];
         metrics := metrics || array['early_return','overlap','rushed_throw','timed_throw','pace_drops','assisted_taps'];
         if event->>'entry_pace' not in ('gentle','balanced','demanding')
@@ -50,7 +50,7 @@ begin
     if event is null or jsonb_typeof(event) <> 'object' or octet_length(event::text) > 4096
        or not (event ?& fields) or (event - fields) <> '{}'::jsonb
        or exists (select 1 from jsonb_each(event) as v where v.value = 'null'::jsonb)
-       or event->>'schema' <> '1' or (event->>'rules')::integer not in (11,12,13,14,15)
+       or event->>'schema' <> '1' or (event->>'rules')::integer not in (11,12,13,14,15,16)
        or event->>'played_on' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
        or to_char((event->>'played_on')::date, 'YYYY-MM-DD') <> event->>'played_on'
        or (event->>'played_on')::date not between (now() at time zone 'UTC')::date - 90 and (now() at time zone 'UTC')::date + 1

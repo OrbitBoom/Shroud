@@ -19,7 +19,7 @@ from shroud.campaign import CHAPTERS, PACES, guided_pace, LEVEL_IDS, BIOME_IDS, 
 from shroud.journey import CLOSE_DISTANCE, Journey, RoomReading, TRIAL_HINTS, TRIAL_REASONS
 from shroud.save_slots import OUTFITS, SaveConflict
 from shroud.playtest import Delivery, room_event, service_config
-from shroud import checkpoint
+from shroud import checkpoint, access
 from shroud.tutorial import Tutorial
 from shroud.touch import TouchControls
 
@@ -204,12 +204,18 @@ class Sandbox:
                     enemy.ward = ward
                     ward = ""
         self.warden = None
+        chapter_boss = self.reading.rules>=16 and self.reading.chapter==1
         if (self.reading.rules >= 11 and not self.practice and self.run_position == self.run_length >= 3
-                and self.room.data and self.room.data["id"].startswith("final_")):
+                and self.room.data and (chapter_boss or self.room.data["id"].startswith("final_"))):
             self.warden = Enemy(len(self.enemies) + 1, Vector2(self.room.exit_rect.center), 1.2,
                                 respawn=False, group="shrine", sprite="enemy_bell_idle",
                                 activation_range=S.ENEMY_ACTIVATION_RANGE)
             self.warden.configure("warden")
+            if self.reading.rules>=16:
+                from shroud.ink import REGIONS
+                self.warden.boss = REGIONS[self.reading.chapter-1]["boss"] if self.reading.chapter else "warden"
+                if self.warden.boss=="guardian":
+                    self.warden.health = self.warden.max_health = 135
             self.warden.difficulty = DIFFICULTIES[self.difficulty][2:]
             if self.difficulty == "gentle":
                 self.warden.health = self.warden.max_health = 120
@@ -660,6 +666,16 @@ class Sandbox:
             if (enemy.role == "tank" and previous_state == EnemyState.ATTACK and enemy.state == EnemyState.COOLDOWN
                     and in_arc(enemy.position, enemy.aim, self.player.position, self.player.radius, 105)):
                 deal_damage(self, self.player, 2, "heavy_strike", "enemy", source_id=enemy.entity_id)
+            if enemy.boss:
+                from shroud.bosses import advance
+                if warning:
+                    self.events.emit("boss_warning", boss=enemy.boss, phase=enemy.phase)
+                shots = advance(enemy, dt, can_attack)
+                if shots:
+                    shots[0].aimed_at = enemy.locked_target.copy()
+                    if self.assessed:
+                        self.reading.aimed_bolts += 1
+                    self.projectiles.extend(shots)
             if projectile:
                 projectile.source_id = enemy.entity_id
                 if self.practice:
@@ -753,6 +769,11 @@ class Game:
             self.open_profiles()
         self.menu.sound_enabled = bool(self.audio and self.audio.enabled)
         if slots:
+            for group in access.OPTIONS.values():
+                for key,(_,values) in group.items():
+                    value=slots.preference(0,key,values[0])
+                    self.menu.prefs[key]=value if value in values else values[0]
+            self.menu.prefs["haptics"]=slots.preference(0,"haptics",False)
             self.menu.music_volume = slots.preference(0, "music", 75)
             self.menu.effects_volume = slots.preference(0, "effects", 75)
             self.menu.reduced_motion = slots.preference(0, "motion", False)
@@ -761,6 +782,9 @@ class Game:
                 self.menu.sound_enabled = self.audio.enabled
         if self.audio:
             self.audio.levels(self.menu.music_volume, self.menu.effects_volume)
+        if self.touch:
+            self.touch.configure(self.menu.prefs)
+        self.last_fight = -10.
         if difficulty not in DIFFICULTIES: raise ValueError("Unknown difficulty")
         self.menu.difficulty = difficulty
         self.menu_open = title
@@ -806,6 +830,7 @@ class Game:
                         difficulty=self.menu.difficulty, practice=self.practice, reading=self.journey.rooms[-1],
                         developer_view=self.menu.developer, mastery=mastery)
         world.reading.platform = self.platform
+        self.last_fight = -10.
         world.outfit = self.menu.outfit
         if self.delivery and self.player_id is not None and not self.practice and not self.stage_visit and not self.menu.developer:
             world.study_id = self.slots.participant(self.player_id)
@@ -1008,6 +1033,12 @@ class Game:
         self.slot_active = True
         self.save_timer = 0.
 
+    def aim_help(self):
+        if self.world.reading.rules < 16:
+            return self.world.reading.guided
+        mode=self.menu.prefs["aim"]
+        return mode=="Assisted" or mode=="Guided" and self.world.reading.guided
+
     def cancel_combat_input(self):
         if getattr(self, "touch", None):
             self.touch.reset()
@@ -1110,7 +1141,25 @@ class Game:
         self.paused = True
         result = self.menu.handle(events)
         page = self.menu.page
-        if page == "profiles" and result and result.startswith("Play as "):
+        if result and self.audio:
+            self.audio.play("navigate")
+        if page == "settings" and result in ("Touch controls","Accessibility"):
+            self.menu.page = "controls_setup" if result=="Touch controls" else "accessibility"
+        elif page in access.OPTIONS and result:
+            if result in ("Back","back"):
+                self.menu.page = "settings"
+            else:
+                key=access.cycle(page,result,self.menu.prefs)
+                if key:
+                    if self.slots:
+                        self.slots.set_preference(0,key,self.menu.prefs[key])
+                    if self.touch:
+                        self.touch.configure(self.menu.prefs)
+        elif page == "settings" and result and result.startswith("Haptics"):
+            self.menu.prefs["haptics"]=not self.menu.prefs["haptics"]
+            if self.slots:
+                self.slots.set_preference(0,"haptics",self.menu.prefs["haptics"])
+        elif page == "profiles" and result and result.startswith("Play as "):
             name = result[len("Play as "):]
             try:
                 self.select_profile(next(key for key, label in self.menu.players if label == name))
@@ -1377,7 +1426,7 @@ class Game:
                     self.world.reading.used_touch = True
                     self.input.cursor = inputs.aim_target = None
                 self.touch.apply(inputs, self.camera.world_to_screen(self.world.player.position),
-                                 self.world.tap_aim if self.world.reading.guided else None)
+                                 self.world.tap_aim if self.aim_help() else None)
             if blocked_frame:
                 pending.clear()
                 accumulator = 0
@@ -1492,12 +1541,26 @@ class Game:
                 self.renderer.trails.clear()
             if hasattr(self.renderer, "reward_ui"): self.renderer.reward_ui.pointer = self.desktop.point(pygame.mouse.get_pos()) if getattr(self,"desktop",None) else pygame.mouse.get_pos()
             self.world.reward_notice = getattr(self, "reward_notice", "")
-            self.renderer.draw(self.screen, self.world, self.debug, self.clock.get_fps(), self.paused)
+            if getattr(self,"menu",None):
+                prefs=self.menu.prefs
+                self.world.quiet_fx=self.menu.reduced_motion or prefs["quality"]=="Low"
+                self.world.reduce_flash=prefs["flash"]
+                if not prefs["shake"] or self.menu.reduced_motion:
+                    self.world.shake=0
+            if getattr(self,"audio",None):
+                if any(e.state==EnemyState.ATTACK for e in self.world.enemies):
+                    self.last_fight=self.world.time
+                scene=("victory" if self.world.complete else "home" if self.menu_open else
+                       "boss" if self.world.warden and self.world.warden.alive and self.world.room.gates_cleared else
+                       "combat" if 0<=self.world.time-self.last_fight<3.5 else "explore")
+                self.audio.music_scene(scene)
+            if not getattr(self,"menu_open",False):
+                self.renderer.draw(self.screen, self.world, self.debug, self.clock.get_fps(), self.paused)
             if self.selecting:
                 self.renderer.draw_selector(self.screen, self.selection, self.selector_biome)
             elif self.map_open:
                 self.renderer.draw_map(self.screen, self.world)
-            if hasattr(self.renderer, "reward_ui"):
+            if hasattr(self.renderer,"reward_ui") and not getattr(self,"menu_open",False):
                 modal = self.paused or self.selecting or self.map_open or self.world.complete or getattr(self, "choice", None) is not None
                 self.renderer.reward_ui.status(self.screen, self.world, modal)
                 if getattr(self, "choice", None) is not None:
@@ -1522,13 +1585,15 @@ class Game:
                 if self.save_timer >= 5:
                     self.save_timer = 0.
                     self.save_progress()
-            if getattr(self, "menu_open", False):
+            if getattr(self,"menu_open",False) and not getattr(self,"html_menu",False):
                 self.menu.draw(self.screen, self.world, self.renderer.reward_ui,
                                self.renderer.sprites.frames["south/idle"][0])
             elif getattr(self, "touch", None) and self.touch.visible and not (self.choice or self.paused or self.map_open or self.selecting):
-                self.touch.draw(self.screen, self.practice)
+                self.touch.draw(self.screen, self.practice, self.world)
             if getattr(self, "exit_requested", False): running = False
-            if getattr(self, "desktop", None): self.desktop.present()
+            if getattr(self,"desktop",None):
+                if not (self.menu_open and getattr(self,"html_menu",False)):
+                    self.desktop.present()
             else: pygame.display.flip()
             if getattr(self, "delivery", None):
                 self.delivery.pump(self.slots)

@@ -165,6 +165,9 @@ def deal_damage(world, target: Entity, amount: int, kind: str, owner="player", a
     is_player = target is world.player
     if target is getattr(world, "warden", None) and not world.room.gates_cleared:
         return
+    if getattr(target,"boss","") and target.state.name=="COOLDOWN" and not target.pending:
+        # The quiet opening after the last shot is the safe time to counter.
+        amount = round(amount * (1.6 if kind in ("slash","reflected") else 1.25))
     broke_ward = False
     if target.alive and not is_player and target.ward:
         counters = ("slash", "dash") if target.ward == "close" else ("shuriken",)

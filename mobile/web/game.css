@@ -66,3 +66,5 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #menu[data-page=trail] #actions button{grid-column:auto;font-size:clamp(12px,1.6vw,17px);padding:2px 4px}
 #menu[data-page=wardrobe]{background:linear-gradient(90deg,#17201e44,#17201efa 54%),url("living-ink/wardrobe.jpg") left center/auto 100% no-repeat}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important}}
+body.large-text #detail,body.large-text #actions button{font-size:max(18px,1.15em)}
+body.contrast{--paper:#fff;--muted:#eee;--jade:#a4b9ac}body.contrast #actions button{border-color:#ddd}

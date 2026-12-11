@@ -14,6 +14,21 @@ KEYS = {"use": pygame.K_e, "burst": pygame.K_q, "pause": pygame.K_ESCAPE, "skip"
 class TouchControls:
     def __init__(self):
         self.visible = False
+        self.stick = STICK.copy()
+        self.buttons = BUTTONS.copy()
+        self.scale = 1.
+        self.opacity = 80
+        self.reset()
+
+    def configure(self,prefs):
+        self.scale = prefs["size"]/100
+        self.opacity = prefs["opacity"]
+        inset = {"Inset":38,"Outer":-16,"Standard":0}[prefs["reach"]]
+        def point(x, y):
+            x += inset if x<640 else -inset
+            return (1280-x if prefs["mirror"] else x,y)
+        self.stick = Vector2(point(*STICK))
+        self.buttons = {k:(*point(x,y),round(r*self.scale)) for k,(x,y,r) in BUTTONS.items()}
         self.reset()
 
     def reset(self):
@@ -41,10 +56,10 @@ class TouchControls:
                         result.append(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=tuple(pos)))
                 continue
             if event.type == pygame.FINGERDOWN:
-                if pos.distance_to(STICK) <= 104 and not any(v[0] == "move" for v in self.fingers.values()):
-                    self.fingers[finger] = ("move", STICK)
+                if pos.distance_to(self.stick) <= 104*self.scale and not any(v[0] == "move" for v in self.fingers.values()):
+                    self.fingers[finger] = ("move", self.stick)
                 else:
-                    for action, (x, y, radius) in BUTTONS.items():
+                    for action, (x, y, radius) in self.buttons.items():
                         if ((action == "skip" and not practice) or (action == "map" and practice)
                                 or pos.distance_to((x, y)) > radius):
                             continue
@@ -63,7 +78,7 @@ class TouchControls:
             delta = pos - origin
             released = event.type == pygame.FINGERUP
             if action == "move":
-                self.movement = Vector2() if released else (delta / 58).clamp_magnitude(1)
+                self.movement = Vector2() if released else (delta / (58*self.scale)).clamp_magnitude(1)
             elif action == "dash":
                 if released:
                     result.append(pygame.event.Event(pygame.KEYUP, key=pygame.K_SPACE))
@@ -88,13 +103,33 @@ class TouchControls:
         if self.fingers or self.visible and frame.aim_target is None:
             frame.aim_target = Vector2(player_screen) + self.aim * 160 if self.aim is not None else None
 
-    def draw(self, surface, practice):
-        for action, (x, y, radius) in BUTTONS.items():
-            if (action == "skip" and not practice) or (action == "map" and practice):
+    def draw(self, surface, practice, world=None):
+        import math
+        from shroud.ink import art, COLORS
+        for action,(x,y,radius) in self.buttons.items():
+            if action=="skip" and not practice or action=="map" and practice:
                 continue
-            pygame.draw.circle(surface, ui.INK, (x, y), radius)
-            pygame.draw.circle(surface, ui.SAGE, (x, y), radius, 2)
-            ui.text(surface, action.title(), (x, y), 22, ui.PAPER, center=True)
-        pygame.draw.circle(surface, ui.INK, STICK, 62)
-        pygame.draw.circle(surface, ui.SAGE, STICK, 62, 2)
-        pygame.draw.circle(surface, ui.SAGE, STICK + self.movement * 42, 18)
+            if world and action=="burst" and not world.rewards.stored:
+                continue
+            gauge=pygame.Surface((radius*2+4,radius*2+4),pygame.SRCALPHA)
+            center=(radius+2,radius+2)
+            pygame.draw.circle(gauge,(*COLORS["ink"],230),center,radius)
+            pygame.draw.circle(gauge,COLORS["gold"] if action=="slash" else COLORS["muted"],center,radius,2)
+            if action in ("slash","throw","dash","burst","use","pause"):
+                icon=art("control-"+action,(radius,radius))
+                gauge.blit(icon,icon.get_rect(center=center))
+            else:
+                label=ui.rendered(action.title(),20,ui.PAPER)
+                gauge.blit(label,label.get_rect(center=center))
+            if world and action in world.player.cooldowns and world.player.cooldowns[action]>0:
+                ready=1-world.player.cooldowns[action]/world.player.cooldown_totals[action]
+                pygame.draw.arc(gauge,COLORS["gold"],gauge.get_rect().inflate(-8,-8),0,max(.04,ready*math.tau),4)
+            gauge.set_alpha(round(255*self.opacity/100))
+            surface.blit(gauge,gauge.get_rect(center=(x,y)))
+        r=round(61*self.scale)
+        stick=pygame.Surface((r*2+4,r*2+4),pygame.SRCALPHA)
+        pygame.draw.circle(stick,(*COLORS["ink"],220),(r+2,r+2),r)
+        pygame.draw.circle(stick,COLORS["muted"],(r+2,r+2),r,2)
+        pygame.draw.circle(stick,COLORS["paper"],Vector2(r+2,r+2)+self.movement*r*.62,round(r*.24))
+        stick.set_alpha(round(255*self.opacity/100))
+        surface.blit(stick,stick.get_rect(center=self.stick))

@@ -77,7 +77,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inputs", type=Path, nargs="+")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--rules", type=int, default=15)
+    parser.add_argument("--rules", type=int, default=16)
     args = parser.parse_args()
     rows = examples((event for path in args.inputs for event in observations(path)), args.rules)
     with args.output.open("x", encoding="utf8", newline="") as output:
