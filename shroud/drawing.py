@@ -5,6 +5,7 @@ import random
 import pygame
 from pygame import Vector2
 from shroud import settings as S
+from shroud.ink import style_image
 from shroud.player import PlayerState, EchoState, AnimationController, SpriteLibrary
 from shroud.enemy import EnemyState
 from shroud.tutorial import DRILLS, TOUCH_DRILLS
@@ -128,7 +129,7 @@ class Renderer:
         self.trails = [(pos, frame, age - dt) for pos, frame, age in self.trails if age > dt]
         self.trail_timer -= dt
         if player.state == PlayerState.DASHING and self.trail_timer <= 0:
-            self.trails.append((player.position.copy(), self.frame.copy(), 0.16))
+            self.trails.append((player.position.copy(),style_image(self.frame,getattr(world,"gear",{}).get("Trail")),0.16))
             self.trail_timer = 0.025
 
     @property
@@ -288,7 +289,8 @@ class Renderer:
                     axis = projectile.velocity.normalize() if projectile.velocity.length_squared() else Vector2(1,0)
                     trail = pygame.transform.rotate(art("shuriken-trail",(31,15)),-Vector2(1,0).angle_to(axis))
                     self.scene.blit(trail,trail.get_rect(center=position-axis*14))
-                star = pygame.transform.rotate(source, -world.time * 950)
+                source=style_image(source,getattr(world,"gear",{}).get("Shuriken")) if projectile.owner=="player" else source
+                star = pygame.transform.rotate(source,-world.time*950)
                 self.scene.blit(star, star.get_rect(center=position))
             elif projectile.velocity.length_squared():
                 color = MINT if projectile.team == "player" else GOLD
@@ -420,6 +422,7 @@ class Renderer:
         player, pos = world.player, self.point(world.player.position)
         pygame.draw.ellipse(self.scene, (98, 119, 102), (pos.x - 23, pos.y + 20, 46, 14))
         frame = UI.outfit_frame(self.frame, world.outfit)
+        frame=style_image(frame,getattr(world,"gear",{}).get("Mask"),band=True)
         if player.flash > 0 and not getattr(world,"reduce_flash",False):
             frame = frame.copy()
             frame.fill((180, 180, 150, 0), special_flags=pygame.BLEND_RGBA_ADD)
@@ -438,7 +441,7 @@ class Renderer:
                                 marker - aim * 4 - perpendicular * 4])
             self._aim_guide(player, aim)
         if player.attack is not None and player.attack.kind == "slash":
-            self._effect("fx_slash", player.timing.animation_time(player.state_time) / S.SLASH_DURATION, player.position, player.facing)
+            self._effect("fx_slash", player.timing.animation_time(player.state_time) / S.SLASH_DURATION, player.position, player.facing, getattr(world,"gear",{}).get("Blade"))
             angle = math.atan2(-player.facing.y, player.facing.x)
             reach = player.attack.reach
             rect = pygame.Rect(0, 0, reach * 2, reach * 2)
@@ -541,9 +544,9 @@ class Renderer:
                 pygame.draw.rect(self.scene, MINT, rect.inflate(16, 8), border_radius=3)
                 self.scene.blit(label, rect)
 
-    def _effect(self, name, progress, position, direction=None):
+    def _effect(self, name, progress, position, direction=None, style=None):
         index = min(3, max(1, int(progress * 3) + 1))
-        image = self._asset(f"{name}_{index:02}")
+        image = style_image(self._asset(f"{name}_{index:02}"),style)
         if direction is not None:
             image = pygame.transform.rotate(image, -Vector2(1, 0).angle_to(direction))
         self.scene.blit(image, image.get_rect(center=self.point(position)))

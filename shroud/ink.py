@@ -36,3 +36,19 @@ def shade(size, left, right):
         alpha = round(left + (right-left)*x/max(1, size[0]-1))
         strip.set_at((x, 0), (*COLORS["ink"], alpha))
     return pygame.transform.scale(strip, size)
+
+
+@lru_cache(maxsize=192)
+def style_image(source, name, band=False):
+    from shroud.relics import ITEMS
+    item=ITEMS.get(name)
+    if not item or item.color is None:
+        return source
+    frame=source.copy()
+    box=frame.get_bounding_rect(min_alpha=16)
+    if band:
+        box.top += box.h//5
+        box.height=max(2,box.h//7)
+    frame.fill(tuple(c//3 for c in item.color),box,special_flags=pygame.BLEND_RGB_ADD)
+    frame.fill(item.color,box,special_flags=pygame.BLEND_RGB_MULT)
+    return frame

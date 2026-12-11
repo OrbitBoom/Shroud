@@ -4,6 +4,7 @@ import os
 
 import pygame
 from js import window
+from shroud import relic_menu
 from shroud.atlas import stage_status
 from shroud.ink import REGIONS
 from shroud.campaign import CHAPTERS, MEDALS, chapter_maps
@@ -81,7 +82,9 @@ def menu_view():
     if not game.menu_open:
         return ""
     page, title, detail = menu.page, "", ""
-    if page == "title":
+    if page in relic_menu.PAGES:
+        title,detail=relic_menu.TITLES[page],relic_menu.describe(menu)
+    elif page == "title":
         title = "Shroud"
         detail = menu.save_location if menu.has_save else f"{len(menu.medals)} of 6 lanterns lit"
     elif page == "trail":

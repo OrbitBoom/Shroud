@@ -7,8 +7,8 @@ from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
 DEFAULT_SLOTS = Path.home() / ".shroud" / "players.sqlite3"
-OUTFITS = {"Ink": (0, None), "Ember": (2, (225, 105, 69)), "Jade": (5, (102, 215, 169)),
-           "Moon": (9, (152, 182, 250))}
+from shroud import relics
+from shroud.relics import OUTFITS
 EXPORT_ROOM_FIELDS = (
     "layout", "biome", "trial", "rules", "chapter", "platform", "guided", "entry_pace", "pace",
     "pace_drops", "cleared", "seconds_played", "used_touch", "assisted_taps", "attacks", "throws",
@@ -49,6 +49,8 @@ class PlayerSlots:
                 run TEXT, room INTEGER, stage TEXT, attempt INTEGER, payload TEXT,
                 UNIQUE(player,run,room,stage,attempt));""")
 
+        relics.install(self.db)
+
     def preference(self, player, key, default):
         row = self.db.execute("SELECT value FROM preferences WHERE player=? AND key=?", (player, key)).fetchone()
         return json.loads(row[0]) if row else default
@@ -68,19 +70,11 @@ class PlayerSlots:
         earned, rooms = self.db.execute("SELECT coalesce(sum(amount),0),count(*) FROM seals WHERE player=?", (player,)).fetchone()
         purchases = dict(self.db.execute("SELECT name,spent FROM outfits WHERE player=?", (player,)))
         chapter_bonus = 3 * len(self.medals(player))
-        return earned + chapter_bonus - sum(purchases.values()), rooms, {"Ink", *purchases}, self.preference(player, "outfit", "Ink")
+        refund = self.db.execute("SELECT coalesce(sum(rebate),0) FROM relic_grants WHERE player=?",(player,)).fetchone()[0]
+        return earned + chapter_bonus + refund - sum(purchases.values()), rooms, {"Ink", *(k for k in purchases if k in OUTFITS)}, self.preference(player, "outfit", "Ink")
 
     def equip(self, player, name):
-        price = OUTFITS[name][0]
-        with self.db:
-            self.db.execute("BEGIN IMMEDIATE")
-            balance, _, owned, _ = self.wardrobe(player)
-            if name not in owned:
-                if price > balance:
-                    return False
-                self.db.execute("INSERT INTO outfits VALUES(?,?,?)", (player, name, price))
-            self.db.execute("INSERT OR REPLACE INTO preferences VALUES(?,?,?)", (player, "outfit", json.dumps(name)))
-        return True
+        return relics.equip(self,player,name)
 
     def participant(self, player):
         row = self.db.execute("SELECT token FROM participants WHERE player=?", (player,)).fetchone()
@@ -183,6 +177,8 @@ class PlayerSlots:
                 if report["rooms"][-1].get("guided"):
                     self.db.execute("INSERT OR REPLACE INTO preferences VALUES(?,?,?)",
                                     (player_id, "guided_pace", json.dumps(report["next_pace"])))
+            if report and not report.get("developer"):
+                relics.award(self.db,player_id,report)
             if stage_clear:
                 self.db.execute("""INSERT INTO stage_medals VALUES(?,?,?,?) ON CONFLICT(player,chapter,stage)
                     DO UPDATE SET best=max(best,excluded.best)""", (player_id, *stage_clear))

@@ -8,7 +8,7 @@ from shroud.settings import RUN_LENGTH
 from shroud.save_slots import OUTFITS
 from shroud.ink import COLORS, art, shade
 from shroud.atlas import Atlas, stage_status
-from shroud import ink_menu, access
+from shroud import ink_menu, access, relic_menu, relics
 from shroud.journey import PILLARS, LABELS, TRIAL_HINTS, TRIAL_REASONS
 
 INK = (23, 31, 30)
@@ -68,12 +68,17 @@ class Menu:
         self.evidence = {}
         self.completed_rooms = self.seals = 0
         self.outfit, self.owned = "Ink", {"Ink"}
+        self.category,self.preview,self.kind = "Outfit","Ink","Wanderer"
+        self.relic_origin = self.purchase_origin = "title"
+        self.collection,self.gear = set(relics.DEFAULT.values()),dict(relics.DEFAULT)
+        self.grants,self.receipt,self.opened_at = [],None,0
         self.study_available = self.sharing = False
         self.touch_used = False
         self.medals = {}
         self.trail_selection, self.saved_chapter = 1, 0
         self.trail_pace = "Guided"
         self.atlas = Atlas()
+        self.visit_pause = False
         self.saved_stage = self.stage_selection = 1
         self.stage_marks = {}
         self.study_status = (0, 0, 0)
@@ -98,6 +103,10 @@ class Menu:
         return "Unobserved" if weight == 0 else "Light evidence" if weight < 3 else "Observed"
 
     def options(self):
+        if self.page=="pause" and self.visit_pause:
+            return ["Resume","Controls","Return to atlas"]
+        if self.page in relic_menu.PAGES:
+            return relic_menu.options(self)
         if self.page == "profiles":
             start = self.profile_page * 4
             names = ["Play as " + name for _, name in self.players[start:start + 4]]
@@ -105,7 +114,7 @@ class Menu:
             return names + pages + ["New profile", "Quit"]
         if self.page == "title" and self.player_name:
             start = ["Continue journey", "Lantern trail", "New journey"] if self.has_save else ["Start journey", "Lantern trail", "Play"]
-            return start + ["My profile", "Tutorial", "Wardrobe", "Settings"] + (["Last result"] if self.last_result else []) + ["Controls", "Switch profile", "Quit"]
+            return start + ["My profile", "Tutorial", "Wardrobe", "Relic caches", "Settings"] + (["Last result"] if self.last_result else []) + ["Controls", "Switch profile", "Quit"]
         if self.page == "trail":
             chapter = self.trail_selection
             action = "Resume chapter" if self.has_save and chapter == self.saved_chapter else (
@@ -114,9 +123,6 @@ class Menu:
             return choices + ["Stage 1", "Stage 2", "Stage 3"] + (["Practice stage"] if stage_status(self,chapter,self.stage_selection) in (*MEDALS[1:], "Cleared") else []) + ["Previous", "Next", "Pace  ·  " + self.trail_pace, "Back"]
         if self.page == "replace_trail":
             return ["Keep journey", "Start chapter"]
-        if self.page == "wardrobe":
-            return [name + ("  ·  equipped" if name == self.outfit else "  ·  equip" if name in self.owned
-                            else f"  ·  {price} seals") for name, (price, _) in OUTFITS.items()] + ["Back"]
         if self.page in access.OPTIONS:
             return access.choices(self.page,self.prefs) + ["Back"]
         if self.page == "settings":
@@ -145,13 +151,11 @@ class Menu:
 
     def rects(self):
         options = self.options()
+        if self.page in relic_menu.PAGES:
+            return relic_menu.rects(self)
         custom = ink_menu.rects(self, options)
         if custom is not None:
             return custom
-        if self.page == "trail":
-            locations = {"Previous": (256, 506, 185, 60), "Next": (839, 506, 185, 60), "Back": (640, 615, 240, 54)}
-            return [pygame.Rect(locations.get(label, (385, 615, 240, 54) if label.startswith("Pace")
-                                              else (460, 506, 360, 60))) for label in options]
         if self.page == "difficulty":
             return [pygame.Rect(150 + i*336, 423, 308, 93) for i in range(3)] + [pygame.Rect(515, 617, 250, 44)]
         if self.page == "profiles":
@@ -165,13 +169,8 @@ class Menu:
                     rects.append(pygame.Rect(404 if label == "New profile" else 692, 573,
                                              268 if label == "New profile" else 184, 52))
             return rects
-        if self.page == "title" and self.player_name:
-            return [pygame.Rect(394, 298, 492, 63)] + [
-                pygame.Rect(344 + (i % 2)*306, 397 + (i // 2)*64, 286, 50) for i in range(len(options)-1)]
         if self.page == "controls":
             return [pygame.Rect(440, 534+i*51, 400, 44) for i in range(len(options))]
-        if self.page == "wardrobe":
-            return [pygame.Rect(360 + i % 2 * 290, 380 + i // 2 * 62, 270, 49) for i in range(4)] + [pygame.Rect(500, 547, 280, 49)]
         if self.page in ("sharing", "study_invite"):
             return [pygame.Rect(425, 470 + i*62, 430, 50) for i in range(len(options))]
         if self.page == "finished":
@@ -226,6 +225,9 @@ class Menu:
     def draw(self, surface, world, reward_ui=None, portrait=None):
         clear_text(surface)
         surface.fill(INK)
+        if self.page in relic_menu.PAGES:
+            relic_menu.draw(self,surface)
+            return
         now = pygame.time.get_ticks()
         if ink_menu.draw(self, surface, world, min(.12,max(.001,(now-self.last_draw)/1000))):
             self.last_draw = now
@@ -253,39 +255,6 @@ class Menu:
         if self.page == "title" and self.has_save:
             subtitle += "    ·    " + self.save_location
         text(surface,subtitle,(640,244),22,MUTED,center=True)
-        if self.page == "trail":
-            chapter = self.trail_selection
-            points = [(365 + 110 * i, 280) for i in range(len(CHAPTERS))]
-            pygame.draw.lines(surface, (95, 105, 92), False, points, 3)
-            for number, (x, y) in enumerate(points, 1):
-                lit = number in self.medals
-                color = (235, 187, 106) if lit else SAGE if number == 1 or number - 1 in self.medals else (91, 98, 89)
-                if number == chapter:
-                    pygame.draw.circle(surface, PAPER, (x, y), 29, 2)
-                pygame.draw.polygon(surface, color, [(x-12,y-11),(x+12,y-11),(x+15,y),(x+10,y+12),(x-10,y+12),(x-15,y)], 0 if lit else 2)
-                pygame.draw.line(surface, color, (x-9,y-15), (x+9,y-15), 3)
-                pygame.draw.line(surface, color, (x,y+12), (x,y+20), 2)
-            text(surface, f"{chapter}. {CHAPTERS[chapter - 1][0]}", (640,352), 38, PAPER, serif=True, center=True)
-            text(surface, "   ›   ".join(chapter_maps(chapter)), (640,404), 23, SAGE, center=True)
-            if chapter in self.medals:
-                hint = MEDALS[self.medals[chapter]] + " lantern   ·   Silver: no retries   ·   Gold: no injuries"
-            elif chapter == 1 or chapter - 1 in self.medals:
-                hint = "Reach all three shrines to light this lantern and earn 3 extra seals."
-            else:
-                hint = "Light " + CHAPTERS[chapter - 2][0] + " to open this chapter."
-            text(surface, hint, (640,454), 21, MUTED, center=True)
-            if self.trail_pace == "Guided":
-                text(surface, "Guided adjusts the next patrol and eases retries.", (640,696), 20, MUTED, center=True)
-        if self.page == "wardrobe":
-            text(surface, f"{self.seals} seals   ·   {self.completed_rooms} rooms cleared", (640,238), 25, SAGE, center=True)
-            if portrait is not None:
-                preview = self.options()[self.focus].split("  ·")[0]
-                surface.blit(outfit_frame(portrait, preview), portrait.get_rect(center=(640, 305)))
-            remaining = 3 - self.completed_rooms
-            hint = ("Advanced scrolls unlocked" if remaining <= 0 else
-                    f"Advanced scrolls after {remaining} more {'room' if remaining == 1 else 'rooms'}")
-            text(surface, hint, (640, 625), 20, SAGE, center=True)
-            text(surface, "Earn 1 seal per room, plus a finish bonus on journeys of 2 or more.", (640, 657), 19, MUTED, center=True)
         if self.page == "settings":
             text(surface, "Select a volume to cycle between mute and full volume.", (640, 246), 20, MUTED, center=True)
         if self.page in ("sharing", "study_invite"):

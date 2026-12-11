@@ -43,3 +43,54 @@ def test_legacy_medal_and_stage_practice_leave_checkpoint_untouched(desktop):
     assert not game.slot_active and game.world.study_id is None
     game.save_progress()
     assert game.slots.read(game.player_id)==original
+
+
+def test_relic_grants_purchase_duplicate_and_recovery(tmp_path):
+    from shroud import relics
+    from shroud.save_slots import PlayerSlots
+    path=tmp_path/"pilgrim.sqlite3"
+    store=PlayerSlots(path)
+    p=store.create("Traveler")
+    report={"chapter":1,"rooms":[{}],"rules":16,"result":{"injuries":2,"deaths":0}}
+    rev=store.write(p,0,None,report=report,award=("first",3,4))
+    assert store.wardrobe(p)[0]==7
+    assert store.equip(p,"Reedshade")
+    assert store.wardrobe(p)[0]==1
+    store.write(p,rev,None,report=report,award=("first",3,4))
+    assert {r["kind"] for r in relics.shelf(store.db,p)}=={"Wanderer","Shrine"}
+    receipt=relics.open_grant(store.db,p,"chapter-1")
+    assert receipt["rebate"]==2 and store.wardrobe(p)[0]==3
+    store.close()
+    store=PlayerSlots(path)
+    assert relics.open_grant(store.db,p,"chapter-1")==receipt
+    assert store.wardrobe(p)[0]==3
+    assert not store.equip(p,"Moonstone")
+    assert store.wardrobe(p)[0]==3
+    store.close()
+
+
+def test_spirit_cache_only_for_distinct_eligible_journeys(tmp_path):
+    from shroud import relics
+    from shroud.save_slots import PlayerSlots
+    store=PlayerSlots(tmp_path/"play.db")
+    p=store.create("Local")
+    for i,(run,length,dev) in enumerate([("a",2,False),("a",2,False),("b",1,False),
+                                        ("c",3,True),("d",3,False),("e",2,False)]):
+        store.write(p,i,None,report=dict(run_id=run,chapter=0,rooms=[{}]*length,developer=dev))
+    assert [r["token"] for r in relics.shelf(store.db,p)]==["free-3"]
+    store.close()
+
+
+def test_full_cache_ui_and_equipping(desktop):
+    from shroud import relics
+    g=desktop()
+    create_player(g,"Reed")
+    with g.slots.db:
+        relics.grant(g.slots.db,g.player_id,"chapter-1","Wanderer")
+    select(g,"Relic caches")
+    select(g,"Wanderer Cache")
+    select(g,"Break seal")
+    assert g.menu.page=="receipt" and g.menu.receipt["item"]=="Reedshade"
+    select(g,"Equip reward")
+    assert g.menu.gear["Outfit"]==g.world.outfit=="Reedshade"
+    assert g.menu.grants[0]["seen"]==1

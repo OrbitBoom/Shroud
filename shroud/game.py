@@ -17,9 +17,9 @@ from shroud.desktop import Desktop
 from shroud.level import Camera, Room
 from shroud.campaign import CHAPTERS, PACES, guided_pace, LEVEL_IDS, BIOME_IDS, SELECTOR_ROWS, load_level, Run
 from shroud.journey import CLOSE_DISTANCE, Journey, RoomReading, TRIAL_HINTS, TRIAL_REASONS
-from shroud.save_slots import OUTFITS, SaveConflict
+from shroud.save_slots import SaveConflict
 from shroud.playtest import Delivery, room_event, service_config
-from shroud import checkpoint, access
+from shroud import checkpoint, access, relic_menu, relics
 from shroud.tutorial import Tutorial
 from shroud.touch import TouchControls
 
@@ -826,12 +826,13 @@ class Game:
         if mastery is None:
             mastery = self.menu.completed_rooms if self.player_id is not None else self.run_state.index
         world = Sandbox(room=Room(self.run_state.load_current(biome)), rewards=self.rewards,
-                        history=self.history, progress=(self.run_state.index + 1, len(self.run_state.level_ids)),
+                        history=self.history, progress=((self.stage_visit[1],3) if self.stage_visit else (self.run_state.index+1,len(self.run_state.level_ids))),
                         difficulty=self.menu.difficulty, practice=self.practice, reading=self.journey.rooms[-1],
                         developer_view=self.menu.developer, mastery=mastery)
         world.reading.platform = self.platform
         self.last_fight = -10.
         world.outfit = self.menu.outfit
+        world.gear = dict(self.menu.gear)
         if self.delivery and self.player_id is not None and not self.practice and not self.stage_visit and not self.menu.developer:
             world.study_id = self.slots.participant(self.player_id)
         world.biome_pin = self.biome_override
@@ -871,7 +872,7 @@ class Game:
         previous_journey = self.journey
         self.journey = Journey()
         first = self.journey.enter(new_run.current, planned_rooms=len(new_run.level_ids))
-        first.chapter, first.guided = chapter, guided
+        first.chapter, first.guided = visit[0] if visit else chapter, guided
         self.history = RunHistory()
         self.rewards = RunRewards(self.rewards.rng)
         self.run_state, self.biome_override = new_run, chosen
@@ -955,6 +956,8 @@ class Game:
          self.menu.outfit) = self.slots.wardrobe(self.player_id)
         self.menu.medals = self.slots.medals(self.player_id)
         self.menu.stage_marks = self.slots.stage_medals(self.player_id)
+        self.menu.grants = relics.shelf(self.slots.db,self.player_id)
+        self.menu.collection,self.menu.gear = relics.equipment(self.slots,self.player_id)
 
     def save_progress(self):
         if not self.slot_active or self.practice or self.save_conflict:
@@ -1133,6 +1136,7 @@ class Game:
             if (not self.choice and not self.selecting and not self.map_open
                     and any(e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE for e in events)):
                 self.menu.page, self.menu.focus = ("title" if self.practice else "pause"), 0
+                self.menu.visit_pause = bool(self.stage_visit)
                 self.menu_open = self.paused = True
                 self.cancel_combat_input()
                 self.save_progress()
@@ -1143,6 +1147,12 @@ class Game:
         page = self.menu.page
         if result and self.audio:
             self.audio.play("navigate")
+        try:
+            if relic_menu.transition(self,result):
+                return True
+        except (sqlite3.Error,ValueError) as error:
+            self.menu.message=f"Could not update your collection. {error}"
+            return True
         if page == "settings" and result in ("Touch controls","Accessibility"):
             self.menu.page = "controls_setup" if result=="Touch controls" else "accessibility"
         elif page in access.OPTIONS and result:
@@ -1199,6 +1209,7 @@ class Game:
         elif result in ("Lantern trail","Return to atlas","Start journey"):
             self.stage_visit = False
             self.menu.trail_selection = self.menu.saved_chapter or min(len(self.menu.medals) + 1, len(CHAPTERS))
+            self.menu.visit_pause = False
             self.menu.stage_selection = self.menu.saved_stage if self.menu.trail_selection == self.menu.saved_chapter else 1
             self.menu.atlas.locate(self.menu.trail_selection, True)
             self.menu.page, self.menu.message = "trail", ""
@@ -1212,7 +1223,7 @@ class Game:
             self.menu.stage_selection = int(result[-1])
         elif page == "trail" and result == "Practice stage" and result in self.menu.options():
             self.menu.difficulty = "balanced" if self.menu.trail_pace=="Guided" else self.menu.trail_pace.lower()
-            self.load(CHAPTERS[self.menu.trail_selection-1][1][self.menu.stage_selection-1], length=1, visit=True)
+            self.load(CHAPTERS[self.menu.trail_selection-1][1][self.menu.stage_selection-1], length=1, visit=(self.menu.trail_selection,self.menu.stage_selection))
             self.menu_open = self.paused = False
         elif page == "trail" and result in ("Previous", "Next"):
             step = 1 if result == "Next" else -1
@@ -1279,14 +1290,6 @@ class Game:
                 self.menu.page = "title"
         elif page == "sharing" and result in ("Back", "back"):
             self.menu.page, self.menu.message = "settings", ""
-        elif page == "wardrobe" and result and result.split("  ·")[0] in OUTFITS:
-            name = result.split("  ·")[0]
-            if self.slots.equip(self.player_id, name):
-                self.refresh_wardrobe()
-                self.world.outfit = self.menu.outfit
-                self.menu.message = name + " equipped."
-            else:
-                self.menu.message = f"Earn {OUTFITS[name][0] - self.menu.seals} more seals to unlock {name}."
         elif page == "settings" and result and result.split()[0] in ("Music", "Effects"):
             key = result.split()[0].lower()
             field = key + "_volume"
