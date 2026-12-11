@@ -52,6 +52,28 @@ def decode_checkpoint(raw):
     return saved
 
 
+def readable_report(raw):
+    """Keep an unreadable archived result from hiding later or earlier valid journeys."""
+    try:
+        report = json.loads(raw)
+        if not isinstance(report,dict):
+            return None
+        rooms, result = report.get("rooms",[]), report.get("result",{})
+        if not isinstance(rooms,list) or not isinstance(result,dict) or not isinstance(result.get("traits",{}),dict):
+            return None
+        def numbers(values):
+            return isinstance(values,dict) and all(type(n) in (int,float) and math.isfinite(n) for n in values.values())
+        if not numbers(result.get("traits",{})):
+            return None
+        for room in rooms:
+            if (not isinstance(room,dict) or type(room.get("injuries",0)) is not int
+                    or any(not numbers(room.get(k,{})) for k in ("actions_used","evidence_weight","votes","adjustments"))):
+                return None
+        return report
+    except (TypeError,ValueError,OverflowError,RecursionError):
+        return None
+
+
 class SaveConflict(Exception):
     """Another game window has already advanced this player's revision."""
 
@@ -200,8 +222,9 @@ class PlayerSlots:
                 self.db.execute(f"DELETE FROM {table} WHERE player=?",(player,))
 
     def reports(self,player,count):
-        return [json.loads(row[0]) for row in self.db.execute(
-            "SELECT report FROM finished_runs WHERE player_id=? ORDER BY id DESC LIMIT ?",(player,count))]
+        from itertools import islice
+        rows = self.db.execute("SELECT report FROM finished_runs WHERE player_id=? ORDER BY id DESC",(player,))
+        return list(islice((r for row in rows if (r := readable_report(row[0])) is not None),count))
 
     def previous_checkpoint(self, player_id, run):
         backup = self.db.execute("SELECT checkpoint FROM previous_save WHERE player=?", (player_id,)).fetchone()
@@ -230,7 +253,9 @@ class PlayerSlots:
                                (player_id,))
         recent = []
         for row in rows:
-            report = json.loads(row[0])
+            report = readable_report(row[0])
+            if not report or not report.get("result",{}).get("traits"):
+                continue
             version = report.get("rules", 6)
             if rules is None:
                 rules = version
@@ -242,7 +267,15 @@ class PlayerSlots:
 
     def export_runs(self, player_id):
         rows = self.db.execute("SELECT report FROM finished_runs WHERE player_id=? ORDER BY id", (player_id,))
-        runs = [json.loads(row[0]) for row in rows]
+        runs, omitted = [], 0
+        for row in rows:
+            report = readable_report(row[0])
+            if report is not None and "rooms" in report:
+                runs.append(report)
+            else:
+                omitted += 1
+        if omitted and not runs:
+            raise ValueError("No readable room history to export. Your profile is unchanged.")
         if not runs:
             raise ValueError("Complete a journey in this version to export playtest data.")
         for run in runs:
@@ -260,7 +293,10 @@ class PlayerSlots:
             export_id = self.preference(player_id, "export_id", None)
         with NamedTemporaryFile("w", dir=folder, prefix="shroud-playtest-", suffix=".json",
                                 encoding="utf8", delete=False) as output:
-            json.dump({"participant": export_id, "runs": runs}, output, indent=2)
+            summary = {"participant": export_id, "runs": runs}
+            if omitted:
+                summary["omitted_reports"] = omitted
+            json.dump(summary, output, indent=2)
         return Path(output.name)
 
     def names(self):
@@ -301,6 +337,8 @@ class PlayerSlots:
                 self.recovery_message = "Checkpoint damaged. Start a new journey to replace it."
         try:
             result = json.loads(row["last_result"] or "null")
+            if not isinstance(result,dict) or not isinstance(result.get("traits",{}),dict):
+                result = None
         except (ValueError, TypeError, RecursionError):
             result = None
         return row["revision"], saved, result

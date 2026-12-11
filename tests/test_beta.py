@@ -299,3 +299,22 @@ def test_named_device_never_falls_back_to_a_different_phone():
     assert identify([phone],"fixture PHONE")==("EXAMPLE","connected")
     for devices,name in [([phone],"Another phone"),([phone,phone],"Fixture phone"),([],"Fixture phone")]:
         with pytest.raises(ValueError):identify(devices,name)
+
+def test_bad_finished_record_preserves_access_to_valid_history(tmp_path,monkeypatch):
+    from shroud import journal
+    monkeypatch.chdir(tmp_path)
+    s=PlayerSlots(tmp_path/"fixture.sqlite3")
+    try:
+        pid=s.create("History")
+        good=dict(run_id="r",rules=17,result={"traits":{"fortitude":55}},rooms=[{"layout":"training_01","rules":17}])
+        s.write(pid,0,None,report=good)
+        with s.db:
+            for raw in ("{",json.dumps({"rooms":[{"actions_used":[]}]})):
+                s.db.execute("INSERT INTO finished_runs(player_id,report) VALUES(?,?)",(pid,raw))
+            s.db.execute("UPDATE players SET last_result='[]' WHERE id=?",(pid,))
+        assert s.reports(pid,1)==[good] and s.recent_traits(pid)==[{"fortitude":55}]
+        assert s.read(pid)[2] is None and journal.describe(s,pid)["rooms"]==1
+        exported=json.loads(s.export_runs(pid).read_text())
+        assert exported["omitted_reports"]==2 and len(exported["runs"])==1
+        assert s.db.execute("SELECT count(*) FROM finished_runs WHERE player_id=?",(pid,)).fetchone()[0]==3
+    finally:s.close()
