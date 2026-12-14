@@ -56,7 +56,10 @@ def main() -> None:
         pygame.font.init()
         game = Game(args.level, run_length=args.levels, seed=args.seed, biome=args.biome,
              title=not args.headless and args.level is None, desktop=not args.headless, profile_store=store, slots=slots, developer=args.developer)
-        game.menu.message = storage_message
+        if storage_message:
+            game.menu.message = storage_message
+        if game.audio and game.audio.error:
+            print(f"Audio unavailable: {game.audio.error}", file=sys.stderr)
         game.run(args.frames, args.screenshot)
     except (FileNotFoundError, ValueError, pygame.error) as error:
         parser.exit(1, f"SHROUD could not start: {error}\nCheck the named asset or level file and display availability.\n")

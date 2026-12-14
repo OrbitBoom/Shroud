@@ -11,23 +11,37 @@ EFFECTS = {"player_slash":"slash","player_throw_shuriken":"throw","player_dash":
 
 
 class Audio:
-    def __init__(self):
+    def __init__(self, enabled=True, volume=(75, 75)):
         self.enabled=False
+        self.error=None
         self.sounds={}
         self.scene="home"
         self.channel=0
+        self.channels=[]
         self.last_cue={}
-        self.volume=(75,75)
+        self.volume=volume
+        if enabled:
+            self.start()
+
+    def start(self):
+        """Open the mixer on first use or after a failed attempt."""
+        if self.enabled:
+            return
         try:
-            pygame.mixer.init()
-            pygame.mixer.set_reserved(2)
-            self.channels=[pygame.mixer.Channel(n) for n in (0,1)]
-            for name in set(EFFECTS.values()):
-                self.sound(name)
+            if not self.channels or not pygame.mixer.get_init():
+                pygame.mixer.init()
+                pygame.mixer.set_reserved(2)
+                self.channels=[pygame.mixer.Channel(n) for n in (0,1)]
+                self.sounds.clear()
+                self.last_cue.clear()
+                for name in set(EFFECTS.values()):
+                    self.sound(name)
             self.enabled=True
-            self.music_scene("home",force=True)
-        except (pygame.error,OSError):
+            self.music_scene(self.scene,force=True)
+            self.error=None
+        except (pygame.error,OSError) as error:
             self.enabled=False
+            self.error=str(error)
 
     @property
     def music(self):
@@ -57,12 +71,12 @@ class Audio:
             self.channels[self.channel].play(cue,loops=0 if scene == "victory" else -1,fade_ms=620)
 
     def toggle(self):
-        if pygame.mixer.get_init() and hasattr(self,"channels"):
-            self.enabled=not self.enabled
-            if self.enabled:
-                self.music_scene(self.scene,force=True)
-            else:
+        if self.enabled:
+            self.enabled=False
+            if pygame.mixer.get_init():
                 pygame.mixer.stop()
+        else:
+            self.start()
 
     def levels(self,music,effects):
         self.volume=music,effects

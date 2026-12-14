@@ -254,6 +254,59 @@ def test_audio_music_toggle_and_event_cues(monkeypatch):
         pygame.mixer.quit()
 
 
+def test_audio_retries_device_when_switched_on(monkeypatch):
+    from shroud.audio import Audio
+
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    pygame.mixer.quit()
+    mixer_init = pygame.mixer.init
+
+    def unavailable():
+        raise pygame.error("No audio output")
+
+    monkeypatch.setattr(pygame.mixer, "init", unavailable)
+    try:
+        audio = Audio()
+        assert not audio.enabled and audio.error == "No audio output"
+        audio.music_scene("explore")
+        monkeypatch.setattr(pygame.mixer, "init", mixer_init)
+        audio.toggle()
+        assert audio.enabled and audio.error is None
+        assert audio.music.get_sound() == audio.sounds["explore"]
+    finally:
+        pygame.mixer.quit()
+
+
+@pytest.mark.parametrize("sound_enabled", [False, True])
+def test_restore_sound_recovers_saved_zero_levels(monkeypatch, tmp_path, sound_enabled):
+    from shroud.save_slots import PlayerSlots
+
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    pygame.quit()
+    pygame.display.init()
+    pygame.font.init()
+    slots = PlayerSlots(tmp_path / "players.sqlite3")
+    try:
+        slots.set_preference(0, "music", 0)
+        slots.set_preference(0, "effects", 0)
+        slots.set_preference(0, "sound", sound_enabled)
+        game = Game("training_01", title=True, desktop=True, slots=slots)
+        assert bool(pygame.mixer.get_init()) == sound_enabled
+        game.menu.page = "settings"
+        game.menu.focus = game.menu.options().index("Restore sound")
+        assert game.menu_input([key(pygame.K_RETURN)])
+        assert game.audio.music.get_busy()
+        assert game.audio.sound("lantern").get_volume() > 0
+        assert game.audio.sound("slash").get_volume() > 0
+        assert slots.preference(0, "music", 0) == game.menu.music_volume == 75
+        assert slots.preference(0, "effects", 0) == game.menu.effects_volume == 75
+        assert slots.preference(0, "sound", False)
+    finally:
+        slots.close()
+        pygame.quit()
+
+
 def test_finished_journey_shows_run_result_and_journals_it(game):
     from shroud.combat import deal_damage
     from shroud.player import InputFrame

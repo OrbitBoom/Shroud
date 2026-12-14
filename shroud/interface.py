@@ -108,6 +108,11 @@ class Menu:
             return ""
         return "Unobserved" if weight == 0 else "Light evidence" if weight < 3 else "Observed"
 
+    def sound_action(self):
+        if self.music_volume == self.effects_volume == 0:
+            return "Restore sound"
+        return "Sound on" if self.sound_enabled else "Sound off"
+
     def options(self):
         if self.save_failed and self.page in ("pause","finished","complete","retry"):
             return ["Retry save", "Discard changes and switch"] if not self.save_conflict else ["Discard changes and switch"]
@@ -148,7 +153,7 @@ class Menu:
         if self.page in access.OPTIONS:
             return access.choices(self.page,self.prefs) + ["Back"]
         if self.page == "settings":
-            return [f"Music   {self.music_volume}%", f"Effects   {self.effects_volume}%", "Sound " + ("on" if self.sound_enabled else "off"),
+            return [f"Music   {self.music_volume}%", f"Effects   {self.effects_volume}%", self.sound_action(),
                     "Reduce motion: " + ("On" if self.reduced_motion else "Off")] + (
                     ["Playtest sharing"] if self.player_name and self.study_available else []) + ["Touch controls","Accessibility",*(["Privacy and saves"] if self.player_name else []),"Haptics  ·  "+("On" if self.prefs["haptics"] else "Off"),"Back"]
         if self.page == "sharing":
@@ -164,7 +169,7 @@ class Menu:
             'pause': ['Resume'] + (['Save and return home'] if self.player_name else []) + ['Techniques', 'Controls', 'Settings', 'Restart level', 'New journey'] +
                      (['Discard changes and switch'] if self.save_conflict else
                       ['Save and switch profile'] if self.player_name else []) + ['Quit'],
-            'controls': ['Sound '+('on' if self.sound_enabled else 'off'), 'Toggle fullscreen', 'Reduce motion: '+('On' if self.reduced_motion else 'Off'), 'Back'], 'techniques': ['Back'],
+            'controls': [self.sound_action(), 'Toggle fullscreen', 'Reduce motion: '+('On' if self.reduced_motion else 'Off'), 'Back'], 'techniques': ['Back'],
             'complete': ['Continue', 'New journey', 'Quit'],
             'finished': (['Lantern trail'] if self.result and self.result.get('chapter') else ['New journey']) + ['My profile'] + (['Relic caches','Home','Switch profile'] if self.player_name else []) + ['Quit'],
             'retry': ['Retry', 'New journey', 'Quit'],

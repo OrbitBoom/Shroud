@@ -787,7 +787,6 @@ class Game:
         self.desktop = Desktop() if desktop else None
         self.touch = TouchControls() if desktop else None
         from shroud.audio import Audio
-        self.audio = Audio() if desktop else None
         self.practice = self.stage_visit = False
         self.menu = Menu()
         self.menu.developer = developer
@@ -805,7 +804,6 @@ class Game:
         self.saved = None
         if slots and title:
             self.open_profiles()
-        self.menu.sound_enabled = bool(self.audio and self.audio.enabled)
         if slots:
             for group in access.OPTIONS.values():
                 for key,(_,values) in group.items():
@@ -815,11 +813,10 @@ class Game:
             self.menu.music_volume = slots.preference(0, "music", 75)
             self.menu.effects_volume = slots.preference(0, "effects", 75)
             self.menu.reduced_motion = slots.preference(0, "motion", False)
-            if self.audio and self.audio.enabled and not slots.preference(0, "sound", True):
-                self.audio.toggle()
-                self.menu.sound_enabled = self.audio.enabled
-        if self.audio:
-            self.audio.levels(self.menu.music_volume, self.menu.effects_volume)
+        sound_requested = slots.preference(0, "sound", True) if slots else True
+        volumes = self.menu.music_volume, self.menu.effects_volume
+        self.audio = Audio(enabled=sound_requested, volume=volumes) if desktop else None
+        self.menu.sound_enabled = bool(self.audio and self.audio.enabled)
         if self.touch:
             self.touch.configure(self.menu.prefs)
         self.last_fight = -10.
@@ -1437,11 +1434,21 @@ class Game:
                 self.slots.set_preference(0, "motion", self.menu.reduced_motion)
         elif result == 'Toggle fullscreen' and self.desktop:
             self.desktop.toggle_fullscreen()
-        elif result and result.startswith("Sound"):
+        elif result in ("Sound on", "Sound off", "Restore sound"):
             if self.audio:
-                self.audio.toggle()
+                if result == "Restore sound":
+                    self.menu.music_volume = self.menu.effects_volume = 75
+                    self.audio.levels(75, 75)
+                    if self.slots:
+                        self.slots.set_preference(0, "music", 75)
+                        self.slots.set_preference(0, "effects", 75)
+                    self.audio.start()
+                else:
+                    self.audio.toggle()
                 self.menu.sound_enabled = self.audio.enabled
-                if self.slots:
+                self.menu.message = ("Audio unavailable. Check your output device and try again."
+                                     if self.audio.error else "")
+                if self.slots and not self.audio.error:
                     self.slots.set_preference(0, "sound", self.audio.enabled)
         elif page=="onboarding" and result in ("Play locally","back"):
             self.menu.page="title"
