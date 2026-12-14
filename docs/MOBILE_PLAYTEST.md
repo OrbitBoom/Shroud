@@ -1,6 +1,6 @@
 # Shroud mobile playtest plan
 
-The current closed-beta candidate uses rules 17. See [verification and remaining gates](BETA.md) and [the playable distributions](BETA_DISTRIBUTION.md). The original retention hypotheses and pilot plan follow.
+The current closed-beta candidate uses rules 18. See [verification and remaining gates](BETA.md) and [the playable distributions](BETA_DISTRIBUTION.md). The original retention hypotheses and pilot plan follow.
 
 ## What the player comes back for
 

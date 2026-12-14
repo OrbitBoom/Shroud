@@ -6,15 +6,16 @@
 | --- | --- |
 | Mac | Open the supplied Shroud app on an Apple Silicon Mac. For downloaded copies use the signed build your coordinator provides. If macOS cannot verify it, use the private web link or contact the coordinator. |
 | Windows | Extract the entire x64 ZIP to a folder you can write to. Open **Play Shroud.bat** inside the Shroud folder. Keep the runtime folder beside it. Report an unexpected OS warning to the coordinator. |
+| Phone beside the development Mac | On the same trusted Wi-Fi, open **Shroud Link** on the Mac and scan its QR with your camera. Open in Safari or Chrome. Leave the window open while playing. The initial load may take about a minute. Wait for the profile screen. Scan again after restarting Link. The preview needs a connection to the Mac. |
 | Mobile web | Open the coordinator’s private HTTPS link in Safari or Chrome. Tap **Play Shroud** while online and wait for **Offline ready** on the home screen. Safari’s Share menu offers **Add to Home Screen**. Chrome’s menu offers **Install app** or **Add to Home screen** on supported devices. Open the installed copy and make your profile there. Keep using the same copy and device. |
 | iOS TestFlight | After the coordinator sends your invitation, open it on your iPhone, accept in TestFlight, install Shroud and tap Play. |
 
 ## Reach your first shrine
 
-1. Turn a phone sideways. On desktop, create or select a **local profile**. A phone starts with a local profile already selected. **Start journey** opens the first room. **Tutorial** is available from Home.
+1. Turn a phone sideways. On desktop, create or select a **local profile**. A phone starts with a local profile already selected. **Start journey** opens the first room. Tap **Pace** before starting to cycle through choices. **Demanding** starts with aggressive patrols, **Guided** adjusts with your progress. **Tutorial** is available from Home.
 2. Use the left stick or WASD / arrows to move. Use **Slash** (J) close to a guard and **Throw** (K) at a distance. A press and release of Space dashes. On touch, tap the arrow to dash, or drag from a weapon button to aim. Watch for the shape of the guard’s warning.
-3. Defeat the required patrol. At a scroll cache use the chest button or E, choose a scroll and confirm. Reach the lit exit shrine. The map is the small map button or Tab. Escape or the pause button lets you save and return home.
-4. After three shrines, check **Relic caches**. The first chapter earns a Wanderer cache. Break the seal, collect or equip the appearance. The wardrobe changes how you look. Open **World atlas** to see the next lantern or replay a cleared stage for its optional mark.
+3. Defeat the required patrol. Tap or click the first chest, or press E nearby. Compare both cards, select one and choose **Take scroll**. A technique improves this journey. A burst lasts ten seconds. Reach the lit exit shrine. The map is the small map button or Tab. Escape or the pause button lets you save and return home.
+4. After three shrines, open **Relics** at the bottom of Home. The first chapter earns a Wanderer cache. Break the seal, collect or equip the appearance. The wardrobe changes how you look. Open **World atlas** to see the next lantern or replay a cleared stage for its optional mark.
 
 Settings include larger menu text, stronger contrast, reduced motion, dimmer flashes, screen shake, separate music/effects levels, mirrored controls, button spacing and tap aiming. Some combat information is visual and the real-time arena still requires directional control. Tell us where an adjustment was insufficient. Low device storage, switching browsers or clearing site data can affect local saves. Keep one game window per profile. On a save error, leave the game open, free storage and use **Retry save**.
 

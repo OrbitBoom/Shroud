@@ -1,6 +1,8 @@
 SHROUD
 
-Private Living Ink beta 0.3.0b2. See docs/BETA_TESTERS.md to play and docs/BETA_DISTRIBUTION.md for installation. The public v0.2.0 downloads below are older.
+Private Living Ink beta 0.3.0b3
+Open Shroud.app on the development Mac to play. To play on your phone, open Shroud Link.app on the Mac and scan the QR code on the same Wi-Fi. Keep the window open.
+See docs/BETA_TESTERS.md to play and docs/BETA_DISTRIBUTION.md for installation. The public v0.2.0 downloads below are older.
 
 Download Shroud (v0.2.0)
 Mac  https://github.com/OrbitBoom/Shroud/releases/download/v0.2.0/Shroud-Mac.zip

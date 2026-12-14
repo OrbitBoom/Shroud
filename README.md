@@ -1,6 +1,8 @@
 # Shroud
 
-The rules-17 closed beta has a [player guide](docs/BETA_TESTERS.md), [audit and verification](docs/BETA.md) and [build instructions](docs/BETA_DISTRIBUTION.md). No public beta has been published.
+**Play without a terminal.** On the development Mac open **Shroud.app**. For a phone on the same trusted Wi-Fi, open **Shroud Link.app** on the Mac, scan its QR code with the phone camera and keep the window open. Tap **Play Shroud**, then **Play locally**. Turn sideways and choose **Start journey**. Downloaded source and the hosting ZIP require a build or web server. Ask the coordinator for a beta app or a private HTTPS link.
+
+The rules-18 closed beta has a [player guide](docs/BETA_TESTERS.md), [audit and verification](docs/BETA.md) and [build instructions](docs/BETA_DISTRIBUTION.md). No public beta has been published.
 
 Shroud is a ninja action game for laptop and landscape touchscreens, built with Python and pygame-ce. Fight with a blade, shurikens and a dash. Follow a painted atlas across six chapters and 18 stages, learn four guardians, and spend earned seals on appearances. Your fighting style helps choose the next terrain and patrol.
 

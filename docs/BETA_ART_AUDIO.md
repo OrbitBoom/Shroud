@@ -4,6 +4,8 @@ The atlas painting sets a high bar. In a moving arena the most important visual 
 
 ## What ships
 
+- Rules 18 add seven original line icons for Home. The shared gold drawings in `assets/living-ink/nav-*.png` use the existing palette. The home painting, character and reward chest retain their existing provenance. Check the navigation group in `assets/provenance.json` for exact hashes.
+
 - The neutral terrain now uses the region’s floor family, including rooftop tile, boardwalk, fallen leaves and snow. Worn soil and temple paving take a low-contrast painted courtyard texture. Other materials retain their original meaning. Baked lighting, shrine rings, cache halos and falling leaves separate exits, interactables and ground. The player can see through a nearby foreground prop. Low-effects mode retains hazard warnings.
 - **courtyard-wash.jpg** is a new OpenAI image-generation output commissioned for this game with no input image or named artist. Source image 1254 × 1254, shipped at 384 × 384. The brief was an orthographic shaded Japanese temple courtyard in jade-grey gouache and sumi ink, flat pavers and moss speckling, no props, text, cast shadows or high-contrast obstacles. It is sampled across a four-tile square and composited into cached earth/stone surfaces as a room is prepared. The stage data and colliders remain unchanged.
 - New combat effects follow the same lane capsules, discs and annuli that deal damage. Fill, double contour and hatch direction show danger even with audio off. The Duelist travels along its warning and can show its interrupted pose. Repeated bell rings need testing on small screens.

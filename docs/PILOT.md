@@ -1,6 +1,8 @@
 # Optional adult pilot
 
-**Deployment status.** The ordinary beta sends no study events. There is no live database configured or hosted by this repository. The tested contract is gameplay rules **17**, event schema **2**, consent **3**. Old saves and exports retain their own rules. The current service intentionally rejects earlier submissions. Pilot access, adult self-attestation and consent are different things. A public client cannot prove any of them to a database.
+**Deployment status.** The ordinary beta sends no study events. There is no live database configured or hosted by this repository. The tested contract is gameplay rules **18**, event schema **2**, consent **3**. Old saves and exports retain their own rules. The current service intentionally rejects earlier submissions. Pilot access, adult self-attestation and consent are different things. A public client cannot prove any of them to a database.
+
+Rules 18 preserve the event shape and consent notice. The submission function now accepts rules 18 only. Finish collecting any older pilot and reconcile outstanding queues before replacing it. Keep older data and analysis separate. Use a separate staging project for a new cohort.
 
 ## Operator setup
 
@@ -36,7 +38,7 @@ Each event is a cumulative room snapshot. Never add the enter, death and clear s
 
 | Field or metric | What it measures | Interpretation |
 | --- | --- | --- |
-| schema, rules, consent | Event structure, game rules, accepted notice version | Restrict the primary analysis to 2 / 17 / 3. |
+| schema, rules, consent | Event structure, game rules, accepted notice version | Restrict the primary analysis to 2 / 18 / 3. |
 | participant, run_id | Random local participation and journey IDs | A person can change profile, device or consent ID. These are pseudonyms. |
 | played_on, received_at | Client UTC calendar day and separate server receipt time | Use play day for returns and receipt time for operations. Device clock or delayed upload can affect dates. |
 | room_no, room_count, chapter, layout, biome, trial, boss | One-based journey position, planned length, campaign chapter (0 for free), map ID, actual terrain, director counter-trial and guardian | Separate encounter difficulty from player choices. Not everyone is offered the same rooms. |
@@ -73,7 +75,7 @@ As owner, export **select event from public.shroud_playtest** to a private CSV w
 ```sh
 mkdir -p build/analysis
 python3 -m tools.synthetic_pilot build/analysis/SYNTHETIC.csv
-python3 -m tools.study_report build/analysis/SYNTHETIC.csv --rules 17 --through 2026-12-08
+python3 -m tools.study_report build/analysis/SYNTHETIC.csv --rules 18 --through 2026-12-08
 ```
 
 The demonstration refuses to overwrite an existing fixture. Expected results are four synthetic IDs and three matched clears in five observed entries. It contains one outcome without entry, one entry without outcome, and one death without clear. One failed room was later cleared. D1 is 1/3 and D7 is 1/2 eligible IDs. These are checks on denominators, not retention estimates.

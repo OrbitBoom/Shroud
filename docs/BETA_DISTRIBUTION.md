@@ -2,6 +2,12 @@
 
 Start from the accepted commit on `feature/living-ink`, using a clean checkout and an empty `data/playtest-service.json` (both values are empty strings). The builders include an allowlist of game inputs. No public upload, App Store upload or paid service is part of a build. Research builds are separate. Use [the operator guide](PILOT.md). See [the audit](BETA.md) before sending invitations.
 
+## Same-Wi-Fi preview for the owner
+
+Build the ordinary hosting ZIP below, then run `python3 -m tools.package_link` on Apple Silicon with Xcode command-line tools. Double-click `build/phone/Shroud Link.app`. Allow local network access if prompted. Both devices need the same trusted LAN with direct peer traffic enabled. Scan the QR on the iPhone and use Safari. Allow about a minute for the first launch. Never reload during a save. Closing the window stops sharing. Reopen after a network change. No cable or developer account is needed.
+
+The app serves a bundled list of game files over HTTP on a private IPv4 interface, port 8167. Anyone with the current link and network access can load it. Keep this away from public networks and research pilots. Each launch has a new path. Browser saves depend on the browser, IP and port. Changing any of them can give you a different local profile. A Mac profile and a phone profile are separate. Offline installation needs the HTTPS route below. Opening index.html from Finder cannot load the web runtime.
+
 ## Mobile web and Android
 
 ```sh
@@ -30,7 +36,7 @@ codesign --verify --deep --strict build/beta-macos/dist/Shroud.app
 
 Open the .app directly or use the ZIP from that directory. Local ad-hoc signing does not confer external developer trust. For arbitrary downloaded copies, use your Developer ID Application identity with hardened runtime in the freezer, sign the app and all nested executables, notarize the archive with your account, staple, and test the downloaded build on a clean Mac. Never ask testers to disable Gatekeeper. This build targets Apple Silicon. Build and test x86_64 or universal separately for Intel. [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
 
-The Mac ZIP uses the project’s ninja app icon and bundle version 0.3.0 (2). The acceptance build was launched locally with a temporary profile.
+The Mac ZIP uses the project’s ninja app icon and bundle version 0.3.0 (3). The acceptance build was launched locally with a temporary profile.
 
 For Windows obtain the **Windows embeddable package (64-bit)** from [CPython 3.13.17](https://www.python.org/downloads/release/python-31317/) and the **cp313-cp313-win_amd64** wheel from [pygame-ce 2.5.8](https://pypi.org/project/pygame-ce/2.5.8/#files). The packager checks the complete upstream SHA-256 digests before extraction. Example, using the downloaded archive names in the working directory:
 

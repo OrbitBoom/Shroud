@@ -4,6 +4,26 @@
 
 The starting point was feature/living-ink at 60c624a, its [implementation report](LIVING_INK.md), the original project vision and the [Living Ink Figma page](https://www.figma.com/design/vxaj5pPOizbShBiFHf5U6j/Untitled?node-id=78-179). The starting code passed 704 tests. Direct inspection still found missing cache pictures on a small phone, the same Warden footer on different bosses, a gate hiding the player, difficult-to-see damage geometry and larger frame intervals in a late fight than the original opening-room benchmark suggested.
 
+## Rules 18 owner build · 14 December 2026
+
+The pre-polish checkpoint is `0a124cb` on feature/living-ink. Beta 0.3.0b3 changes the first journey, phone controls and pressure accounting. The earlier audit and benchmark series below document the rules 17 baseline.
+
+| Priority | Finding and change | Evidence or remaining work |
+| --- | --- | --- |
+| High | Opening index.html directly reproduced a fetch failure. The page now explains how to start, and Shroud Link serves a private QR preview on the Mac. | The actual bundled link loaded Home on Mac Chrome and the first room in simulator Safari. First Safari startup was slow. Measure on the target phone before invitations. |
+| High | A nearby chest ignored a direct tap. The first scroll is now reachable at spawn. Touch the chest, compare both effects and confirm. Unavailable controls disappear. | The browser test cancelled once, verified the same offers, chose Sharpening, reloaded and recovered the claimed rank. Balanced E still activates a stored burst away from chests. |
+| High | Fortitude rarely moved down after rules 15. Two separate commitments followed by hits from the same isolated guard can now supply negative evidence. | Real simulated warnings and collisions produced the same damage under 17 and 18. Only 18 registered the repeated choice. [Scoring and exclusions](PLAYTEST.md) explain the sign, cap and caveats. Validate the distribution with consenting adults before interpreting it. |
+| Medium | Home obscured the painting and buried the launch and difficulty choices. The new layout shows the chapter destination, one primary action, pace and a row of destinations. | Arrow keys use the desktop positions. Chrome tested portrait and landscape, including a 568 × 320 viewport. The atlas and individual cards remain reachable. A finish message identifies waiting cosmetic rewards. |
+| Medium | Repeated taps vanished in attack recovery, walking between patrols felt slow, and a Demanding patrol could be reset by stepping out of range. | New journeys buffer the next legal attack, accelerate walking up to 25% in safety and shorten Demanding patrol and boss recovery. Guard aim warnings extend to the locked target. Testers still need to assess fairness and fatigue. |
+
+### Current verification
+
+- The feature checkout passed **745 Python tests**. The ordinary and synthetic pilot paths were tested separately. The isolated SQL and browser fixture accepted current synthetic room events, delivered a queued death after reconnection and sent zero events on decline. Production sharing remains disabled.
+- Chrome touch emulation exercised 375 × 667 portrait, 568 × 320, 667 × 375, 852 × 393 and 1194 × 834, including interruption, two fingers, rotation, offline reload and stale-tab protection. Run `node tests/phone_polish.cjs http://127.0.0.1:8000/` against an ordinary local site with Playwright and Chrome installed.
+- The 915 × 412 Android user-agent run of `tests/beta_session.cjs` with 120 seconds and `--mixed` alternated late patrols and the second Bell Warden phase on the development Mac. Cold startup to the local onboarding choice was 1.904 seconds. 7,192 presentations averaged 59.9 fps with median 16.7 ms, p95 17.6 ms, p99 18.2 ms and six intervals over 50 ms. Eleven scripted deaths and six patrol setups occurred. WASM memory capacity stayed at 163 MiB, sampled JS heap ranged from 37 to 41 MiB. These measures exclude total browser process memory. This run predates the last caption, layout and focus refinements.
+- The bundled iOS test passed on the iPhone 17e simulator, including background, relaunch and Continue. One earlier run queried the start button before WebKit had selected a chapter action. The test now explicitly waits for start, replay or resume. An independent simulator Safari test followed the real LAN URL, tapped Play Shroud, Play locally and Start journey, and captured the rendered room. The first two taps were roughly 63 seconds apart in Safari, versus about seven seconds from Play to the atlas action in the native wrapper with an existing profile. Different caches, browser modes and UI automation make these approximate observations. This Safari delay warrants testing on hardware. No successful physical device installation or timing is claimed.
+- The Apple Silicon build launched into a late level. Web, Windows and Mac resources and the simulator and unsigned iOS device sites passed the package parity check across 532 shared inputs. The QR launcher was signed locally and verified. Windows execution, Android hardware, external signing, rights confirmation, real-player feedback and real research deployment remain open.
+
 ## Findings and disposition
 
 | Severity | Player or operator impact | Change or remaining gate |
