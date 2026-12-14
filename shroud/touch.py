@@ -64,7 +64,7 @@ class TouchControls:
         self.commands = []
         self.aim = None
 
-    def events(self, events, desktop, playing, practice, map_open):
+    def events(self, events, desktop, playing, practice, map_open, *, usable=True, stored=True):
         result = []
         for event in events:
             if event.type not in (pygame.FINGERDOWN, pygame.FINGERMOTION, pygame.FINGERUP):
@@ -90,7 +90,8 @@ class TouchControls:
                     self.fingers[finger] = ("move", self.stick)
                 else:
                     for action, (x, y, radius) in self.buttons.items():
-                        if ((action == "skip" and not practice) or (action == "map" and practice)
+                        if ((action == "use" and not usable) or (action == "burst" and not stored)
+                                or (action == "skip" and not practice) or (action == "map" and practice)
                                 or pos.distance_to((x, y)) > radius):
                             continue
                         if action in KEYS:
@@ -139,6 +140,10 @@ class TouchControls:
         for action,(x,y,radius) in self.buttons.items():
             if action=="skip" and not practice or action=="map" and practice:
                 continue
+            if world and action == "use":
+                from shroud.rewards import nearby_cache
+                if nearby_cache(world) is None:
+                    continue
             if world and action=="burst" and not world.rewards.stored:
                 continue
             gauge = button_face(action, radius, self.opacity)

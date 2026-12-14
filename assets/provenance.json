@@ -1,5 +1,6 @@
 {
   "groups": {
+    "navigation": "Original Shroud line drawings for the atlas, compass, wardrobe, journal, tutorial, controls and settings. Drawn for the project in December 2026.",
     "legacy_art": "Supplied Shroud project art. Original artist and external distribution permission require owner confirmation.",
     "beta_wash": "New OpenAI image-generation output for Shroud, December 2026. Scaled to 384 by 384 JPEG. No external image input. See docs/BETA_ART_AUDIO.md.",
     "poses": "Supplied character poses. Original file names and alpha bounds are in assets/characters/new_enemies/manifest.json. Confirm artist permission.",
@@ -1689,6 +1690,34 @@
     "assets/living-ink/lantern-ready.svg": {
       "group": "design",
       "sha256": "b2a98f5cdc17c938770f192e05498a07a070c3244ce1fb4278d9d1c428260654"
+    },
+    "assets/living-ink/nav-atlas.png": {
+      "group": "navigation",
+      "sha256": "00a26ca23a684396af75f0b0509a991bc808a017a054e60d7f803c61aa5cd79c"
+    },
+    "assets/living-ink/nav-book.png": {
+      "group": "navigation",
+      "sha256": "44dceef29a67b4e4b3603c2cad2d882cd9491c2dbd130c5f789db1d2e4c82ab0"
+    },
+    "assets/living-ink/nav-compass.png": {
+      "group": "navigation",
+      "sha256": "510f7129988efbfd0bf6e5a2b87f78e990c1ea1cbfa4d5872aeaa58fb327f46b"
+    },
+    "assets/living-ink/nav-pad.png": {
+      "group": "navigation",
+      "sha256": "94e849a8d37fb450cb29c2f5c945ab84dcb17d6df4e63f844b975d6dbd31bf24"
+    },
+    "assets/living-ink/nav-robe.png": {
+      "group": "navigation",
+      "sha256": "c36f32fc99b65bd48413fd2e663f4f431229030d6f3ef7dd7a35823630f0c0b1"
+    },
+    "assets/living-ink/nav-scroll.png": {
+      "group": "navigation",
+      "sha256": "41910825d874974696b9d2bac85ffaf4ac4a8b0784ead1c3d2163b4755ce78a9"
+    },
+    "assets/living-ink/nav-sliders.png": {
+      "group": "navigation",
+      "sha256": "7bf0a7896447f8387223ac6b7d18d123b00a9a1b83864b64abd1300ef6b16470"
     },
     "assets/living-ink/parry.png": {
       "group": "design",

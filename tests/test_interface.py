@@ -170,6 +170,11 @@ def test_burst_assistance_by_pace(game, pace):
     world.step(.01, InputFrame())
     assert (world.rewards.active == "haste") == (pace == "gentle")
     if pace == "balanced":
+        # The first chest is now reachable at spawn. Interact prioritizes it.
+        game.reward_input([key(pygame.K_e)])
+        assert game.choice and world.rewards.stored == "haste"
+        game.reward_input([key(pygame.K_ESCAPE)])
+        world.player.position.x -= 48
         game.reward_input([key(pygame.K_e)])
         assert world.rewards.active == "haste"
     if pace == "gentle":

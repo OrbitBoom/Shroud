@@ -91,7 +91,7 @@ def summarize(events, rules, through):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv",type=Path)
-    parser.add_argument("--rules",type=int,default=17)
+    parser.add_argument("--rules",type=int,default=18)
     parser.add_argument("--through",type=date.fromisoformat,required=True,metavar="YYYY-MM-DD",
                         help="Last completed UTC day covered by the export.")
     args = parser.parse_args()

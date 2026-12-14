@@ -47,7 +47,10 @@ def describe(store, player, current=None):
                 for item in r.get("rooms", [])
             )
         ]
+        weight = sum(room["evidence_weight"][key] for room in observed)
         evidence[key] = {
+            "positive": (weight + sum(net)) // 2,
+            "negative": (weight - sum(net)) // 2,
             "label": label,
             "status": status,
             "rooms": len(observed),
@@ -78,7 +81,7 @@ def lines(m, evidence=False):
             val = f"   {m.traits.get(key,50)} / 100" if sample else ""
             rows.append(
                 f"{info['label']}{val}   ·   {info['status']}"
-                + (f"   ·   {sample} observed rooms" if sample else "")
+                + (f"   ·   +{info['positive']} / −{info['negative']} evidence" if sample else "")
             )
             if len(info["trend"]) > 1:
                 rows[-1] += "    ·    Recent " + " › ".join(map(str, info["trend"]))

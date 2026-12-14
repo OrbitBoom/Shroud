@@ -49,7 +49,7 @@ async function verify() {
     const other = {...room,run_id:randomUUID(),participant:randomUUID()};
     await send(other);
     for (const bad of [{...room,chapter:1,layout:'final_02'},{...room,boss:'keeper'},{...room,consent:1},{...room,consent:2},{...room,room_no:"1"},
-                      {...room,rules:"17"},{...room,schema:1},{...room,metrics:{...room.metrics,mouse:2}},
+                      {...room,rules:17},{...room,rules:"18"},{...room,schema:1},{...room,metrics:{...room.metrics,mouse:2}},
                       {...room,stage:"death",attempt:2},{...room,metrics:{...room.metrics,objective:1}},{...room,boss:"unknown"},{...room,aim:"sample"},{...room,name:"unexpected"}, {...room,chapter:7}, {...room,played_on:"2001-01-01"},
                       {...room,metrics:{...room.metrics,throws:0,distant:1}}]) {
       await assert.rejects(send(bad),{code:"22023"});

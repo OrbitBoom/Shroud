@@ -306,6 +306,7 @@ def nearby_cache(world):
     if not world.player.alive or world.complete:
         return None
     candidates = [cache for cache in world.caches if cache.available(world)
-                  and cache.position.distance_to(world.player.position) <= INTERACT_RADIUS
+                  and cache.position.distance_to(world.player.position) <=
+                  (144 if cache.key == "first-technique" and world.reading.rules >= 18 else INTERACT_RADIUS)
                   and not world.room.movement_blocked(world.player.position, cache.position, 0)]
     return min(candidates, key=lambda cache: cache.position.distance_squared_to(world.player.position), default=None)

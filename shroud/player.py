@@ -61,6 +61,8 @@ class Player(Entity):
         self.action_serial = 0
         self.aim_direction = self.facing.copy()
         self.mouse_aiming = False
+        self.chain_inputs = False
+        self.travel_scale = 1.
         self.sprint_requested = False
         self.held_action = None
         self.hold_time = 0.0
@@ -127,7 +129,10 @@ class Player(Entity):
             return
         if command.action.startswith("hold_"):
             action = command.action[5:]
-            if (self.alive and self.state in (PlayerState.IDLE, PlayerState.MOVING)
+            chaining = (self.chain_inputs and self.state in (PlayerState.ATTACKING, PlayerState.THROWING)
+                        and self.timing.duration - self.state_time <= S.INPUT_BUFFER
+                        and self.cooldowns.get(action, 1.) <= S.INPUT_BUFFER)
+            if (self.alive and (self.state in (PlayerState.IDLE, PlayerState.MOVING) or chaining)
                     and action in ("slash", "throw") and self.held_action is None):
                 self.held_action, self.hold_time = action, 0.0
             return
@@ -187,7 +192,7 @@ class Player(Entity):
         elif self.state in (PlayerState.DEAD, PlayerState.STUNNED):
             self.velocity = Vector2()
         else:
-            target = direction * (S.SPRINT_SPEED if self.sprinting else self.rewards.effective().move_speed)
+            target = direction * (S.SPRINT_SPEED if self.sprinting else self.rewards.effective().move_speed * self.travel_scale)
             rate = self.motion.acceleration if direction.length_squared() else self.motion.friction
             if rate > 0:
                 self.velocity = self.velocity.move_towards(target, rate * dt)

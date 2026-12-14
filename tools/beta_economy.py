@@ -16,7 +16,7 @@ def simulate(chapters, clean, seed):
         for visit, chapter in enumerate(chapters):
             run = f"test-{visit}"
             result = dict(deaths=0 if clean else 1, injuries=0 if clean else 3)
-            report = dict(run_id=run, rules=17, chapter=chapter, rooms=[{}]*3, result=result)
+            report = dict(run_id=run, rules=18, chapter=chapter, rooms=[{}]*3, result=result)
             for stage in (1, 2, 3):
                 revision = store.write(p, revision, None, report=report if stage==3 else None,
                                        award=(run, stage, 3 if stage==3 else 1))

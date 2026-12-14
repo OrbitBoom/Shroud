@@ -17,6 +17,7 @@ class Enemy(Entity):
                  shooting=True, respawn=True, group="", sprite="sentry", activation_range=None) -> None:
         super().__init__(entity_id, position, S.ENEMY_RADIUS, S.ENEMY_HEALTH)
         self.state = EnemyState.IDLE
+        self.alert_delay = 1.0
         self.timer = delay
         self.aim = Vector2(-1, 0)
         self.shooting = shooting
@@ -94,13 +95,13 @@ class Enemy(Entity):
         if self.state == EnemyState.DEAD:
             if self.respawn and self.timer <= 0:
                 self.health = self.max_health
-                self.state, self.timer = EnemyState.IDLE, 1.0
+                self.state, self.timer = EnemyState.IDLE, self.alert_delay
             return None
         nearby = self.activation_range is None or self.position.distance_to(target) <= self.activation_range
         if self.role == "tank" and self.state != EnemyState.ATTACK:
             nearby = self.position.distance_to(target) <= 110
         if not target_alive or not nearby or not self.shooting:
-            self.state, self.timer = EnemyState.IDLE, 1.0
+            self.state, self.timer = EnemyState.IDLE, self.alert_delay
             return None
         if self.timer > 0:
             return None

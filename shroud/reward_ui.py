@@ -79,6 +79,13 @@ class RewardUI:
         point = camera.world_to_scene(cache.position)
         # All 256-square exports keep their full canvas and exactly this anchor.
         rect = self.images["cache_closed"].get_rect(center=(point.x, point.y - 15))
+        available = cache.available(world)
+        accent = UI.COLORS["gold"] if cache.category == "technique" else MINT
+        if available:
+            ring = pygame.Rect(0, 0, 70, 27)
+            ring.center = point
+            pygame.draw.ellipse(screen, INK, ring, 5)
+            pygame.draw.ellipse(screen, accent, ring, 2)
         screen.blit(self.images["cache_shadow"], rect)
         if cache.claimed:
             name = "cache_empty"
@@ -93,11 +100,20 @@ class RewardUI:
         if not cache.claimed:
             seal = self.images[f"scroll_{cache.category}_sealed"]
             screen.blit(seal, seal.get_rect(center=(point.x, point.y + 12)))
-        if cache is nearby_cache(world):
-            cue = self.images["interaction_indicator"]
-            screen.blit(cue, cue.get_rect(center=(point.x - 38, point.y - 18)))
-            cue_text = "Tap Use" if getattr(world, "touch_mode", False) else "E  Open cache"
-            self.text(screen, cue_text, (point.x, point.y + 30), MINT, self.small, True)
+        if available:
+            near = cache is nearby_cache(world)
+            action = "Tap" if getattr(world, "touch_mode", False) else "E"
+            label = cache.category.title() + " scroll"
+            if near:
+                label = f"{action}  ·  {label}"
+            panel = pygame.Rect((0, 0), self.small.size(label))
+            panel.inflate_ip(20, 9)
+            # Keep the lesson prompt clear of the player on the spawn side.
+            panel.center = (point.x, point.y + 37 if world.player.position.y <= cache.position.y else point.y - 63)
+            pygame.draw.rect(screen, INK, panel, border_radius=7)
+            if near:
+                pygame.draw.rect(screen, accent, panel, 2, border_radius=7)
+            self.text(screen, label, panel.center, accent, self.small, True)
 
     def status(self, screen, world, paused=False):
         rewards = world.rewards

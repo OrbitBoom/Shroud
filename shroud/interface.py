@@ -49,7 +49,7 @@ def button(surface, label, rect, focused=False, primary=False):
 DIFFICULTIES = {
     'gentle': ('Gentle', '5 health. Stationary guards and a simple dash.', 1.4, 1.25, .75),
     'balanced': ('Balanced', '4 health. Moving patrols. E handles chests and stored bursts.', 1., 1., 1.),
-    'demanding': ('Demanding', '3 health. Faster enemies. Time your stored burst with Q.', .8, .85, 1.15),
+    'demanding': ('Demanding', '3 health. Fast patrols, shorter rests and opening volleys.', .8, .58, 1.15),
 }
 
 class Menu:
@@ -141,7 +141,7 @@ class Menu:
             return names + pages + ["New profile", "Quit"]
         if self.page == "title" and self.player_name:
             start = ["Continue journey", "Lantern trail", "New journey"] if self.has_save else ["Start journey", "Lantern trail", "Play"]
-            return start + ["My profile", "Tutorial", "Wardrobe", "Relic caches", "Settings"] + (["Last result"] if self.last_result else []) + ["Controls", "Switch profile", "Quit","Seal exchange"]
+            return start + ([] if self.has_save else ["Pace  ·  " + self.trail_pace]) + ["My profile", "Tutorial", "Wardrobe", "Relic caches", "Settings"] + (["Last result"] if self.last_result else []) + ["Controls", "Switch profile", "Quit","Seal exchange"]
         if self.page == "trail":
             chapter = self.trail_selection
             action = "Resume chapter" if self.has_save and chapter == self.saved_chapter else (
@@ -277,6 +277,8 @@ class Menu:
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE or (event.key == pygame.K_p and self.page != "name"):
                     return 'back'
+                if self.page == "title" and self.player_name and ink_menu.home_focus(self, event.key):
+                    continue
                 if event.key in (pygame.K_DOWN, pygame.K_TAB): self.focus = (self.focus+1)%len(self.options())
                 if event.key == pygame.K_UP: self.focus = (self.focus-1)%len(self.options())
                 if event.key == pygame.K_RETURN: return self.options()[self.focus]
@@ -363,7 +365,10 @@ class Menu:
                 award = f"Journey bonus  +{bonus}   ·   " if bonus else "Room cleared   ·   "
                 if result.get("chapter"):
                     award = f"Best lantern  {MEDALS[self.medals.get(result['chapter'], 0)]}   ·   "
-                text(surface, f"{award}Wallet  {self.seals} seals", (640, 402), 24, SAGE, center=True)
+                waiting = relic_menu.waiting_summary(self)
+                text(surface, f"{award}Wallet  {self.seals} seals", (640, 379 if waiting else 402), 24, SAGE, center=True)
+                if waiting:
+                    text(surface, waiting, (640, 413), 22, COLORS["gold"], center=True)
             for i, (key, label) in enumerate(zip(PILLARS, LABELS) if self.developer else ()):
                 y = 380 + 46 * i
                 text(surface, label, (230, y), 22)

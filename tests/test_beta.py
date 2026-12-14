@@ -208,7 +208,7 @@ def test_synthetic_report_tracks_censoring_and_recovery():
     from tools.study_report import summarize
     from tools.synthetic_pilot import samples
     rows=list(samples())
-    report=summarize(list(reversed(rows))+rows,17,date(2026,12,8))
+    report=summarize(list(reversed(rows))+rows,18,date(2026,12,8))
     assert report["rooms"]==(3,5) and report["returns"]=={1:(1,3),7:(1,2)}
     assert report["missing"]==dict(no_entry=1,no_outcome=1,death_without_clear=1)
     assert sum(t["recovered"] for t in report["cohorts"].values())==1

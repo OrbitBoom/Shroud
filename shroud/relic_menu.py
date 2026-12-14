@@ -30,6 +30,15 @@ def items(menu):
     return [name for name, row in relics.ITEMS.items() if row.category == menu.category]
 
 
+def waiting_summary(menu):
+    pending = [row for row in menu.grants if not row["seen"]]
+    if "Reedshade" not in menu.collection and any(row["token"] == "chapter-1" for row in pending):
+        return "Reedshade outfit ready in Relics"
+    if len(pending) == 1:
+        return pending[0]["kind"] + " Cache ready in Relics"
+    return f"{len(pending)} caches ready in Relics" if pending else ""
+
+
 def available(menu, kind):
     return next((r for r in menu.grants if r["kind"] == kind and not r["seen"]), None)
 

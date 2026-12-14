@@ -16,7 +16,7 @@ TRIAL_REASONS = {
     "regroup": "Pressure eased for the next patrol. Its archers fire single shots.",
     "": "No dominant range this time. The next patrol uses its usual defenses.",
 }
-JOURNEY_RULES = 17
+JOURNEY_RULES = 18
 MELEE_POWERS = {"sharpening", "quick_charge", "reach"}
 RANGE_POWERS = {"rapid_throw", "long_throw"}
 VOLLEY_GAP = 0.85
@@ -85,6 +85,8 @@ class RoomReading:
     dodged_guard: bool = False
     engaged_at: float = -1
     exposed_hits: list = field(default_factory=list)
+    warned_attack: bool = False
+    last_exposure: dict = field(default_factory=dict)
     seconds_played: float = 0
     used_touch: bool = False
     used_keys: bool = False
@@ -250,6 +252,18 @@ class RoomReading:
                 if fatal:
                     self.pressure_until = -1
                 return
+            # One decision per isolated lock. Require a repeated, observable
+            # choice against this guard, never infer resolve from damage alone.
+            if (self.rules >= 18 and guard is not None and not self.overlapping
+                    and not self.pressure_hurt and not self.dodged_guard):
+                answer = ("overcommit" if self.warned_attack else
+                          "withdrawal" if self.withdrawing >= .4 and not self.pressure_attempted else None)
+                if answer:
+                    key = str(guard)
+                    if self.last_exposure.get(key) == answer:
+                        self.answer_pressure(answer)
+                    else:
+                        self.last_exposure[key] = answer
             if self.rules < 15 and self.engaged_at >= 0 and now - self.engaged_at <= 1.2:
                 if guard in self.exposed_hits:
                     self.answer_pressure("overcommit")
@@ -319,7 +333,7 @@ class RoomReading:
         self.first_response = -1
         self.withdrawing = self.covered = self.advancing = 0
         self.pressure_hurt = False
-        self.pressure_attempted = False
+        self.pressure_attempted = self.warned_attack = False
         self.dodged_guard = False
         self.engaged_at = -1
         self.pressure_counts["offered"] = self.pressure_counts.get("offered", 0) + 1
@@ -355,6 +369,9 @@ class RoomReading:
         reasons["counter"] = "Evaded an aimed bolt and re-engaged the guard who fired it."
         reasons["early_return"] = "Cleared a locked firing line, then moved back into it before the shot passed."
         reasons["overcommit"] = "Attacked through warnings and took a hit twice from the same guard."
+        if self.rules >= 18:
+            self.last_exposure.pop(str(self.pressure_guard), None)
+            reasons["withdrawal"] = "Twice backed straight down the same open firing lane until hit."
         if answer in ("guard", "cover", "recovery", "counter", "overcommit"):
             self.last_unanswered_hit = -1
         self.vote("fortitude", -1 if answer in ("withdrawal", "overcommit", "early_return") else 1, reasons[answer])
@@ -387,6 +404,7 @@ class RoomReading:
                   if blocked else "Waited for the guard to fire, then landed a new volley.")
         self.vote("fortitude", -1 if blocked else 1, reason)
         self.pressure_counts[answer] = self.pressure_counts.get(answer, 0) + 1
+        self.last_exposure.pop(key, None)
         self.enemy_responses[key] = "answered"
         if self.pressure_guard == target:
             self.pressure_until = -1
@@ -571,6 +589,7 @@ class RoomReading:
 
     def reset_attempt(self):
         self.feats.clear()
+        self.last_exposure.clear()
         self.last_unanswered_hit = -1
         self.last_throw_at = -1
         self.blocked_ward_actions.clear()

@@ -16,7 +16,7 @@ from shroud.interface import Menu, DIFFICULTIES
 from shroud.desktop import Desktop
 from shroud.level import Camera, Room
 from shroud.campaign import CHAPTERS, PACES, guided_pace, LEVEL_IDS, BIOME_IDS, SELECTOR_ROWS, load_level, Run
-from shroud.journey import CLOSE_DISTANCE, Journey, RoomReading, TRIAL_HINTS, TRIAL_REASONS
+from shroud.journey import CLOSE_DISTANCE, JOURNEY_RULES, Journey, RoomReading, TRIAL_HINTS, TRIAL_REASONS
 from shroud.save_slots import SaveConflict
 from shroud.playtest import Delivery, room_event, service_config
 from shroud import guardians, mastery as stage_goals
@@ -169,6 +169,7 @@ class Sandbox:
             screen.broken = False
             screen.shots_taken = 0
         self.player = Player(self.room.spawn.copy(), self.room.rules, self.rewards)
+        self.player.chain_inputs = self.reading.rules >= 18
         self.player.max_health = self.player.health = S.PACE_HEALTH[self.difficulty]
         self.biome_elapsed = 0.0
         self.echo = None
@@ -204,12 +205,19 @@ class Sandbox:
                 5: ("deflector", "skirmisher", "ninja", "tank"),
                 6: ("ninja", "tank", "deflector", "skirmisher", "ninja"),
             }[self.reading.chapter]
+        relentless = (self.reading.rules >= 18 and not self.practice and self.difficulty == "demanding")
         for enemy in self.enemies:
-            enemy.adaptive_move = varied
+            enemy.adaptive_move = varied or relentless
             if enemy.sprite == "enemy_ranged_idle":
                 enemy.configure(formation[(enemy.entity_id - 1) % len(formation)])
             enemy.difficulty = DIFFICULTIES[self.difficulty][2:]
-            enemy.fan = (enemy.role == "ninja" and enemy.shooting and self.run_position > 1 and self.difficulty != "gentle"
+            if relentless:
+                # Stagger first locks on approach. Preserve the full warning even on re-entry.
+                enemy.alert_delay = .24 + .08 * (enemy.entity_id % 4)
+                enemy.timer = min(enemy.timer, enemy.alert_delay)
+            elif self.difficulty == "demanding":
+                enemy.difficulty = (.8, .85, 1.15)  # Legacy saves and practice.
+            enemy.fan = (enemy.role == "ninja" and enemy.shooting and (self.run_position > 1 or relentless) and self.difficulty != "gentle"
                          and self.reading.trial != "regroup"
                          and (self.difficulty == "demanding" or enemy.entity_id % 2 == 1))
             if ward and enemy.shooting:
@@ -238,6 +246,8 @@ class Sandbox:
                 if self.difficulty == "demanding":
                     self.warden.health = self.warden.max_health = 225
             self.warden.difficulty = DIFFICULTIES[self.difficulty][2:]
+            if self.difficulty == "demanding":
+                self.warden.difficulty = (.8, .68 if relentless else .85, 1.15)
             if self.difficulty == "gentle":
                 self.warden.health = self.warden.max_health = 120
             self.enemies.append(self.warden)
@@ -434,6 +444,8 @@ class Sandbox:
             if (self.reading.rules >= 11 and not outside_reach and not enemy.ward
                     and enemy.entity_id == self.reading.pressure_guard and self.time <= self.reading.pressure_until):
                 if enemy.state == EnemyState.ATTACK:
+                    if self.reading.rules >= 18:
+                        self.reading.warned_attack = True
                     self.reading.risk_response(enemy.entity_id, 1, "Attacked in the open while this guard had aim locked.")
                 elif enemy.state == EnemyState.COOLDOWN and self.reading.dodged_guard and self.clear_to_counter():
                     self.reading.risk_response(enemy.entity_id, -1, "Waited for the aimed shot to pass before countering.")
@@ -603,6 +615,17 @@ class Sandbox:
         if (player_shuriken >= S.MAX_SHURIKEN and self.player.buffered is not None
                 and self.player.buffered.action == "throw"):
             self.player.buffered = None
+        # Ease into a faster walk between encounters without changing attack,
+        # sprint, ice or dodge timing. Cancel before the first combat frame.
+        if self.reading.rules >= 18 and self.room.data and not self.practice:
+            p = self.player
+            travelling = (not self.projectiles and not p.sprinting and not p.held_action and not p.buffered
+                          and p.state in (PlayerState.IDLE, PlayerState.MOVING)
+                          and not p.motion.acceleration and inputs.movement.length_squared() > .25
+                          and not any(e.alive and e.shooting and
+                                      e.position.distance_squared_to(p.position) <= (e.activation_range or 620)**2
+                                      for e in self.enemies))
+            p.travel_scale = min(1.25, p.travel_scale + dt) if travelling else 1.
         action = self.player.tick(dt, inputs.movement)
         if action:
             captured = self.player.projectile if action == "throw" else self.player.attack
@@ -680,6 +703,8 @@ class Sandbox:
             if (warning and self.assessed and self.reading.rules >= 9
                     and self.room.projectile_contact(enemy.position, self.player.position, 6) is None):
                 reading = self.reading
+                if reading.rules >= 18 and reading.pressure_guard == enemy.entity_id:
+                    reading.pressure_until = -1
                 if reading.pressure_until < 0:
                     reading.open_pressure(self.time, enemy.entity_id, enemy.position)
                 elif reading.rules >= 15 and enemy.entity_id != reading.pressure_guard and not reading.overlapping:
@@ -871,7 +896,7 @@ class Game:
         self.last_fight = -10.
         world.outfit = self.menu.outfit
         world.gear = dict(self.menu.gear)
-        if (self.delivery and world.reading.rules == 17 and self.player_id is not None
+        if (self.delivery and world.reading.rules == JOURNEY_RULES and self.player_id is not None
                 and not self.practice and not self.stage_visit and not self.menu.developer):
             world.study_id = self.slots.participant(self.player_id)
         world.biome_pin = self.biome_override
@@ -995,6 +1020,8 @@ class Game:
         self.menu.last_result = result
         self.refresh_wardrobe()
         self.menu.trail_pace = self.slots.preference(player_id, "trail_pace", "Guided")
+        if self.menu.trail_pace not in ("Guided", "Gentle", "Balanced", "Demanding"):
+            self.menu.trail_pace = "Guided"
         self.menu.insights = self.slots.preference(player_id,"insights",True)
         self.menu.sharing = bool(self.slots.participant(player_id))
         self.menu.message = self.slots.recovery_message
@@ -1189,6 +1216,8 @@ class Game:
                     if rect.collidepoint(event.pos):
                         self.choice.select(index)
         self.cancel_combat_input()
+        if self.choice is None and getattr(self, "slot_active", False):
+            self.save_progress()
         return True
 
     def menu_input(self, events):
@@ -1316,7 +1345,7 @@ class Game:
             self.menu.stage_selection = self.menu.saved_stage if self.menu.trail_selection==self.menu.saved_chapter else 1
             self.menu.atlas.locate(self.menu.trail_selection)
             self.menu.message = ""
-        elif page == "trail" and result and result.startswith("Pace"):
+        elif page in ("trail", "title") and result and result.startswith("Pace"):
             paces = ("Guided", "Gentle", "Balanced", "Demanding")
             self.menu.trail_pace = paces[(paces.index(self.menu.trail_pace) + 1) % len(paces)]
             self.slots.set_preference(self.player_id, "trail_pace", self.menu.trail_pace)
@@ -1510,7 +1539,7 @@ class Game:
                 self.menu.page = "pause"
             else:
                 self.menu.page = self.menu.back
-        if result and (page != self.menu.page or page not in ("settings", "controls", "wardrobe")):
+        if result and not result.startswith("Pace") and (page != self.menu.page or page not in ("settings", "controls", "wardrobe")):
             self.menu.focus = 0
         self.cancel_combat_input()
         return True
@@ -1550,7 +1579,25 @@ class Game:
                 self.desktop.begin()
                 if getattr(self, "touch", None):
                     playing = not (self.menu_open or self.map_open or self.selecting or self.choice or self.paused)
-                    events = self.touch.events(events, self.desktop, playing, self.practice, self.map_open)
+                    if playing and any(event.type in (pygame.FINGERDOWN, pygame.MOUSEBUTTONDOWN) for event in events):
+                        cache = nearby_cache(self.world)
+                        if cache:
+                            point = self.camera.world_to_screen(cache.position - Vector2(0, 15))
+                            for i, event in enumerate(events):
+                                finger = event.type == pygame.FINGERDOWN
+                                if finger:
+                                    w, h = self.desktop.window.get_size()
+                                    pos = self.desktop.point((event.x * w, event.y * h))
+                                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and not getattr(event, "touch", False):
+                                    pos = event.pos
+                                else:
+                                    continue
+                                radius = max(42, 22 / self.touch.mobile_layout[2]) if finger and self.touch.mobile_layout else 36
+                                if point.distance_to(pos) <= radius:
+                                    events[i] = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_e, from_touch=finger)
+                    events = self.touch.events(events, self.desktop, playing, self.practice, self.map_open,
+                                               usable=playing and nearby_cache(self.world) is not None,
+                                               stored=bool(self.world.rewards.stored))
                     self.menu.touch_used = self.touch.visible
                     self.world.touch_mode = self.touch.visible
             focus_lost = any(event.type == pygame.WINDOWFOCUSLOST for event in events)

@@ -307,7 +307,8 @@ class Renderer:
                         arc = [position+d.rotate(i)*105 for i in range(-90,91,6)]
                         pygame.draw.lines(self.scene, GOLD, True, [position,*arc], 2)
                     else:
-                        tip = position + d.rotate(angle) * 295
+                        reach = max(295, enemy.locked_target.distance_to(enemy.position) + 24)
+                        tip = position + d.rotate(angle) * reach
                         pygame.draw.line(self.scene, INK, position, tip, 4)
                         pygame.draw.line(self.scene, GOLD, position, tip, 2)
                 progress = 1 - enemy.timer / enemy.warning_duration
@@ -670,7 +671,7 @@ class Renderer:
         if self.room.data and not world.practice and not (boss and boss.alive):
             from shroud.rewards import nearby_cache
             if nearby_cache(world):
-                line = "Tap the chest button to choose a scroll"
+                line = "Tap the chest to choose a scroll"
         UI.text(screen,name,(365,y+2),24,PAPER,True)
         size = 22
         while size > 15 and UI.font(round(size * UI.TEXT_SCALE)).size(line)[0] > 540:

@@ -9,6 +9,7 @@ import wave
 
 ROOT = Path(__file__).resolve().parents[1]
 GROUPS = {
+    "navigation": "Original Shroud line drawings for the atlas, compass, wardrobe, journal, tutorial, controls and settings. Drawn for the project in December 2026.",
     "legacy_art": "Supplied Shroud project art. Original artist and external distribution permission require owner confirmation.",
     "beta_wash": "New OpenAI image-generation output for Shroud, December 2026. Scaled to 384 by 384 JPEG. No external image input. See docs/BETA_ART_AUDIO.md.",
     "poses": "Supplied character poses. Original file names and alpha bounds are in assets/characters/new_enemies/manifest.json. Confirm artist permission.",
@@ -40,7 +41,7 @@ def inventory(root=ROOT):
             if p.suffix.lower() not in {".wav",".jpg",".svg",".png",".ttf",".otf"}:
                 continue
             rel=p.relative_to(root).as_posix()
-            group=("app_icons" if directory=="mobile/web" else "type" if "/fonts/" in rel else
+            group=("navigation" if p.name.startswith("nav-") else "app_icons" if directory=="mobile/web" else "type" if "/fonts/" in rel else
                    "beta_wash" if "/materials/" in rel else "design" if "/living-ink/" in rel else "poses" if "/new_enemies/" in rel else
                    "original_home" if p.name=="lantern.wav" else "synthesis" if p.suffix==".wav" else "legacy_art")
             row=dict(group=group,sha256=hashlib.sha256(p.read_bytes()).hexdigest())

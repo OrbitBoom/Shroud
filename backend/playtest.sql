@@ -56,7 +56,7 @@ begin
     metrics := metrics || array['early_return','overlap','rushed_throw','timed_throw','pace_drops',
                                 'assisted_taps','cache_opens','seal_purchases','gear_changes',
                                 'keys','mouse','boss_cycles','boss_hits','objective','parries'];
-    if event->'schema' <> '2'::jsonb or event->'rules' <> '17'::jsonb or event->'consent' <> '3'::jsonb
+    if event->'schema' <> '2'::jsonb or event->'rules' <> '18'::jsonb or event->'consent' <> '3'::jsonb
        or event->>'entry_pace' not in ('gentle','balanced','demanding')
        or event->>'platform' not in ('desktop','browser','ios')
        or event->>'boss' not in ('none','guardian','duelist','keeper','warden')
