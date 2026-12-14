@@ -34,7 +34,7 @@ def build(out):
     app = out/"dist/Shroud.app"
     plist = app/"Contents/Info.plist"
     info = plistlib.loads(plist.read_bytes())
-    info.update(CFBundleShortVersionString="0.3.0", CFBundleVersion="2")
+    info.update(CFBundleShortVersionString="0.3.0", CFBundleVersion="3")
     plist.write_bytes(plistlib.dumps(info))
     subprocess.run(["codesign","--force","--sign","-","--timestamp=none",str(app)],check=True)
     subprocess.run(["codesign","--verify","--deep","--strict",str(app)],check=True)

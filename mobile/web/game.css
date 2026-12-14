@@ -43,13 +43,10 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #start h1,#menu[data-page=title] h2{background:url("living-ink/wordmark.svg") left center/contain no-repeat;width:min(48vw,560px);aspect-ratio:4/1;font-size:0}
 #start p{margin:.2rem 0 1rem} #play{background:var(--gold);border-color:var(--gold)}
 #menu{background:var(--ink)} #menu h2{font-family:Spectral,Georgia,serif}
-#menu[data-page=title]{display:flex;flex-direction:column;justify-content:center;gap:2.8vh;padding:4vh 6vw}
 #menu[data-page=title] header{padding:0;gap:4px}
 #menu[data-page=title] header img{height:35px;width:35px}
-#menu[data-page=title] #actions{display:flex;flex-wrap:wrap;max-width:74%;gap:5px;overflow-y:auto}
 #actions button{border-color:#516256;background:#1d2925ed;border-radius:3px}
 #actions button:first-child{background:var(--gold);color:var(--ink)}
-#menu[data-page=title] #actions button{font-size:clamp(13px,1.7vw,18px);min-height:44px;padding:0 13px}
 #menu[data-page=trail]{display:block;overflow:hidden;padding:0}
 #atlas{position:absolute;inset:0 0 clamp(120px,30%,185px);overflow:auto hidden;touch-action:none;scrollbar-width:thin;scrollbar-color:#a59773 #202b27;cursor:grab}
 #atlas:active{cursor:grabbing}
@@ -100,7 +97,6 @@ body.contrast{--paper:#fff;--muted:#eee;--jade:#a4b9ac}body.contrast #actions bu
 #menu[data-page=title] #eyebrow{grid-column:2}
 #menu[data-page=title] header>:is(h2,p){grid-column:1/-1}
 #home-place{font:clamp(18px,2.8vw,32px) Spectral,serif;color:var(--paper);margin:0}
-#menu[data-page=title] #actions .wallet{position:absolute;top:max(12px,4vh);right:5%;min-width:84px;border-color:var(--gold);color:var(--gold)}
 #menu[data-page=onboarding]{background:linear-gradient(90deg,#15201afa,#17201e8a),url("living-ink/home.jpg") center/cover}
 
 #menu[data-page=wardrobe]{background:var(--ink)}
@@ -118,7 +114,6 @@ body.contrast{--paper:#fff;--muted:#eee;--jade:#a4b9ac}body.contrast #actions bu
   min-height:0;max-height:83dvh;overflow:auto;padding-right:4px
 }
 #menu:not([data-page=title],[data-page=trail]) #actions {min-height:0}
-#menu[data-page=title] #actions {min-height:90px}
 #menu[data-page=trail] header {width:44%}
 #menu[data-page=trail] #detail {overflow-wrap:anywhere}
 #menu[data-page=trail] #actions {padding:0}
@@ -130,7 +125,6 @@ body.contrast{--paper:#fff;--muted:#eee;--jade:#a4b9ac}body.contrast #actions bu
 body.contrast #menu #detail,body.contrast #notice {color:#fff}
 @media(max-height:405px) {
   #menu[data-page=title] {gap:1.4vh;padding-block:2vh}
-  #menu[data-page=title] #actions {max-width:85%;flex-shrink:1}
   #menu[data-page=title] h2 {width:38vw}
   #menu[data-page=title] #detail {font-size:14px}
   #menu[data-page=caches] #eyebrow, #menu[data-page=trail] #eyebrow {display:none}
@@ -147,3 +141,115 @@ body.contrast #menu #detail,body.contrast #notice {color:#fff}
 #menu[data-page=consent] #actions {margin-top:12px;display:grid;grid-template-columns:1fr 1fr;
   max-width:68ch;max-height:none;overflow:visible}
 #menu[data-page=consent] #actions button {grid-column:auto}
+
+/* Keep the centre of the painting clear. All hit areas are actual buttons. */
+#loading {height:5px;width:min(360px,75%);accent-color:var(--gold)}
+button {touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#actions button:active,#play:active {filter:brightness(1.28)}
+#menu[data-page=title] {
+  --edge:clamp(12px,3vw,60px);
+  --bar:clamp(58px,17dvh,118px);
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) 4vw minmax(150px,27%);
+  grid-template-rows:clamp(46px,12dvh,74px) 1fr 46px var(--bar);
+  padding:1.7dvh var(--edge) 3dvh;gap:0;align-items:stretch;overflow:hidden;
+  background:linear-gradient(0deg,#0a1311f7,#0d1514e6 15%,transparent 35%,transparent 77%,#0c1615dd),
+             linear-gradient(90deg,#0d1514eb,transparent 68%),url("living-ink/home.jpg") 69% center/cover
+}
+#menu[data-page=title] header {
+  grid-area:2/1/3/6;align-self:center;display:flex;flex-direction:column;align-items:start;
+  gap:0;min-height:0;padding-left:1.2vw;pointer-events:none
+}
+#menu[data-page=title] header>img {display:none}
+#menu[data-page=title] #eyebrow {font-size:clamp(10px,1.35vw,15px);margin-bottom:.3rem}
+#menu[data-page=title] h2 {width:min(41vw,69dvh,560px);margin-bottom:1.8dvh}
+#menu[data-page=title] #detail {text-transform:uppercase;font-size:clamp(11px,1.55vw,18px);color:var(--gold);letter-spacing:.13em}
+#menu[data-page=title] #home-place {font-size:clamp(22px,3.7vw,47px);line-height:1.22;text-shadow:0 1px 5px #08100c}
+#menu[data-page=title] #actions {display:contents}
+#menu[data-page=title] #actions button {
+  display:flex;align-items:center;justify-content:center;gap:.45em;min-width:0;
+  padding:0 4px;border:0;border-radius:0;color:var(--paper);background:transparent;
+  font:500 clamp(13px,1.75vw,20px)/1.1 ShroudSans,sans-serif;
+  text-shadow:0 1px 5px #070e0d;white-space:nowrap;transition:background .15s,filter .15s
+}
+#menu[data-page=title] #actions button span {overflow:hidden;text-overflow:ellipsis}
+#menu[data-page=title] #actions button img {width:clamp(19px,2.65vw,32px);height:auto;flex:none}
+#menu[data-page=title] #actions button:is(:hover,:focus-visible) {background:#40504399}
+#menu[data-page=title] #actions [data-slot=profile] {grid-area:1/1/2/3;justify-content:start;font-size:clamp(16px,2.3vw,26px)}
+#menu[data-page=title] #actions [data-slot=profile] img {width:clamp(47px,12dvh,78px);filter:drop-shadow(0 0 5px #e8b76a4a)}
+#menu[data-page=title] #actions [data-slot=profile]::after {content:"⌄";color:var(--gold)}
+#menu[data-page=title] #actions [data-slot=wallet] {grid-area:1/4/2/6;color:var(--gold);justify-self:end;padding:0 1.5vw}
+#menu[data-page=title] #actions [data-slot=controls] {grid-area:1/6/2/8;justify-self:start;width:47%}
+#menu[data-page=title] #actions [data-slot=settings] {grid-area:1/6/2/8;justify-self:end;width:50%}
+#menu[data-page=title] #actions [data-slot=tutorial] {grid-area:3/1/4/3;justify-self:start;padding-inline:1.3vw}
+#menu[data-page=title] #actions [data-slot=last] {grid-area:3/3/4/5;justify-self:start}
+@media(max-width:645px) and (orientation:landscape) {
+  #menu[data-page=title] #actions [data-slot=compass] {white-space:normal;text-align:center}
+}
+#menu[data-page=title] #actions [data-slot=pace] {grid-area:3/7/4/8;color:#f3ce90;background:#0e1917cb}
+#menu[data-page=title] #actions [data-slot=play] {
+  grid-area:4/7/5/8;align-self:center;min-height:48px;height:84%;color:#17201e;text-shadow:none;
+  font:600 clamp(18px,2.8vw,36px) Spectral,serif;background:linear-gradient(100deg,#e6ac59,#f8d28a);
+  clip-path:polygon(4% 0,100% 0,96% 100%,0 100%)
+}
+#menu[data-page=title] #actions [data-slot=play]::after {content:"›";font:1.4em ShroudSans}
+#menu[data-page=title] #actions [data-slot=atlas] {grid-area:4/1}
+#menu[data-page=title] #actions [data-slot=compass] {grid-area:4/2}
+#menu[data-page=title] #actions [data-slot=relics] {grid-area:4/3}
+#menu[data-page=title] #actions [data-slot=robe] {grid-area:4/4}
+#menu[data-page=title] #actions [data-slot=book] {grid-area:4/5}
+#menu[data-page=title] #actions :is([data-slot=atlas],[data-slot=compass],[data-slot=relics],[data-slot=robe],[data-slot=book]) {
+  flex-direction:column;border-top:1px solid #efcf874d;gap:.22em;padding-top:.45em
+}
+#menu[data-page=title] #actions button:is([data-slot=atlas],[data-slot=compass],[data-slot=robe],[data-slot=book]) img {width:clamp(22px,7dvh,43px)}
+#menu[data-page=title] #actions [data-slot=relics] img {width:clamp(34px,11dvh,67px);margin-block:clamp(-12px,-2dvh,-6px)}
+#menu[data-page=title] #notice:not(:empty) {position:absolute;top:12%;left:4%;max-width:90%;background:var(--ink);padding:6px}
+#menu[data-page=title] #notice:empty {display:none}
+#menu[data-page=title] #actions [data-slot=play]:is(:hover,:focus-visible) {background:#ffe0a1}
+#menu[data-page=title] #actions [data-slot=play]:focus-visible {outline:3px solid var(--ink);outline-offset:-6px}
+#menu:not([data-page=title],[data-page=trail],[data-page=caches]) #actions .go-back {position:sticky;bottom:0;background:var(--ink);border-color:var(--gold);color:var(--gold)}
+@media (max-height:335px) {
+  #menu[data-page=title] h2 {width:31vw;margin-bottom:1vh}
+  #menu[data-page=title] #eyebrow {display:none}
+  #menu[data-page=title] #actions button {font-size:13px}
+  #menu[data-page=title] #actions [data-slot=controls] span, #menu[data-page=title] #actions [data-slot=settings] span {display:none}
+}
+@media (orientation:portrait) {
+  #menu[data-page=title] {
+    grid-template-columns:repeat(5,1fr);grid-template-rows:58px 1fr 54px 52px 64px 78px;
+    padding:8px 10px 12px;background-position:86% center
+  }
+  #menu[data-page=title] header {align-self:start;margin-top:8dvh;grid-area:2/1/3/6}
+  #menu[data-page=title] h2,#start h1 {width:68vw}
+  #menu[data-page=title] #actions [data-slot=controls] {grid-area:1/4;width:100%}
+  #menu[data-page=title] #actions [data-slot=settings] {grid-area:1/5;width:100%}
+  #menu[data-page=title] #actions [data-slot=wallet] {grid-area:1/3;padding:0;width:100%}
+  #menu[data-page=title] #actions [data-slot=profile] img {width:44px}
+  #menu[data-page=title] #actions [data-slot=profile] {gap:2px}
+  #menu[data-page=title] #actions :is([data-slot=wallet],[data-slot=settings],[data-slot=controls]) {flex-direction:column;gap:3px}
+  #menu[data-page=title] #actions [data-slot=tutorial] {grid-area:3/1/4/3;justify-self:stretch}
+  #menu[data-page=title] #actions [data-slot=last] {grid-area:3/4/4/6;justify-self:stretch}
+  #menu[data-page=title] #actions [data-slot=pace] {grid-area:4/1/5/6}
+  #menu[data-page=title] #actions [data-slot=play] {grid-area:5/1/6/6;font-size:22px}
+  #menu[data-page=title] #actions button:is([data-slot=atlas],[data-slot=compass],[data-slot=relics],[data-slot=robe],[data-slot=book]) {grid-row:6;white-space:normal;font-size:13px}
+  #menu[data-page=title] #actions button:is([data-slot=atlas],[data-slot=compass],[data-slot=robe],[data-slot=book]) img {width:25px}
+  #menu[data-page=title] #actions [data-slot=relics] img {width:46px;margin-block:-10px}
+  #menu[data-page=trail] #atlas {bottom:250px}
+  #menu[data-page=trail] header {bottom:139px;left:5%;width:90%;height:105px}
+  #menu[data-page=trail] #actions {width:94%;height:130px;right:3%;bottom:5px}
+  #menu[data-page=caches] #actions {grid-template-columns:1fr 1fr}
+  #menu[data-page=caches] #actions .cache-card {grid-column:1/-1;min-height:110px;display:grid;grid-template-columns:65px 1fr}
+  #menu[data-page=caches] #actions .cache-card img {grid-row:1/4;width:64px;height:64px}
+}
+#menu[data-page=scroll] {background:linear-gradient(105deg,#0d1917f8,#1b2822f2),url("living-ink/home.jpg") center/cover}
+#menu[data-page=scroll] #actions {grid-template-columns:1fr 1fr;max-height:87dvh}
+#menu[data-page=scroll] #actions .scroll-card {
+  grid-column:1/-1;background:#1c2e2b;color:var(--paper);font-weight:600;text-align:left;padding:9px 12px;
+}
+#menu[data-page=scroll] .scroll-card small {display:block;white-space:pre-line;font:400 clamp(14px,1.7vw,18px)/1.28 ShroudSans,sans-serif}
+#menu[data-page=scroll] #actions [aria-pressed=true] {border-color:var(--gold);background:#374638;color:#ffe0a1}
+#menu[data-page=scroll] #actions [aria-pressed=true]::before {content:"✓  "}
+#menu[data-page=scroll] #actions .take {background:var(--gold);color:var(--ink)}
+#menu[data-page=scroll] #actions .go-back {grid-column:2}
+@media (orientation:portrait) {
+  #menu[data-page=scroll] #actions {max-height:60dvh}
+}

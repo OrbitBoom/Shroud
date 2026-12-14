@@ -4,7 +4,7 @@ import os
 
 import pygame
 from js import window
-from shroud import relic_menu, journal, mastery
+from shroud import relic_menu, journal, mastery, ink_menu
 from shroud.atlas import stage_status
 from shroud.ink import REGIONS, WORLD
 from shroud.campaign import CHAPTERS, MEDALS, chapter_maps
@@ -96,17 +96,51 @@ def changes():
     return slots.db.total_changes
 
 
+def scroll_options():
+    """Build the accessible card actions from the same fixed offers and stats as desktop."""
+    from shroud.rewards import REWARDS, TECHNIQUE_HELP
+    from shroud.reward_ui import STAT_LABELS, value_text
+    choice, rewards = game.choice, game.world.rewards
+    if choice.replacing:
+        old = REWARDS[rewards.stored].name
+        new = REWARDS[choice.cache.offers[choice.selected]].name
+        return f"Replace {old} with {new}?", {"Replace burst": pygame.K_RETURN, "Back": pygame.K_ESCAPE}, []
+    technique = choice.cache.category == "technique"
+    detail = ("Choose a technique for the rest of this journey." if technique else
+              "One use, ten seconds. " + ("Activates when a guard aims." if game.world.difficulty == "gentle"
+                                          else "Tap Burst when ready."))
+    cards, keys = [], {}
+    for i, key in enumerate(choice.cache.offers):
+        reward = REWARDS[key]
+        caption = reward.description
+        if technique:
+            before, after = rewards.preview(key)
+            caption = (f"{TECHNIQUE_HELP[key]}\n{STAT_LABELS[reward.stat]}  "
+                       f"{value_text(key, before)} → {value_text(key, after)}")
+        keys[reward.name] = pygame.K_1 + i
+        cards.append([reward.name, caption, choice.selected == i])
+    if choice.selected is not None:
+        keys["Take scroll"] = pygame.K_RETURN
+    keys["Back"] = pygame.K_ESCAPE
+    return detail, keys, cards
+
+
 def menu_view():
     menu = game.menu
     game.html_menu = False
+    access = {"motion": menu.reduced_motion, "large": menu.prefs["large"] == "Large", "contrast": menu.prefs["contrast"]}
     if not game.menu_open:
+        if game.choice:
+            detail, keys, cards = scroll_options()
+            return json.dumps(["scroll", "Choose a scroll" if cards else "Replace burst", detail, list(keys),
+                               game.choice.message, [], access, {"scrolls": cards}])
         return ""
     page, title, detail = menu.page, "", ""
     if page in relic_menu.PAGES:
         title,detail=relic_menu.TITLES[page],relic_menu.describe(menu)
     elif page == "title":
         title = "Shroud"
-        detail = menu.save_location if menu.has_save else (f"{len(menu.medals)} of {len(CHAPTERS)} lanterns lit" if menu.completed_rooms else "Follow the light through the mist. New here? Try the tutorial.")
+        detail = ink_menu.destination(menu)[0]
     elif page == "trail":
         chapter = menu.trail_selection
         title = CHAPTERS[chapter - 1][0]
@@ -135,8 +169,10 @@ def menu_view():
             detail = f"Score {menu.result['score']} / 100    ·    {menu.seals} seals"
         if page == "finished" and menu.result.get("chapter"):
             detail += "\nBest chapter lantern · " + MEDALS[menu.medals.get(menu.result["chapter"], 0)]
+        if page == "finished" and (waiting := relic_menu.waiting_summary(menu)):
+            detail += "\n" + waiting
     elif page == "onboarding":
-        title,detail="Your first journey","Play locally. Each chapter has three shrines. Clear a patrol, choose a scroll and reach the exit. Practice teaches movement, both weapons, dash and deflection."
+        title, detail = "Your first journey", "Move with the left stick. Tap the blade up close or throw a star from a distance. Clear the patrol to light the shrine."
     elif page == "stage_done":
         title, detail = "Practice complete", "Your saved journey is unchanged."
     elif page == "pause":
@@ -166,10 +202,18 @@ def menu_view():
         title, detail = "Settings", "Sound, touch, accessibility and local privacy."
     elif page == "profiles":
         title, detail = "Local profiles", "Choose who is playing on this device."
-    elif page == "controls" and game.touch.visible:
+    elif page == "controls":
         title = "Controls"
         detail = ("Move with the round stick. Tap Slash or Throw to attack, or drag from the button to aim. "
                   "Tap Dash to dodge. Hold it while moving to sprint. Use opens a chest. Burst activates a stored scroll.")
+        if not game.touch.visible:
+            detail = "WASD or arrows to move. J to slash, K to throw, Space to dash, E to take a scroll. Escape pauses."
+    elif page == "last_result":
+        result = menu.last_result or {}
+        title = "Last journey"
+        detail = f"Score {result.get('score', 0)} / 100   ·   {result.get('maps', 0)} maps"
+    elif page == "restart":
+        title, detail = "Restart stage?", "This resets your progress in the current room."
     elif page == "trained":
         title, detail = "Training complete", "The Lantern Trail saves at each shrine."
     elif page == "quit":
@@ -198,9 +242,9 @@ def menu_view():
     elif page=="trail":
         presentation={"atlasSize":WORLD["size"]}
     elif page=="title":
-        landmark=menu.save_location if menu.has_save else CHAPTERS[min(len(menu.medals),len(CHAPTERS)-1)][0]
-        presentation={"seals":menu.seals,"landmark":landmark}
-    access={"motion":menu.reduced_motion,"large":menu.prefs["large"]=="Large","contrast":menu.prefs["contrast"]}
+        actions = [action for action in actions if action != "Quit"]
+        presentation = {"landmark": ink_menu.destination(menu)[1],
+                        "home": [ink_menu.home_action(menu, action) for action in actions]}
     return json.dumps([page,title,detail,actions,menu.message,trail,access,presentation])
 
 
@@ -213,6 +257,11 @@ def preview_chapter(number):
 
 def choose(page, label):
     menu = game.menu
+    if page == "scroll" and game.choice and not game.menu_open:
+        _, keys, _ = scroll_options()
+        if label in keys:
+            game.reward_input([pygame.event.Event(pygame.KEYDOWN, key=keys[label], from_touch=True)])
+        return
     if not game.menu_open or menu.page != page:
         return
     if page == "difficulty" and label in ("Fewer maps", "More maps"):

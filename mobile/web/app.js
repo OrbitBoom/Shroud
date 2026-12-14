@@ -11,6 +11,15 @@ let lastMenu = "";
 let offlineReady = location.protocol === "shroud:";
 let saving = null, running = false, lastFrame = 0, drawRequest = 0;
 const touches = new Set();
+const loading = document.getElementById("loading");
+const orientation = matchMedia("(orientation: portrait) and (pointer:coarse)");
+let rotationPause = false;
+function loadStep(number, message) {
+  loading.hidden = false;
+  loading.value = number;
+  statusLine.textContent = message;
+}
+
 
 function storage() {
   return new Promise((resolve, reject) => {
@@ -85,6 +94,7 @@ function showSaveRetry(error) {
 }
 
 function showError(error) {
+  loading.hidden = true;
   cancelAnimationFrame(drawRequest);
   running = false;
   document.body.classList.remove("playing", "in-room");
@@ -120,9 +130,22 @@ function suspend() {
   client.suspend();
   persist();
 }
-document.addEventListener("visibilitychange", () => {if (document.hidden) suspend(); else if (running) client.wake();});
+function wake() {
+  if (running && client && !document.hidden && !rotationPause) client.wake();
+}
+document.addEventListener("visibilitychange", () => {if (document.hidden) suspend(); else wake();});
+window.addEventListener("pageshow", wake);
 window.addEventListener("pagehide", suspend);
-window.matchMedia("(orientation: portrait) and (pointer:coarse)").addEventListener("change", e => {if (e.matches) suspend();});
+orientation.addEventListener("change", event => {
+  if (event.matches && running && document.body.classList.contains("in-room")) {
+    rotationPause = true;
+    suspend();
+  } else if (!event.matches) {
+    rotationPause = false;
+    wake();
+    if (running && client) {lastMenu = ""; renderMenu();}
+  }
+});
 canvas.addEventListener("contextmenu", e => e.preventDefault());
 for (const type of ["touchstart","touchend","touchmove","touchcancel"]) {
   window.addEventListener(type, e => {
@@ -187,7 +210,8 @@ function renderMenu() {
   if (!snapshot) return;
   const [page, heading, detail, actions, notice, trail, accessibility, presentation] = JSON.parse(snapshot);
   document.getElementById("heading").textContent = heading;
-  document.getElementById("detail").textContent = detail;
+  const rotate = page === "pause" && orientation.matches;
+  document.getElementById("detail").textContent = rotate ? "Turn your phone sideways, then tap Resume." : detail;
   document.getElementById("notice").textContent = notice;
   const previousPage = menu.dataset.page;
   menu.dataset.page = page;
@@ -260,14 +284,42 @@ function renderMenu() {
     else if (offlineReady) document.getElementById("eyebrow").textContent="THE LANTERN TRAIL   ·   OFFLINE READY";
   }
   const nav = document.getElementById("actions");
-  nav.replaceChildren(...actions.map(label => {
+  const priorFocus = nav.contains(document.activeElement) ? [...nav.children].indexOf(document.activeElement) : -1;
+  nav.replaceChildren(...actions.map((label, index) => {
     const button = document.createElement("button");
     const captions = { "Lantern trail":"World atlas", "Play":"Free journey", "New journey":"Free journey", "My profile":"Journal"};
     button.textContent = captions[label] || label;
     button.setAttribute("aria-label", label);
-    if (page==="title" && label==="Seal exchange") {
-      button.className="wallet";button.textContent=presentation.seals+" seals";
+    if (page === "title") {
+      const [key, caption, icon] = presentation.home[index];
+      button.dataset.slot = key;
+      button.textContent = "";
+      const name = document.createElement("span");
+      name.textContent = caption;
+      if (icon) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.src = "living-ink/" + icon + ".png";
+        button.append(image);
+      }
+      button.append(name);
+      button.title = label;
+      if (key === "profile" || key === "relics" || key === "wallet") {
+        button.setAttribute("aria-description", caption);
+      }
     }
+    if (rotate && label === "Resume") button.disabled = true;
+    if (label === "Back") button.classList.add("go-back");
+    const scroll = presentation.scrolls?.[index];
+    if (scroll) {
+      button.className = "scroll-card";
+      button.setAttribute("aria-pressed", String(scroll[2]));
+      button.setAttribute("aria-description", scroll[1]);
+      const caption = document.createElement("small");
+      caption.textContent = scroll[1];
+      button.append(caption);
+    }
+    if (page === "scroll" && label === "Take scroll") button.classList.add("take");
     const card=presentation.cards?.find(row=>row[0]===label);
     if (card) {
       button.className="cache-card";
@@ -281,6 +333,7 @@ function renderMenu() {
       try {
         client.choose(page, label);
         renderMenu();
+        if (!lastMenu) lastFrame = 0;
         persist();
       } catch (error) {showError(error);}
     };
@@ -291,6 +344,8 @@ function renderMenu() {
     menu.scrollTop = 0;
     menu.querySelector("header").scrollTop = 0;
     document.getElementById("heading").focus({preventScroll:true});
+  } else if (priorFocus >= 0) {
+    nav.children[priorFocus]?.focus({preventScroll:true});
   }
 }
 
@@ -303,10 +358,17 @@ function updateViewport() {
 new ResizeObserver(updateViewport).observe(canvas);
 function draw(now) {
   if (!running) return;
-  if (!document.hidden && now-lastFrame >= (lastMenu ? 95 : 1000/60-1.2)) {
-    lastFrame = now;
+  // Carry fractional time forward. A slightly early frame should not halve the refresh rate.
+  const interval = lastMenu ? 80 : 1000 / 60;
+  const elapsed = now - lastFrame;
+  if (!document.hidden && elapsed >= interval - 1) {
+    lastFrame = now - Math.min(interval / 2, Math.max(0, elapsed - interval));
     try {
       const page = client.frame();
+      if (orientation.matches && (page === "game" || page === "overlay")) {
+        rotationPause = true;
+        suspend();
+      }
       document.body.classList.toggle("in-room", page === "game" || page === "overlay");
       const before=document.body.classList.contains("compact-room");
       document.body.classList.toggle("compact-room",page==="game");
@@ -324,7 +386,8 @@ function draw(now) {
 play.onclick = async () => {
   play.disabled = true;
   try {
-    statusLine.textContent = "Loading the game…";
+    if (typeof loadPyodide !== "function") throw new Error("Game runtime missing. Reopen the complete Shroud link.");
+    loadStep(1, "Loading the game…");
     const [database, runtime, archive] = await Promise.all([
       storage(), loadPyodide({indexURL:new URL("runtime/", location.href).href}),
       fetch("game.zip").then(response => {
@@ -334,16 +397,17 @@ play.onclick = async () => {
     ]);
     db = database;
     python = runtime;
-    statusLine.textContent = "Preparing artwork and sound…";
+    loadStep(2, "Preparing artwork and sound…");
     python._api._skip_unwind_fatal_error = true;
     python.canvas.setCanvas2D(canvas);
     await python.loadPackage(["pygame-ce", "sqlite3"]);
     python.unpackArchive(archive, "zip", {extractDir:"/game"});
-    statusLine.textContent = "Opening your local profile…";
+    loadStep(3, "Opening your local profile…");
     await restore();
     python.runPython("import sys; sys.path.insert(0, '/game')");
     client = python.pyimport("client");
     client.start();
+    loading.hidden = true;
     running = true;
     start.hidden = true;
     document.body.classList.add("playing");
@@ -351,6 +415,10 @@ play.onclick = async () => {
     drawRequest = requestAnimationFrame(draw);
   } catch (error) {showError(error);}
 };
+if (location.protocol === "file:") {
+  statusLine.textContent = "Open Shroud Link on your Mac and scan its QR code, or use the hosted game link. This folder is for web hosting.";
+  play.hidden = true;
+}
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   navigator.serviceWorker.register("./sw.js").then(() => navigator.serviceWorker.ready).then(() => {
     offlineReady = true;

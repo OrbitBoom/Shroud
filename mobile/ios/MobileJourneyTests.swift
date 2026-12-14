@@ -18,9 +18,15 @@ final class MobileJourneyTests: XCTestCase {
             return
         }
         trail.tap()
-        let resume = app.buttons["Resume chapter"].firstMatch
-        if resume.exists { resume.tap() }
-        else { app.buttons["Start chapter"].firstMatch.tap() }
+        // WebKit replaces the action list asynchronously. Wait for either legitimate
+        // destination before choosing the branch, including on an existing save.
+        let chapter = app.buttons.matching(NSPredicate(format: "label IN %@",
+            ["Start chapter", "Resume chapter", "Replay chapter"])).firstMatch
+        guard chapter.waitForExistence(timeout: 30) else {
+            XCTFail("Atlas actions: \(app.webViews.firstMatch.buttons.allElementsBoundByIndex.map(\.label))")
+            return
+        }
+        chapter.tap()
         let game = app.descendants(matching: .any).matching(identifier: "Shroud game").firstMatch
         XCTAssertTrue(game.waitForExistence(timeout: 15))
         let controls = game.coordinate(withNormalizedOffset: CGVector(dx: 0.11, dy: 0.74))
