@@ -314,7 +314,7 @@ class PlayerSlots:
                 self.db.execute("INSERT INTO players(id,name,name_key) VALUES(?,?,?)",(key,name,name.casefold()))
                 return key
         except sqlite3.IntegrityError as error:
-            raise ValueError("That name already exists. Choose it from the list.") from error
+            raise ValueError("That name already exists. Use Open profile instead.") from error
 
     def read(self, player_id):
         row = self.db.execute("SELECT * FROM players WHERE id=?", (player_id,)).fetchone()

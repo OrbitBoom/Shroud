@@ -164,7 +164,7 @@ for (const [type, kind] of Object.entries({pointerdown:"down", pointermove:"move
     if (kind === "up") touches.delete(event.pointerId);
   });
 }
-form.onsubmit = event => {event.preventDefault(); nameField.blur(); client.set_name(nameField.value, true);};
+form.onsubmit = event => {event.preventDefault(); nameField.blur(); document.getElementById("name-error").textContent = client.set_name(nameField.value, true);};
 document.getElementById("cancel").onclick = () => {nameField.blur(); client.set_name("", false);};
 
 const atlasView = document.getElementById("atlas");
@@ -374,7 +374,12 @@ function draw(now) {
       document.body.classList.toggle("compact-room",page==="game");
       if (before!==(page==="game")) updateViewport();
       renderMenu();
-      if (page === "name" && form.hidden) {nameField.value = ""; form.hidden = false;}
+      if (page === "name" && form.hidden) {
+        nameField.value = "";
+        form.querySelector("button").textContent = client.game.menu.opening_profile ? "Open profile" : "Create profile";
+        document.getElementById("name-error").textContent = "";
+        form.hidden = false;
+      }
       if (page !== "name") form.hidden = true;
       persist();
       if (page === "closed") {Promise.resolve(saving).then(() => {if (running) location.reload();}); return;}

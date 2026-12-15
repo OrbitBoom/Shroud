@@ -41,6 +41,13 @@ def select(game, label):
     game.menu_input([pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN)])
 
 
+def open_player(game, name):
+    select(game, "Open profile")
+    game.menu.name_input = name
+    select(game, "Continue")
+    assert game.menu.player_name == name
+
+
 def create_player(game, name):
     select(game, "New profile")
     for character in name:
@@ -139,7 +146,7 @@ def test_full_balanced_journey_reopens_on_clearance_and_saves_final_score(deskto
     plan = game.run_state.level_ids
 
     reopened = desktop()
-    select(reopened, "Play as River")
+    open_player(reopened, "River")
     select(reopened, "Continue journey")
     assert reopened.journey.scores() == traits_at_clearance
     assert reopened.world.complete and reopened.run_state.level_ids == plan
@@ -170,7 +177,7 @@ def test_full_balanced_journey_reopens_on_clearance_and_saves_final_score(deskto
     select(reopened, "Back")
     assert reopened.menu.page == "finished"
     final = desktop()
-    select(final, "Play as River")
+    open_player(final, "River")
     assert "Continue journey" not in final.menu.options()
     select(final, "My profile")
     assert final.menu.traits == result["traits"]
@@ -208,7 +215,7 @@ def test_midcombat_save_profile_switch_retry_and_tutorial_isolation(desktop):
     create_player(game, "Bea")
     assert "Continue journey" not in game.menu.options()
     select(game, "Switch profile")
-    select(game, "Play as Pip")
+    open_player(game, "Pip")
     select(game, "My profile")
     assert game.menu.traits == world.journey.scores()
     select(game, "Back")
@@ -227,7 +234,7 @@ def test_midcombat_save_profile_switch_retry_and_tutorial_isolation(desktop):
     game.run(1)
     assert game.menu.page == "retry"
     another = desktop()
-    select(another, "Play as Pip")
+    open_player(another, "Pip")
     select(another, "Continue journey")
     another.run(1)
     assert another.menu.page == "retry"
@@ -618,7 +625,7 @@ def test_three_named_runs_export_from_finish(desktop, tmp_path, monkeypatch):
         if n == 0:
             create_player(game, "Test Player")
         else:
-            select(game, "Play as Test Player")
+            open_player(game, "Test Player")
         select(game, "Play")
         select(game, "Balanced")
         play_map(game.world, ranged=True)
@@ -715,12 +722,13 @@ def test_length_controls_pages_and_resume(desktop):
     for name in ("Al", "Bea", "Cam", "Dew", "Eve", "Fox", "Gil", "Hal", "Ivy"):
         game.slots.create(name)
     game.open_profiles()
-    select(game, "More profiles")
-    assert "Play as Eve" in game.menu.options()
-    select(game, "More profiles")
-    assert [s for s in game.menu.options() if s.startswith("Play as")] == ["Play as Ivy"]
-    select(game, "Previous profiles")
-    select(game, "Play as Eve")
+    assert game.menu.options() == ["Open profile", "New profile", "Quit"]
+    select(game, "Open profile")
+    game.menu.name_input = "Not saved"
+    select(game, "Continue")
+    assert game.menu.page == "name" and game.player_id is None
+    select(game, "Back")
+    open_player(game, "Eve")
     select(game, "Play")
     arrow = lambda k: pygame.event.Event(pygame.KEYDOWN, key=k)
     for _ in range(20):
@@ -737,8 +745,7 @@ def test_length_controls_pages_and_resume(desktop):
     game.save_progress()
     assert game.world.reading.planned_rooms == game.world.run_length == 3
     resumed = desktop()
-    select(resumed, "More profiles")
-    select(resumed, "Play as Eve")
+    open_player(resumed, "Eve")
     select(resumed, "Continue journey")
     assert resumed.world.reading.planned_rooms == resumed.menu.run_length == 3
     assert resumed.world.reading.pressure_until < 0 and resumed.world.reading.pressure_counts == {"offered": 1}

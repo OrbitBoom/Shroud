@@ -1,6 +1,6 @@
 # Shroud
 
-**Play without a terminal.** On the development Mac open **Shroud.app**. For a phone on the same trusted Wi-Fi, open **Shroud Link.app** on the Mac, scan its QR code with the phone camera and keep the window open. Tap **Play Shroud**, then **Play locally**. Turn sideways and choose **Start journey**. Downloaded source and the hosting ZIP require a build or web server. Ask the coordinator for a beta app or a private HTTPS link.
+**Play without a terminal.** On the development Mac open **Shroud.app**. For Mac-powered phone play, open **Shroud Play.app** and scan its private QR code on the same trusted Wi-Fi. Keep the Mac awake for gameplay and audio. This uses a separate save. For the standalone browser preview, open **Shroud Link.app** on the Mac, scan its QR code with the phone camera and keep the window open. Tap **Play Shroud**, then **Play locally**. Turn sideways and choose **Start journey**. Downloaded source and the hosting ZIP require a build or web server. Ask the coordinator for a beta app or a private HTTPS link.
 
 The rules-18 closed beta has a [player guide](docs/BETA_TESTERS.md), [audit and verification](docs/BETA.md) and [build instructions](docs/BETA_DISTRIBUTION.md). No public beta has been published.
 

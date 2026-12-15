@@ -32,6 +32,7 @@ func codeImage(_ text: String) -> NSImage? {
     return NSImage(cgImage: image, size: output.extent.size)
 }
 
+#if !PHONE_PLAY
 final class Preview: ObservableObject {
     @Published var link = ""
     @Published var status = "Connecting to your local network…"
@@ -116,10 +117,13 @@ final class Preview: ObservableObject {
     }
 }
 
+#endif
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
+#if !PHONE_PLAY
 @main
 struct ShroudLink: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
@@ -157,3 +161,4 @@ struct ShroudLink: App {
         }.windowResizability(.contentSize)
     }
 }
+#endif

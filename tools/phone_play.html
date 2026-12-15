@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Shroud">
+<link rel="apple-touch-icon" href="icon.png"><title>Shroud</title>
+<style>
+body{background:#101815;color:#f2e3ca;margin:0;text-align:center;font:18px system-ui;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+main{position:fixed;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:grid;place-items:center}
+canvas{width:min(100%,160dvh);height:auto;max-height:100%;touch-action:none}
+canvas.crop{width:min(100%,210.52dvh)}
+section{position:absolute;inset:0;background:#101815;align-content:center;padding:1em}
+h1{font:36px Georgia;letter-spacing:.2em}button{font:inherit;background:#e8b76a;border:0;padding:14px 24px}
+</style></head><body><main>
+<canvas width="960" height="600" aria-label="Shroud"></canvas>
+<section><h1>SHROUD</h1><p>Connecting to your Mac…</p><button hidden>Reconnect</button></section>
+</main><script>
+const canvas=document.querySelector("canvas"), ctx=canvas.getContext("2d",{alpha:false});
+const cover=document.querySelector("section"), message=document.querySelector("p"), retry=document.querySelector("button");
+const portrait=matchMedia("(orientation:portrait)");
+const fingers=new Set();
+let pending=[], active=false, crop=false;
+function pause(){
+  fingers.clear(); pending=[["pause",0,0,0]];
+}
+function state(){
+  if(document.hidden || portrait.matches){
+    pause(); cover.hidden=false; retry.hidden=true;
+    message.textContent="Turn your phone sideways to play.";
+  }else if(!active) run();
+}
+document.addEventListener("visibilitychange",state);
+portrait.addEventListener("change",state);
+window.addEventListener("pageshow",state);
+canvas.oncontextmenu=e=>e.preventDefault();
+for(const kind of ["down","move","up","cancel"]) canvas.addEventListener("pointer"+kind,e=>{
+  e.preventDefault();
+  if(kind==="down"){canvas.setPointerCapture(e.pointerId);fingers.add(e.pointerId)}
+  if(!fingers.has(e.pointerId))return;
+  if(kind==="cancel" || pending.length>=60){pause();return}
+  const box=canvas.getBoundingClientRect(), clamp=x=>Math.min(1,Math.max(0,x));
+  const x=clamp((e.clientX-box.left)/box.width), y=clamp((e.clientY-box.top)/box.height);
+  if(kind==="up") fingers.delete(e.pointerId);
+  const last=pending.at(-1);
+  if(kind==="move" && last?.[0]==="move" && last[1]===e.pointerId)pending.pop();
+  pending.push([kind,e.pointerId,x,crop ? .16+.76*y : y]);
+});
+async function run(){
+  if(active)return;
+  active=true;retry.hidden=true;
+  try{
+    while(!document.hidden && !portrait.matches){
+      const response=await fetch(location.pathname,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(pending.splice(0)), signal:AbortSignal.timeout(5000)});
+      if(!response.ok)throw Error();
+      const bytes=await response.blob();
+      let img,url;
+      try{
+        if(window.createImageBitmap) img=await createImageBitmap(bytes);
+        else {
+          url=URL.createObjectURL(bytes);
+          img=new Image(); img.src=url; await img.decode();
+        }
+        if(document.hidden || portrait.matches)break;
+        crop=response.headers.get("X-Crop")==="1";
+        canvas.classList.toggle("crop",crop);
+        if(canvas.width!==img.width || canvas.height!==img.height){
+          canvas.width=img.width;canvas.height=img.height;
+        }
+        ctx.drawImage(img,0,0); cover.hidden=true;
+      }finally{if(url)URL.revokeObjectURL(url);else img?.close()}
+    }
+  }catch{
+    pause(); cover.hidden=false; retry.hidden=false;
+    message.textContent="Open Shroud Play on your Mac and check your Wi-Fi.";
+  }finally{active=false}
+}
+retry.onclick=run;
+state();
+</script></body></html>

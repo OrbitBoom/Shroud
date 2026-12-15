@@ -12,7 +12,7 @@ from shroud.journey import JOURNEY_RULES, RoomReading
 from shroud.level import Room
 from shroud.player import InputFrame
 from shroud.save_slots import PlayerSlots, SaveConflict
-from test_journeys import create_player, desktop, play_map, select
+from test_journeys import open_player, create_player, desktop, play_map, select
 from tools.prepare_playtest import examples, observations
 
 
@@ -34,7 +34,7 @@ def test_chapter_unlocks_from_play_and_survives_return(desktop, tmp_path, monkey
     assert game.menu.page == "finished" and game.menu.result["chapter"] == 1
     assert game.slots.wardrobe(game.player_id)[:2] == (8, 3)
     reopened = desktop()
-    select(reopened, "Play as Lantern")
+    open_player(reopened, "Lantern")
     select(reopened, "Lantern trail")
     assert reopened.menu.trail_selection == 2
     select(reopened, "Start chapter")
@@ -78,7 +78,7 @@ def test_guided_retry_restores_pace_without_rewriting_entry(desktop):
     assert world.difficulty == "gentle" and world.reading.entry_pace == "balanced"
     assert game.save_progress()
     new = desktop()
-    select(new, "Play as Moth")
+    open_player(new, "Moth")
     select(new, "Continue journey")
     assert new.world.reading.entry_pace == "balanced"
     assert new.world.difficulty == new.world.reading.pace == "gentle"

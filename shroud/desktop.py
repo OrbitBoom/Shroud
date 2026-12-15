@@ -9,8 +9,12 @@ class Desktop:
         info=pygame.display.Info()
         scale=min(1., max(.5,min((info.current_w-80)/1280,(info.current_h-100)/800)))
         self.windowed=(round(1280*scale),round(800*scale))
+        self.browser = sys.platform == "emscripten"
+        if self.browser:
+            # CSS determines phone layout. Bound software pixel work independently of Retina scale.
+            self.windowed = (768, 480)
         self.fullscreen=False
-        self.window=pygame.display.set_mode(self.windowed,pygame.RESIZABLE)
+        self.window=pygame.display.set_mode(self.windowed,0 if self.browser else pygame.RESIZABLE)
         # An implicit format can inherit the window's alpha mask on macOS.
         # Use opaque RGB so the scaled frame fills the destination alpha before text is blended.
         self.canvas=pygame.Surface((1280,800),depth=32)
@@ -41,7 +45,7 @@ class Desktop:
     def events(self,events):
         result=[]
         for event in events:
-            if event.type==pygame.VIDEORESIZE and not self.fullscreen:
+            if event.type==pygame.VIDEORESIZE and not self.fullscreen and not self.browser:
                 self.windowed=(max(960,event.w),max(600,event.h))
                 self.window=pygame.display.set_mode(self.windowed,pygame.RESIZABLE)
                 self.layout()
@@ -60,6 +64,9 @@ class Desktop:
     def present(self):
         if self.viewport.size == self.canvas.get_size():
             self.window.blit(self.canvas, self.viewport)
+        elif (self.browser and self.window.get_masks() == self.canvas.get_masks()
+              and self.viewport.size == self.window.get_size()):
+            pygame.transform.scale(self.canvas, self.viewport.size, self.window)
         else:
             self.window.fill(UI.INK)
             scale = pygame.transform.scale if sys.platform == "emscripten" else pygame.transform.smoothscale

@@ -5,7 +5,7 @@ import pygame
 
 from shroud import ink
 from shroud.atlas import Atlas, stage_status
-from test_journeys import desktop, create_player, select
+from test_journeys import open_player, desktop, create_player, select
 
 
 def test_art_is_local_and_atlas_pins_use_one_world():
@@ -38,7 +38,7 @@ def test_legacy_medal_and_stage_practice_leave_checkpoint_untouched(desktop):
     )
     game.slots.db.commit()
     game = desktop()
-    select(game, "Play as Atlas")
+    open_player(game, "Atlas")
     select(game, "Lantern trail")
     assert stage_status(game.menu, 1, 2) == "Cleared"
     select(game, "Stage 2")
@@ -173,7 +173,7 @@ def test_old_chapter_save_keeps_original_encounter():
 
 def test_six_chapter_campaign_plays_through_all_guardians(desktop):
     from shroud.campaign import CHAPTERS
-    from test_journeys import play_map
+    from test_journeys import open_player, play_map
 
     g = desktop()
     create_player(g, "Journey")

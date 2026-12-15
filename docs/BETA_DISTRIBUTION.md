@@ -2,6 +2,12 @@
 
 Start from the accepted commit on `feature/living-ink`, using a clean checkout and an empty `data/playtest-service.json` (both values are empty strings). The builders include an allowlist of game inputs. No public upload, App Store upload or paid service is part of a build. Research builds are separate. Use [the operator guide](PILOT.md). See [the audit](BETA.md) before sending invitations.
 
+## Mac-powered phone play
+
+On Apple Silicon with Xcode and the Mac packaging environment below, run `python -m tools.package_phone_play`. Open `build/phone-play/Shroud Play.app`, allow local network access if prompted and scan the QR in landscape on a phone connected to that private network. Keep the Mac awake. Safari can bookmark the page with Share → Add to Home Screen where available. Rescan if the Mac address changes. This local build is ad hoc signed for testing.
+
+This is a single-player remote display. The Mac runs Python, draws frames and plays audio. Safari sends touches and decodes JPEGs. Network latency and Mac load affect play. No offline mode or pilot enrollment is provided here. The dedicated save lives at `~/.shroud/phone-play.sqlite3`. The HTTP link on port 8168 is unencrypted and reusable. Keep it private, use trusted Wi-Fi only and quit the app to stop serving. Avoid guest networks, port forwarding and simultaneous clients.
+
 ## Same-Wi-Fi preview for the owner
 
 Build the ordinary hosting ZIP below, then run `python3 -m tools.package_link` on Apple Silicon with Xcode command-line tools. Double-click `build/phone/Shroud Link.app`. Allow local network access if prompted. Both devices need the same trusted LAN with direct peer traffic enabled. Scan the QR on the iPhone and use Safari. Allow about a minute for the first launch. Never reload during a save. Closing the window stops sharing. Reopen after a network change. No cable or developer account is needed.

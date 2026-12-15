@@ -256,7 +256,9 @@ def test_menu_to_room_upload_resume_and_withdrawal(slots, monkeypatch):
         def select(label):
             game.menu.focus = game.menu.options().index(label)
             game.menu_input([pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN)])
-        select("Play as Local")
+        select("Open profile")
+        game.menu.name_input = "local"
+        select("Continue")
         select("Settings")
         select("Music   75%")
         assert slots.preference(0, "music", 0) == 100

@@ -39,8 +39,12 @@ def start():
     names = slots.names()
     first_visit = not names
     last_id = slots.preference(0, "last_mobile_player", 0)
-    player = last_id if last_id in dict(names) else names[0][0] if names else slots.create("Ninja")
-    game.select_profile(player)
+    if first_visit:
+        game.select_profile(slots.create("Ninja"))
+    elif last_id in dict(names):
+        game.select_profile(last_id)
+    elif len(names) == 1 and not last_id:
+        game.select_profile(names[0][0])
     if first_visit:
         game.menu.page = "study_invite" if game.menu.study_available else "onboarding"
     game.touch.visible = bool(window.matchMedia("(pointer:coarse)").matches)
@@ -73,7 +77,9 @@ def touch(kind, finger, x, y):
 def set_name(name, submit):
     game.menu.name_input = name[:24]
     game.menu.focus = 0
-    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN if submit else pygame.K_ESCAPE))
+    game.menu_input([pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN if submit else pygame.K_ESCAPE)])
+    slots.set_preference(0, "last_mobile_player", game.player_id or -1)
+    return game.menu.message
 
 
 def suspend():
@@ -201,7 +207,7 @@ def menu_view():
     elif page == "settings":
         title, detail = "Settings", "Sound, touch, accessibility and local privacy."
     elif page == "profiles":
-        title, detail = "Local profiles", "Choose who is playing on this device."
+        title, detail = "Local play", "Use your saved name or create a profile on this device."
     elif page == "controls":
         title = "Controls"
         detail = ("Move with the round stick. Tap Slash or Throw to attack, or drag from the button to aim. "
@@ -228,6 +234,8 @@ def menu_view():
         if goal:
             detail += "\n" + goal
     trail = []
+    if page == "profiles":
+        actions = [a for a in actions if a != "Quit"]
     if page == "trail":
         actions = [action for action in actions if action not in ("Next", "Previous")]
         for n, (name, _) in enumerate(CHAPTERS, 1):
@@ -269,5 +277,7 @@ def choose(page, label):
     elif label in menu.options():
         menu.focus = menu.options().index(label)
         game.menu_input([pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN)])
+        if menu.page == "profiles":
+            slots.set_preference(0, "last_mobile_player", -1)
         if game.player_id is not None and slots.preference(0, "last_mobile_player", 0) != game.player_id:
             slots.set_preference(0, "last_mobile_player", game.player_id)

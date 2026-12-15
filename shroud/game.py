@@ -677,6 +677,12 @@ class Sandbox:
         for enemy in self.enemies:
             if not enemy.alive and not enemy.respawn:
                 continue
+            if (enemy.activation_range and not enemy.boss and not enemy.respawn
+                    and enemy.state == EnemyState.IDLE and enemy.flash <= 0
+                    and enemy.position.distance_squared_to(self.player.position) > enemy.activation_range**2):
+                enemy.timer = enemy.alert_delay
+                enemy.retreating = False
+                continue
             can_attack = self.player.alive and self.rewards.active != "smoke_veil" and self.room.rules.visible_enemy(self.player.position, enemy.position)
             if enemy.activation_range and enemy.position.distance_squared_to(self.player.position) > enemy.activation_range**2:
                 # A committed area attack persists even if the player moves away.
@@ -997,9 +1003,9 @@ class Game:
         return True
 
     def open_profiles(self):
-        self.menu.players = self.slots.names()
+        self.menu.has_profiles = bool(self.slots.names())
         self.menu.page = "profiles"
-        self.menu.profile_page = self.menu.focus = 0
+        self.menu.focus = 0
         self.menu.message = ""
 
     def select_profile(self, player_id):
@@ -1269,15 +1275,18 @@ class Game:
             self.menu.prefs["haptics"]=not self.menu.prefs["haptics"]
             if self.slots:
                 self.slots.set_preference(0,"haptics",self.menu.prefs["haptics"])
-        elif page == "profiles" and result and result.startswith("Play as "):
-            name = result[len("Play as "):]
+        elif page == "name" and result == "Continue":
+            name = self.menu.name_input.strip().casefold()
             try:
-                self.select_profile(next(key for key, label in self.menu.players if label == name))
+                key = next((k for k, n in self.slots.names() if n.casefold() == name), None)
+                if key is None:
+                    raise ValueError("Check your local profile name.")
+                self.select_profile(key)
+                pygame.key.stop_text_input()
             except (ValueError, KeyError, IndexError, sqlite3.Error) as error:
-                self.menu.message = f"Could not open this profile. {error}"
-        elif result in ("More profiles", "Previous profiles"):
-            self.menu.profile_page += 1 if result == "More profiles" else -1
-        elif result == "New profile":
+                self.menu.message = str(error)
+        elif result in ("Open profile", "New profile"):
+            self.menu.opening_profile = result == "Open profile"
             self.menu.page, self.menu.name_input, self.menu.message = "name", "", ""
             pygame.key.start_text_input()
         elif result == "Create profile":

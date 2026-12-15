@@ -61,8 +61,7 @@ class Menu:
         self.difficulty = 'balanced'
         self.run_length = RUN_LENGTH
         self.player_name = self.name_input = self.message = ""
-        self.players = []
-        self.profile_page = 0
+        self.has_profiles = self.opening_profile = False
         self.profile_reasons = {}
         self.room_changes = {}
         self.evidence = {}
@@ -114,6 +113,15 @@ class Menu:
         return "Sound on" if self.sound_enabled else "Sound off"
 
     def options(self):
+        actions = self.local_options()
+        if getattr(self, "streaming", False):
+            # A paired screen controls a single dedicated game, never Mac accounts or exports.
+            return [a for a in actions if a not in {"Switch profile", "Save and switch profile",
+                    "Export playtest data", "Privacy and saves", "Toggle fullscreen", "Quit",
+                    "Discard changes and switch"}]
+        return actions
+
+    def local_options(self):
         if self.save_failed and self.page in ("pause","finished","complete","retry"):
             return ["Retry save", "Discard changes and switch"] if not self.save_conflict else ["Discard changes and switch"]
         if self.page=="onboarding":
@@ -135,10 +143,9 @@ class Menu:
         if self.page in relic_menu.PAGES:
             return relic_menu.options(self)
         if self.page == "profiles":
-            start = self.profile_page * 4
-            names = ["Play as " + name for _, name in self.players[start:start + 4]]
-            pages = (["Previous profiles"] if start else []) + (["More profiles"] if start + 4 < len(self.players) else [])
-            return names + pages + ["New profile", "Quit"]
+            return (["Open profile"] if self.has_profiles else []) + ["New profile", "Quit"]
+        if self.page == "name":
+            return ["Continue" if self.opening_profile else "Create profile", "Back"]
         if self.page == "title" and self.player_name:
             start = ["Continue journey", "Lantern trail", "New journey"] if self.has_save else ["Start journey", "Lantern trail", "Play"]
             return start + ([] if self.has_save else ["Pace  ·  " + self.trail_pace]) + ["My profile", "Tutorial", "Wardrobe", "Relic caches", "Settings"] + (["Last result"] if self.last_result else []) + ["Controls", "Switch profile", "Quit","Seal exchange"]
@@ -190,15 +197,7 @@ class Menu:
         if self.page=="onboarding":
             return [pygame.Rect(72+i*251,550,234,58) for i in range(len(options))]
         if self.page=="profiles":
-            boxes=[]
-            for i,label in enumerate(options):
-                if label.startswith("Play as "):
-                    boxes.append(pygame.Rect(72+i%2*265,373+i//2*67,249,54))
-                elif label in ("Previous profiles","More profiles"):
-                    boxes.append(pygame.Rect(72+(155 if label=="More profiles" else 0),511,145,46))
-                else:
-                    boxes.append(pygame.Rect(72 if label=="New profile" else 343,594 if self.players else 393,250,55))
-            return boxes
+            return [pygame.Rect(72,392+i*69,320,55) for i in range(len(options))]
         if self.page == "controls":
             return [pygame.Rect(440, 534+i*51, 400, 44) for i in range(len(options))]
         if self.page in ("sharing", "study_invite"):
@@ -227,14 +226,13 @@ class Menu:
         surface.blit(art("crest",(44,44)),(64,60))
         text(surface,"PLAY LOCALLY",(120,73),19,COLORS["gold"])
         surface.blit(art("wordmark",(530,133)),(65,119))
-        text(surface,"Welcome to the trail." if self.page=="onboarding" else "Choose your wanderer." if self.players else "Your first journey starts here.",(71,260),34,PAPER,True)
+        text(surface,"Welcome to the trail." if self.page=="onboarding" else "Choose your wanderer." if self.has_profiles else "Your first journey starts here.",(71,260),34,PAPER,True)
         text(surface,"Progress stays on this device. No account required.",(72,310),23,PAPER)
         if self.page=="onboarding":
             text(surface,"Each chapter has three shrines. Clear a patrol, choose a scroll and find the exit.",(72,387),24,PAPER)
             text(surface,"Practice teaches movement, both weapons, the dash and deflection.",(72,429),23,PAPER)
         for i,(label,rect) in enumerate(zip(self.options(),self.rects())):
-            caption=label[8:] if label.startswith("Play as ") else label
-            button(surface,caption,rect,i==self.focus or rect.collidepoint(self.pointer),primary=label=="New profile" and not self.players)
+            button(surface,label,rect,i==self.focus or rect.collidepoint(self.pointer),primary=i==0)
         if self.message:
             text(surface,self.message,(70,730),20,COLORS["gold"])
     def privacy_lines(self):
@@ -306,7 +304,7 @@ class Menu:
             surface.blit(shade((1280,800),215,185),(0,0))
         pygame.draw.line(surface, RED, (600, 112), (680, 112), 3)
         titles={'profile':'Wanderer’s Journal','evidence':'Evidence and history','privacy':'Privacy and saves','erase':'Delete this local profile?', 'research_ids':'Research deletion IDs','consent':'Adult playtest pilot','controls_setup':'Touch controls', 'accessibility':'Accessibility', 'stage_done':'Practice complete', 'title':'Shroud', 'difficulty':'Start a journey', 'pause':'Paused',
-                'profiles':'Shroud', 'name':'New profile', 'replace':'Start a new journey?',
+                'profiles':'Shroud', 'name':'Open profile' if self.opening_profile else 'New profile', 'replace':'Start a new journey?',
                 'trail':'Lantern trail', 'replace_trail':'Replace saved journey?', 'wardrobe':'Wardrobe', 'settings':'Settings', 'sharing':'Playtest sharing', 'study_invite':'Join the playtest?',
                 'replace_layout':'Start on the selected map?',
                'last_result':'Your last journey',
@@ -315,8 +313,8 @@ class Menu:
                 'complete':'Path cleared', 'finished':'Journey complete', 'retry':'Back to the shadows'}
         text(surface,titles[self.page],(640,175),48,serif=True,center=True)
         subtitle={'trained':'Choose Play when you’re ready for your first journey.', 'title':self.player_name or 'A ninja’s journey', 'difficulty':'Set the number of maps, then choose a pace to begin.',
-                  'profiles':'Choose a profile on this device.' if self.players else 'Create a profile to start your journey.',
-                  'name':'Enter the name you want to play under.',
+                  'profiles':'Choose a profile on this device.' if self.has_profiles else 'Create a profile to start your journey.',
+                  'name':'Enter your saved name on this device.' if self.opening_profile else 'Enter the name you want to play under.',
                   'replace':'Starting again replaces your current saved journey.', 'replace_trail': self.save_location,
                   'replace_layout':'This replaces your current journey and starts the selected layout.',
                   'pause':DIFFICULTIES[self.difficulty][0], 'restart':'Your upgrades and progress in this level will reset.',
@@ -415,9 +413,6 @@ class Menu:
                          "Tap Dash to dodge. Hold it to sprint.", "Use  Open a chest    ·    Burst  Activate a stored power",
                          "Map  View the route    ·    Pause  Open the menu"]
             for i,line in enumerate(lines): text(surface,line,(640,285+i*36),22,center=True)
-        if self.page == "profiles" and len(self.players) > 4:
-            pages = (len(self.players) + 3) // 4
-            text(surface, f"{self.profile_page + 1}   /   {pages}", (640, 504), 19, MUTED, center=True)
         if self.page == "difficulty":
             for label, rect in zip(("−", "+"), self.length_buttons()):
                 button(surface, label, rect, rect.collidepoint(self.pointer))
@@ -447,11 +442,7 @@ class Menu:
             old = self.highlight.get((self.page,i),target)
             amount = target if self.reduced_motion else old+(target-old)*blend
             self.highlight[self.page,i] = amount
-            if self.page == "profiles" and label.startswith("Play as "):
-                button(surface, label[8:], rect, amount)
-                pygame.draw.rect(surface, SAGE if target else (93, 107, 91), (rect.x, rect.y+9, 3, rect.h-18))
-            else:
-                button(surface,label,rect,amount)
+            button(surface,label,rect,amount)
         if self.message:
             text(surface, self.message, (640,714),19,(245,164,135),center=True)
         if not self.touch_used:

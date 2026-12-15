@@ -344,8 +344,13 @@ class Renderer:
         if debug:
             draw_debug(self.scene, world, self.small, fps, self.camera)
         view = self.camera.display_view
-        pygame.transform.scale(self.world_layer, view.size, self.zoomed_layer)
-        screen.blit(self.zoomed_layer, Vector2(view.topleft) + Vector2(offset))
+        if (not world.shake and screen.get_masks() == self.world_layer.get_masks()
+                and screen.get_rect().contains(view)):
+            # Scale straight into the final RGB surface, avoiding a full viewport copy.
+            pygame.transform.scale(self.world_layer, view.size, screen.subsurface(view))
+        else:
+            pygame.transform.scale(self.world_layer, view.size, self.zoomed_layer)
+            screen.blit(self.zoomed_layer, Vector2(view.topleft) + Vector2(offset))
         self._hud(screen, world)
         if world.complete:
             self._completion(screen, world)
