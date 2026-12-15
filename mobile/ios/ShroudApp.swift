@@ -1,4 +1,5 @@
 import UIKit
+import SwiftUI
 import WebKit
 import UniformTypeIdentifiers
 
@@ -14,16 +15,29 @@ final class ShroudApp: UIResponder, UIApplicationDelegate {
 
 final class GameScene: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    private let story = Story()
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = GameScreen()
+        story.classic = { [weak window] in window?.rootViewController = GameScreen() }
+        if ProcessInfo.processInfo.arguments.contains("-classic") {
+            window.rootViewController = GameScreen()
+        } else {
+            window.rootViewController = UIHostingController(rootView: StoryView(book:story))
+        }
         self.window = window
         window.makeKeyAndVisible()
     }
 
+    #if targetEnvironment(simulator)
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        story.runBenchmarkIfRequested()
+    }
+    #endif
+
     func sceneWillResignActive(_ scene: UIScene) {
+        story.pause()
         (window?.rootViewController as? GameScreen)?.suspend()
     }
 }

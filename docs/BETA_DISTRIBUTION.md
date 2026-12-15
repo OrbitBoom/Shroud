@@ -54,6 +54,13 @@ For Windows acceptance, extract on a clean x64 Windows machine, launch with no i
 
 ## Your physical iPhone
 
+**Build 4** launches an offline SpriteKit Story campaign. No Mac, server, web account or connection is needed during play. The asset and level folders are bundled directly. Still build the ordinary mobile directory once before opening the project so the opt-in Classic mode is available. The existing installation can keep Classic saves when updated in place using the same identifier and signing team. Never uninstall a copy containing a wanted local save. Avoid switching identifiers if preserving existing saves matters.
+
+For a GUI-only run with those resources already built, open **mobile/ios/Shroud.xcodeproj**. Select the **Shroud** scheme and your iPhone. Use **Product → Scheme → Edit Scheme → Run → Info → Build Configuration → Release** for timing comparisons. After the signing steps below, press Run, stop the debug session and tap the Home Screen icon. Test with the Mac asleep. If your development profile expires, sign and install again. A TestFlight invitation is the intended route for other testers.
+
+On the device, turn on the frame display in Settings. Check a first run, a busy fight in Shroud at Dawn, changing apps and resuming, and a second pass after 15 minutes of play. Record model, OS, Low Power Mode, heat, FPS and intervals over 25 ms. These counts measure SpriteKit updates. Use Instruments to verify presentation and frame pacing. A steady 60 FPS remains a device acceptance target.
+
+
 1. Install Xcode with support for your phone’s iOS version. Connect and unlock the phone, trust the Mac and pair it in **Window → Devices and Simulators**. Enable **Settings → Privacy & Security → Developer Mode** when prompted and restart the phone. [Apple device workflow](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices), [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)
 2. Add your Apple account under **Xcode → Settings → Accounts**. Select the Shroud **app** target, enable automatic signing and select your own team. Use a unique bundle identifier you control. A Personal Team can be used for personal development subject to Apple’s provisioning limits. TestFlight uses an enrolled developer team.
 3. If several phones have been paired to this Mac, check the **exact name** first. Run `python3 tools/ios_device.py --device-name "Your phone name" --check-device`. This reads the local Xcode inventory and makes no account or device change. No match or duplicate names halt name selection. The build command also accepts --device-name in place of --device. Never select a different device just because it has the active tunnel.

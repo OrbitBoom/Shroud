@@ -4,6 +4,22 @@
 
 The starting point was feature/living-ink at 60c624a, its [implementation report](LIVING_INK.md), the original project vision and the [Living Ink Figma page](https://www.figma.com/design/vxaj5pPOizbShBiFHf5U6j/Untitled?node-id=78-179). The starting code passed 704 tests. Direct inspection still found missing cache pictures on a small phone, the same Warden footer on different bosses, a gate hiding the player, difficult-to-see damage geometry and larger frame intervals in a late fight than the original opening-room benchmark suggested.
 
+## Native Story on iPhone · build 4 · 15 December 2026
+
+The iOS app starts locally in SwiftUI and SpriteKit. Story rules 1 reuse the original campaign order, authored floors, spawns, exits and local media. The movement, encounters, bosses, boosts, story and shrine checkpoints are independent of Python rules 18. Original slot saves, study participation, ratings, detailed tile interactions, wardrobe and relic economy remain in Classic. Do not pool Story results with Classic. There is no Story telemetry. Classic can be opened from Settings. The Mac-powered preview is unnecessary.
+
+Release simulator measurement on iPhone 17e, iOS 27.2, on the development Mac. Guide and auto-slash ran the final map from spawn through the Warden to victory on Gentle with no boost. The initial pass recorded 1,574 update intervals in 27.88 s (56.45 per second, 27 over 25 ms). After preloading textures and moving audio work to a serial queue, the run recorded 1,609 intervals in 27.10 s (59.37 per second, median and p95 16.67 ms, ten over 25 ms). A repeat including screenshot captures yielded 1,608 in 27.06 s (59.43 per second, 13 over 25 ms). SpriteKit logged a skipped drawable in the repeat. Host load varied. These are short update-loop timings and exclude loading. Physical iPhone display pacing, battery, thermal performance and player difficulty remain unverified. An intermediate benchmark launched before scene activation and paused on startup. It produced no usable measurement. The simulator benchmark now starts at activation.
+
+The first preloading implementation could leave a paused display beneath live controls. The final build waits for textures before presenting an SKView, synchronizes the view and scene pause flags, and checks a nonzero meter in the UI test. That test passed through relaunch. The final display path completed the same finale with 1,599 intervals over 27.12 s, averaging 58.95 updates per second, p95 16.67 ms and 13 over 25 ms. None of these simulator results establishes sustained 60 FPS on an iPhone.
+
+Reproduce using the [iPhone build steps](BETA_DISTRIBUTION.md#your-physical-iphone). Run the Shroud scheme’s MobileJourneyTests/testNativeStory on an iPhone simulator to check first launch, instructions, path, pause, Guide, boost, second room and a process restart. To measure the last map, launch the installed Release simulator build with the arguments below. The benchmark uses an isolated test suite, never signs into a service, and prints STORY BENCHMARK on completion. The non-UI checks compile with the macOS Swift toolchain and test all 18 maps with assists, manual first combat, dodge immunity and the Warden’s ring.
+
+```sh
+xcrun simctl launch --console --terminate-running-process booted io.orbitboom.shroud.playtest -story-test -story-benchmark -trail1.meter YES
+xcrun swiftc -O mobile/ios/Trail.swift tests/TrailChecks.swift -o /tmp/shroud-trail-checks
+/tmp/shroud-trail-checks
+```
+
 ## Rules 18 owner build · 14 December 2026
 
 The pre-polish checkpoint is `0a124cb` on feature/living-ink. Beta 0.3.0b3 changes the first journey, phone controls and pressure accounting. The earlier audit and benchmark series below document the rules 17 baseline.

@@ -39,11 +39,11 @@ def commands(team, device, bundle, output):
         raise ValueError("Enter your ten-character team ID and a registered reverse-domain bundle ID.")
     return [
         ["xcodebuild", "-project", str(ROOT/"mobile/ios/Shroud.xcodeproj"), "-scheme", "Shroud",
-         "-configuration", "Debug", "-destination", f"id={device}", "-derivedDataPath", str(output),
+         "-configuration", "Release", "-destination", f"id={device}", "-derivedDataPath", str(output),
          "-allowProvisioningUpdates", "-allowProvisioningDeviceRegistration", "CODE_SIGN_STYLE=Automatic",
          "DEVELOPMENT_TEAM="+team, "PRODUCT_BUNDLE_IDENTIFIER="+bundle, "build"],
         ["xcrun", "devicectl", "device", "install", "app", "--device", device,
-         str(output/"Build/Products/Debug-iphoneos/Shroud.app")],
+         str(output/"Build/Products/Release-iphoneos/Shroud.app")],
         ["xcrun", "devicectl", "device", "process", "launch", "--device", device, bundle],
     ]
 

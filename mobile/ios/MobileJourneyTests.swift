@@ -1,9 +1,53 @@
 import XCTest
 
 final class MobileJourneyTests: XCTestCase {
+    func testNativeStory() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-story-test", "-trail1.assist", "YES", "-trail1.meter", "YES", "-trail1.pace", "0"]
+        app.launch()
+        func tap(_ name: String) {
+            let button = app.buttons[name].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout:12), name)
+            button.tap()
+        }
+        func capture(_ name: String) {
+            Thread.sleep(forTimeInterval:0.45)
+            let image = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+            image.name = name
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        tap("How to play")
+        capture("Help")
+        tap("Back")
+        tap("Your path")
+        capture("Route")
+        tap("Home")
+        tap("Start journey")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'FPS' AND NOT label BEGINSWITH '0 '")).firstMatch.waitForExistence(timeout:12))
+        tap("Pause")
+        tap("Resume")
+        tap("Guide")
+        capture("Movement")
+        XCTAssertTrue(app.staticTexts["Shrine lit"].waitForExistence(timeout:35))
+        capture("Reward")
+        tap("Swift dash")
+        tap("Pause")
+        tap("Home")
+        XCTAssertTrue(app.buttons["Continue journey"].waitForExistence(timeout:5))
+        app.terminate()
+        app.launchArguments += ["-resume-test"]
+        app.launch()
+        tap("Continue journey")
+        tap("Pause")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS[c] 'Pilgrim'")).firstMatch.exists)
+    }
+
     func testChapterOpensAndSurvivesRelaunch() {
         let app = XCUIApplication()
         XCUIDevice.shared.orientation = .landscapeLeft
+        app.launchArguments = ["-classic"]
         app.launch()
         let play = app.buttons["Play Shroud"].firstMatch
         XCTAssertTrue(play.waitForExistence(timeout: 15))

@@ -218,6 +218,7 @@ def test_signed_workflow_uses_one_device_without_upload(tmp_path):
     from tools.ios_device import commands
     steps=commands("ABCDEFGHIJ","PHONE","io.test.shroud",tmp_path)
     assert "id=PHONE" in steps[0] and "CODE_SIGN_STYLE=Automatic" in steps[0]
+    assert "Release" in steps[0] and "Release-iphoneos" in steps[1][-1]
     assert steps[1][4:6]==["app","--device"] and steps[2][-1]=="io.test.shroud"
     with pytest.raises(ValueError):commands("", "PHONE","io.test.shroud",tmp_path)
 

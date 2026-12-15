@@ -1,5 +1,19 @@
 # Play Shroud
 
+**iPhone app · Story**
+
+Open Shroud and turn the phone sideways. Once installed, it works with the Mac switched off and in airplane mode. Choose **Start journey**. Carry a flame through six chapters of three levels each. Clear every guard, then follow the gold sparks to the lantern. Each lit shrine saves your place. **Your path** shows completed, current and locked levels. You can replay any lit shrine.
+
+- Drag the round pad to move. Tap **Guide** to follow the sparks automatically. Drag to take over. Tap **Slash** up close or **Throw** from farther away. Both aim for you.
+- Move out of outlined areas or tap **Dash** before the attack lands. Hearts show how many hits you have left. Pause to read Help at any time.
+- In **Settings**, try Gentle pace, auto-slash, reduced motion or switching the movement pad to your right hand. Automatic movement and auto-slash together can complete much of a level for you.
+- A boost applies to the next level within this chapter. Leaving mid-level restarts that level. Previous shrines stay lit.
+- Tell us where you first got lost. If movement stutters, enable the FPS display in Settings and report the level, phone model, frame rate and late count. No performance data is uploaded.
+
+**Classic, desktop and browser**
+
+For the previous iOS version’s profiles, atlas, study features and rewards on the same installation, choose **Settings → Classic game and original saves**. Quit and reopen to return to Story. Their saves are separate. The guide below describes Classic.
+
 **First session** · Allow about 15 minutes. Play on your own device and stop whenever you want. Ordinary play works offline after installation. There are no purchases. Choose **Play locally**. Only adults invited to a separate research pilot will see an optional offer to share summaries. You get the same game either way.
 
 | Your copy | How to start |

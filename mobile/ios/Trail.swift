@@ -1,0 +1,301 @@
+import Foundation
+
+// Native story rules 1. Coordinates are level tiles with y increasing south.
+struct Point: Equatable {
+    var x: Double, y: Double
+    static let zero = Point(x: 0, y: 0)
+    static func + (a: Self, b: Self) -> Self { Self(x: a.x+b.x, y: a.y+b.y) }
+    static func - (a: Self, b: Self) -> Self { Self(x: a.x-b.x, y: a.y-b.y) }
+    static func * (a: Self, b: Double) -> Self { Self(x: a.x*b, y: a.y*b) }
+    var length: Double { hypot(x,y) }
+    var unit: Self { length > 0.001 ? self * (1/length) : .zero }
+}
+
+struct TrailMap: Decodable {
+    struct Floor: Decodable {
+        let x,y,w,h: Int
+        init(from decoder: Decoder) throws {
+            var row = try decoder.unkeyedContainer()
+            _ = try row.decode(String.self)
+            x = try row.decode(Int.self)
+            y = try row.decode(Int.self)
+            w = try row.decode(Int.self)
+            h = try row.decode(Int.self)
+        }
+    }
+    struct Spawn: Decodable {
+        let point: Point
+        init(from decoder: Decoder) throws {
+            var row = try decoder.unkeyedContainer()
+            _ = try row.decode(String.self)
+            _ = try row.decode(String.self)
+            point = Point(x: try row.decode(Double.self), y: try row.decode(Double.self))
+        }
+    }
+    let name: String
+    let spawn, exit: [Double]
+    let floors: [Floor]
+    let enemies: [Spawn]
+    static let stages = ["training_01","temple_01","temple_02","rooftop_01","rooftop_02","rooftop_03",
+                         "misty_01","misty_02","misty_03","autumn_02","autumn_03","autumn_04",
+                         "snow_01","snow_02","snow_04","temple_04","final_01","final_02"]
+    static func load(_ folder: URL) throws -> [TrailMap] {
+        try stages.map { try JSONDecoder().decode(Self.self, from: Data(contentsOf: folder.appendingPathComponent($0+".json"))) }
+    }
+}
+
+final class Trail {
+    enum Role: String {
+        case target, sword, ranged, heavy, guardian, duelist, keeper, warden
+        var boss: Bool { [.guardian,.duelist,.keeper,.warden].contains(self) }
+        var title: String {
+            switch self {
+            case .guardian: return "Iron Guardian"
+            case .duelist: return "Chain Duelist"
+            case .keeper: return "Thorn Keeper"
+            case .warden: return "Bell Warden"
+            default: return ""
+            }
+        }
+    }
+    final class Guard {
+        let kind: Role, maxHP: Int
+        var at: Point, aim = Point.zero
+        var hp: Int, cycle = 0
+        var rest = 0.35, wind = 0.0, flash = 0.0
+        init(_ p: Point, _ role: Role, _ life: Int) {
+            at = p
+            kind = role
+            maxHP = life
+            hp = life
+        }
+        var ring: Bool { kind == .warden && cycle % 2 == 0 }
+        var radius: Double {
+            if ring { return 4.4 }
+            switch kind {
+            case .keeper: return 2
+            case .guardian: return 2.9
+            case .heavy: return 2.1
+            case .duelist: return 1.6
+            default: return 1.45
+            }
+        }
+    }
+    struct Shot { var at, velocity: Point; var life: Double; let friendly: Bool }
+    enum Move { case slash, star, dash }
+    let stage: Int, pace: Int, gift: Int
+    let shrine: Point, maxLife: Int
+    var hero: Point, facing = Point(x:1,y:0)
+    var guards = [Guard](), shots = [Shot]()
+    var movement = Point.zero, following = false
+    var life: Int, immunity = 0.0, dash = 0.0, dashWait = 0.0, attackWait = 0.0
+    var swing: Move = .slash, animation = 0.0, elapsed = 0.0, moving = false
+    var victory = false
+    var cue: (String, Point) -> Void = { _,_ in }
+    private var source = -1
+    private static let width = 64
+    var floor = [Bool](repeating:false,count:4096)
+    private var distance = [Int](repeating:9999,count:4096)
+    private var parent = [Int](repeating:-1,count:4096)
+    var path = [Point]()
+    var objective: Guard?
+    var remaining: Int { guards.reduce(0) { $0 + ($1.hp > 0 ? 1 : 0) } }
+
+    init(_ map: TrailMap, stage: Int, pace: Int, gift: Int) {
+        self.stage = stage
+        self.pace = pace
+        self.gift = gift
+        hero = Point(x:map.spawn[0],y:map.spawn[1])
+        shrine = Point(x:map.exit[0]+map.exit[2]/2,y:map.exit[1]+map.exit[3]/2)
+        maxLife = [8,5,3][pace] + (gift == 1 ? 2 : 0)
+        life = maxLife
+        for r in map.floors {
+            for y in r.y..<r.y+r.h {
+                for x in r.x..<r.x+r.w { floor[y*64+x] = true }
+            }
+        }
+        // Place the chapter guardian on the last approach, keeping the authored routes.
+        let bosses: [Role] = [.guardian,.duelist,.keeper,.guardian,.duelist,.warden]
+        for (i,spawn) in map.enemies.enumerated() {
+            var kind: Role = [.sword,.ranged,.sword,.heavy][(i+stage)%4]
+            if stage == 0 { kind = i == 1 ? .sword : .target }
+            if stage%3 == 2 && i == map.enemies.count-1 { kind = bosses[stage/3] }
+            let health = kind.boss ? 10+stage/2+pace*3 : (kind == .heavy ? 5 : (kind == .target ? 1 : 2+pace))
+            guards.append(Guard(spawn.point,kind,health))
+        }
+        route()
+    }
+
+    func cell(_ p: Point) -> Int { Int(p.y)*64+Int(p.x) }
+    func center(_ i: Int) -> Point { Point(x:Double(i%64)+0.5,y:Double(i/64)+0.5) }
+    func open(_ p: Point) -> Bool {
+        p.x >= 0 && p.y >= 0 && p.x < 64 && p.y < 64 && floor[cell(p)]
+    }
+    func clear(_ a: Point,_ b: Point) -> Bool {
+        let n = max(1,Int(ceil((b-a).length*4)))
+        for i in 1...n where !open(a+(b-a)*(Double(i)/Double(n))) { return false }
+        return true
+    }
+    func slide(_ at: Point,_ delta: Point) -> Point {
+        var p = at
+        if open(Point(x:p.x+delta.x,y:p.y)) { p.x += delta.x }
+        if open(Point(x:p.x,y:p.y+delta.y)) { p.y += delta.y }
+        return p
+    }
+    // Rebuild only on crossing a tile. One flood serves both the guide and every pursuer.
+    func route() {
+        source = cell(hero)
+        distance = [Int](repeating:9999,count:4096)
+        distance[source] = 0
+        var queue = [source], cursor = 0
+        while cursor < queue.count {
+            let i = queue[cursor]
+            cursor += 1
+            for j in [i-1,i+1,i-64,i+64] where floor[j] && distance[j] == 9999 {
+                distance[j] = distance[i]+1
+                parent[j] = i
+                queue.append(j)
+            }
+        }
+        objective = guards.filter{$0.hp > 0}.min{distance[cell($0.at)] < distance[cell($1.at)]}
+        let goal = objective?.at ?? shrine
+        path = [goal]
+        var i = cell(goal)
+        while i != source && distance[i] < 9999 {
+            path.append(center(i))
+            i = parent[i]
+        }
+        path.reverse()
+    }
+    var waypoint: Point {
+        for p in path.prefix(4).reversed() where clear(hero,p) { return p }
+        return center(source)
+    }
+    func hit(_ g: Guard, _ power: Int) {
+        g.hp = max(0,g.hp-power)
+        g.flash = 0.14
+        cue(g.hp == 0 ? "impact" : "hit",g.at)
+        if g.hp == 0 {
+            g.wind = 0
+            route()
+        }
+    }
+    func hurt() {
+        if immunity > 0 || dash > 0 { return }
+        life -= 1
+        immunity = pace == 0 ? 1.6 : 0.85
+        cue("hurt",hero)
+    }
+    func act(_ move: Move) {
+        guard life > 0, !victory else { return }
+        if move == .dash {
+            guard dashWait <= 0 else { return }
+            dash = 0.16
+            dashWait = gift == 2 ? 0.56 : 1
+            immunity = max(immunity,0.29)
+            if movement.length > 0 { facing = movement.unit }
+            cue("dash",hero)
+            return
+        }
+        guard attackWait <= 0, dash <= 0 else { return }
+        let near = guards.filter { $0.hp > 0 && ($0.at-hero).length < 10 && clear(hero,$0.at) }
+        if let first = near.min(by:{($0.at-hero).length < ($1.at-hero).length}) {
+            facing = (first.at-hero).unit
+            if facing == .zero { facing = Point(x:1,y:0) }
+        }
+        swing = move
+        animation = 0.24
+        if move == .slash {
+            attackWait = 0.32
+            cue("slash",hero)
+            for g in near where (g.at-hero).length <= 2.25 { hit(g,gift == 0 ? 3 : 2) }
+        } else {
+            attackWait = 0.4
+            shots.append(Shot(at:hero,velocity:facing*15,life:0.66,friendly:true))
+            cue("throw",hero)
+        }
+    }
+    func strike(_ g: Guard) {
+        if g.kind == .ranged {
+            shots.append(Shot(at:g.at,velocity:(g.aim-g.at).unit*7,life:1.4,friendly:false))
+        } else {
+            if g.kind == .duelist { g.at = g.aim }
+            let d = (hero-g.aim).length
+            if d <= g.radius && (!g.ring || d >= 1.7) { hurt() }
+            cue("impact",g.aim)
+        }
+        g.cycle += 1
+        g.rest = [1.55,1.05,0.74][pace] * (g.kind.boss && g.hp*2 <= g.maxHP ? 0.64 : 1)
+    }
+    func tick(_ dt: Double, assist: Bool) {
+        guard !victory, life > 0 else { return }
+        elapsed += dt
+        immunity -= dt
+        attackWait -= dt
+        dashWait -= dt
+        animation -= dt
+        var direction = movement
+        if following {
+            direction = (waypoint-hero).unit
+            if let g = objective, (g.at-hero).length < 1.65 && clear(hero,g.at) { direction = .zero }
+        }
+        moving = direction.length > 0
+        if dash > 0 {
+            hero = slide(hero,facing*(19*dt))
+            dash -= dt
+        } else {
+            if moving && animation <= 0 { facing = direction.unit }
+            hero = slide(hero,direction*(5.6*dt))
+        }
+        if cell(hero) != source { route() }
+        if assist && attackWait <= 0 && guards.contains(where:{$0.hp > 0 && ($0.at-hero).length <= 2.15 && clear(hero,$0.at)}) { act(.slash) }
+        for g in guards where g.hp > 0 {
+            g.flash -= dt
+            guard g.kind != .target else { continue }
+            if g.wind > 0 {
+                g.wind -= dt
+                if g.wind <= 0 { strike(g) }
+                continue
+            }
+            g.rest -= dt
+            let d = (hero-g.at).length
+            guard d < 10, distance[cell(g.at)] <= 12 else { continue }
+            let ranged = [.keeper,.duelist,.ranged].contains(g.kind)
+            let reach = ranged ? 6.5 : g.radius*0.8
+            if d <= reach && clear(g.at,hero) {
+                if g.rest <= 0 {
+                    g.aim = ranged ? hero : g.at
+                    g.wind = [0.97,0.73,0.54][pace] + (g.kind.boss ? 0.18 : 0)
+                    cue("warning",g.aim)
+                }
+            } else if g.rest <= 0.4 {
+                let next = parent[cell(g.at)]
+                let goal = clear(g.at,hero) || next < 0 ? hero : center(next)
+                let speed = [1.38,1.85,2.35][pace] + (g.kind.boss ? 0.65 : 0)
+                let old = cell(g.at)
+                g.at = slide(g.at,(goal-g.at).unit*(dt*speed))
+                if g === objective && old != cell(g.at) { route() }
+            }
+        }
+        for j in shots.indices.reversed() {
+            shots[j].at = shots[j].at + shots[j].velocity*dt
+            shots[j].life -= dt
+            let s = shots[j]
+            if !open(s.at) || s.life <= 0 { shots.remove(at:j); continue }
+            if s.friendly {
+                if let g = guards.first(where:{$0.hp > 0 && ($0.at-s.at).length < 0.78}) {
+                    if g.kind != .guardian || (g.rest > 0.4 && g.cycle > 0) { hit(g,1) }
+                    else { cue("parry",g.at) }
+                    shots.remove(at:j)
+                }
+            } else if (hero-s.at).length < 0.55 {
+                hurt()
+                shots.remove(at:j)
+            }
+        }
+        if life > 0 && objective == nil && (hero-shrine).length < 1 {
+            victory = true
+            cue("shrine",shrine)
+        }
+    }
+}

@@ -41,6 +41,12 @@ def verify(web, windows, mac, ios):
         require(game.read("client.py")==(ROOT/"mobile/client.py").read_bytes(),"Mobile bridge differs")
         require(portable.read("Shroud/main.py")==(ROOT/"main.py").read_bytes(),"Windows entry differs")
         for app in ios:
+            for folder in ("assets", "levels"):
+                source = ROOT / ("assets" if folder == "assets" else "data/levels")
+                for item in source.rglob("*"):
+                    if item.is_file() and item.suffix in {".png",".jpg",".json",".wav"}:
+                        target = app/folder/item.relative_to(source)
+                        require(target.read_bytes() == item.read_bytes(), f"Stale native resource {item.name}")
             for name in site.namelist():
                 require((app/"mobile"/name).read_bytes()==site.read(name), f"Out-of-date iOS bundle file {name}")
     print(f"Verified {len(rels)} shared inputs and {len(ios)} packaged iOS sites.")
