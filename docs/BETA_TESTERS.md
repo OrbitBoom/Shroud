@@ -4,9 +4,11 @@
 
 Open Shroud and turn the phone sideways. Once installed, it works with the Mac switched off and in airplane mode. Choose **Start journey**. Carry a flame through six chapters of three levels each. Clear every guard, then follow the gold sparks to the lantern. Each lit shrine saves your place. **Your path** shows completed, current and locked levels. You can replay any lit shrine.
 
-- Drag the round pad to move. Tap **Guide** to follow the sparks automatically. Drag to take over. Tap **Slash** up close or **Throw** from farther away. Both aim for you.
+- Drag the round pad to move. Tap **Guide** to follow the sparks automatically. Drag to take over. Tap **Slash** up close or **Throw** from farther away. Tap for auto-aim, or drag **Throw** to point the white line and release to shoot. Slide back to your starting point before releasing to cancel. You can keep moving with your other thumb.
 - Move out of outlined areas or tap **Dash** before the attack lands. Hearts show how many hits you have left. Pause to read Help at any time.
 - In **Settings**, try Gentle pace, auto-slash, reduced motion or switching the movement pad to your right hand. Automatic movement and auto-slash together can complete much of a level for you.
+- Open **Journal** to see all six guardian challenges. Each earns a permanent trail color. Tap an earned color to wear it or switch it off. Replays count and assists are welcome.
+- Turn on **Track my play style on this device** in **Journal → Play style** to review your last 60 clears or defeats. Select Manual play or Guide or auto-slash to compare similar attempts by pace. You can turn it off or erase history while keeping your rewards.
 - A boost applies to the next level within this chapter. Leaving mid-level restarts that level. Previous shrines stay lit.
 - Tell us where you first got lost. If movement stutters, enable the FPS display in Settings and report the level, phone model, frame rate and late count. No performance data is uploaded.
 

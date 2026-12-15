@@ -27,12 +27,29 @@ import Foundation
             demanding.hurt()
             precondition(hp == demanding.maxLife-1 && demanding.life == hp)
         }
+        let manual = Trail(levels[0],stage:0,pace:0,gift:-1)
+        manual.act(.star,aim:Point(x:0,y:-3))
+        precondition(manual.shots[0].velocity == Point(x:0,y:-15))
+        manual.act(.star)
+        precondition(manual.reading.taps == 0 && manual.reading.aimed == 1)
+        for _ in 0..<45 { manual.tick(1/60,assist:false) }
+        manual.act(.star)
+        for _ in 0..<20 { manual.tick(1/60,assist:false) }
+        precondition(manual.reading.tapHits == 1 && manual.reading.aimedHits == 0)
+        let copy = try JSONDecoder().decode(Trail.Reading.self,from:JSONEncoder().encode(manual.reading))
+        precondition(!copy.assisted && copy.aimed == 1 && copy.tapHits == 1)
+        let seal = Trail(levels[2],stage:2,pace:0,gift:-1)
+        seal.reading.aimedHits = 1
+        precondition(!seal.mastered)
+        seal.victory = true
+        precondition(seal.mastered)
         let first = Trail(levels[0],stage:0,pace:0,gift:-1)
         first.following = true
         for _ in 0..<120 { first.tick(1/60,assist:false) }
         precondition(first.remaining == 3)
         first.act(.slash)
         precondition(first.remaining == 2)
+        precondition(first.reading.assisted && first.reading.contacts == 1)
         first.act(.star)
         precondition(first.shots.isEmpty)
         let last = Trail(levels[17],stage:17,pace:2,gift:1)

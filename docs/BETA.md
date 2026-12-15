@@ -4,6 +4,12 @@
 
 The starting point was feature/living-ink at 60c624a, its [implementation report](LIVING_INK.md), the original project vision and the [Living Ink Figma page](https://www.figma.com/design/vxaj5pPOizbShBiFHf5U6j/Untitled?node-id=78-179). The starting code passed 704 tests. Direct inspection still found missing cache pictures on a small phone, the same Warden footer on different bosses, a gate hiding the player, difficult-to-see damage geometry and larger frame intervals in a late fight than the original opening-room benchmark suggested.
 
+## Story build 5 · 15 December 2026
+
+The native campaign adds a directional throw, an optional local journal and six guardian seals. The three missing running frame references now follow the actual filenames and frame counts. The renderer clips the four-pixel export outline before tinting player textures. The journal starts empty. Each contact numerator counts at most one per accepted action. Enemy interception, aim choices and missed shots all influence the result. Area escapes count eligible warnings from inside to outside. Manual and assisted attempts are grouped by pace. These are observations of a particular encounter mix. The build has no validated personality scale. See the tester guide for controls and history deletion.
+
+The Swift simulation cleared all 18 maps with assists. XCTest exercised the opening in the iPhone 17e Release simulator. The journal test enabled tracking, dragged a shot away from the target, used Guide, claimed a boost and verified the missed manual shot under assisted play after a process restart. A subsequent display cleanup hides unused attack counts. The level 18 simulator run with Guide and auto-slash at Gentle recorded 1,618 updates in 27.05 seconds, averaging 59.80 updates per second with p95 of 16.67 ms and five intervals over 25 ms. Device installation and launch were confirmed separately.
+
 ## Native Story on iPhone · build 4 · 15 December 2026
 
 The iOS app starts locally in SwiftUI and SpriteKit. Story rules 1 reuse the original campaign order, authored floors, spawns, exits and local media. The movement, encounters, bosses, boosts, story and shrine checkpoints are independent of Python rules 18. Original slot saves, study participation, ratings, detailed tile interactions, wardrobe and relic economy remain in Classic. Do not pool Story results with Classic. There is no Story telemetry. Classic can be opened from Settings. The Mac-powered preview is unnecessary.

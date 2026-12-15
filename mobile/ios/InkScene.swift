@@ -152,7 +152,19 @@ final class InkScene: SKScene {
     private func pos(_ p: Point) -> CGPoint { CGPoint(x:p.x*scale,y:-p.y*scale) }
     private func texture(_ name: String) -> SKTexture {
         if let found = cache[name] { return found }
-        let t = SKTexture(image:InkArt.image(name+".png"))
+        let file = name.hasSuffix("ninja_south_run_01") ? name+" (1)" : name
+        let raw = InkArt.image(file+".png")
+        let t: SKTexture
+        if name.hasPrefix("characters/player/"), let cg = raw.cgImage {
+            // Clear the source canvas outline before SpriteKit tints the projectile.
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let clean = UIGraphicsImageRenderer(size:raw.size,format:format).image { renderer in
+                renderer.cgContext.clip(to:CGRect(x:4,y:4,width:cg.width-4,height:cg.height-4))
+                raw.draw(at:.zero)
+            }
+            t = SKTexture(image:clean)
+        } else { t = SKTexture(image:raw) }
         cache[name] = t
         return t
     }
@@ -213,6 +225,12 @@ final class InkScene: SKScene {
         player.addChild(shadow)
         player.size = CGSize(width:118,height:118)
         add(player,5)
+        sight.lineWidth = 3
+        sight.strokeColor = .white
+        add(sight,6)
+        ribbon.lineWidth = 5
+        ribbon.lineCap = .round
+        add(ribbon,3.5)
         for _ in 0..<24 {
             let star = SKSpriteNode(texture:texture("characters/player/ninja_shuriken"),size:CGSize(width:34,height:34))
             stars.append(star)
@@ -226,9 +244,16 @@ final class InkScene: SKScene {
     }
     required init?(coder: NSCoder) { fatalError("Programmatic scene") }
 
+    private func runFrames(_ side: String) -> Int {
+        side == "south" || side == "west" ? 5 : 6
+    }
+    private let sight = SKShapeNode()
+    private let ribbon = SKShapeNode()
+    var trailColor: UIColor?
+    private var history = [CGPoint]()
     func prepareFrames(_ completion: @escaping () -> Void) {
         for side in ["east","north","south","west"] {
-            for (state,count) in [("idle",4),("run",6),("slash",5),("throw",5),("dash",4)] {
+            for (state,count) in [("idle",4),("run",runFrames(side)),("slash",5),("throw",5),("dash",4)] {
                 for i in 1...count { _ = texture("characters/player/\(side)/\(state)/ninja_\(side)_\(state)_0\(i)") }
             }
         }
@@ -242,6 +267,7 @@ final class InkScene: SKScene {
     func pauseGame(_ pause: Bool) {
         frozen = pause
         last = 0
+        room.aiming = nil
         room.movement = .zero
         room.following = false
         sound.music(!pause)
@@ -265,15 +291,38 @@ final class InkScene: SKScene {
         eye.position.x += (target.x-eye.position.x)*lag
         eye.position.y += (target.y-eye.position.y)*lag
         player.position = target
+        sight.isHidden = room.aiming == nil
+        if let aim = room.aiming {
+            var end = room.hero
+            for step in 1...66 {
+                let next = room.hero + aim*(Double(step)*0.15)
+                if !room.open(next) { break }
+                end = next
+            }
+            let path = CGMutablePath()
+            path.move(to:target)
+            path.addLine(to:pos(end))
+            path.addEllipse(in:CGRect(origin:pos(end),size:.zero).insetBy(dx:-6,dy:-6))
+            sight.path = path.copy(dashingWithPhase:0,lengths:[12,5])
+            sight.alpha = room.attackWait > 0 ? 0.38 : 0.95
+        }
+        if let tint = trailColor {
+            history.append(target)
+            if history.count > (calm ? 3 : 10) { history.removeFirst() }
+            let path = CGMutablePath()
+            path.addLines(between:history)
+            ribbon.strokeColor = tint
+            ribbon.path = path
+        }
         player.alpha = room.immunity > 0 ? 0.68 : 1
-        let f = room.facing
+        let f = room.aiming ?? room.facing
         let side = abs(f.x) > abs(f.y) ? (f.x < 0 ? "west" : "east") : (f.y < 0 ? "north" : "south")
         let state = room.dash > 0 ? "dash" : room.animation > 0 ? (room.swing == .slash ? "slash" : "throw") : room.moving ? "run" : "idle"
         let frame: Int
         switch state {
         case "dash": frame = min(3,Int((0.16-room.dash)*25))
         case "throw","slash": frame = min(4,Int((0.24-room.animation)*20))
-        case "run": frame = Int(t*13)%6
+        case "run": frame = Int(t*13)%runFrames(side)
         default: frame = calm ? 0 : Int(t*4)%4
         }
         player.texture = texture("characters/player/\(side)/\(state)/ninja_\(side)_\(state)_0\(frame+1)")

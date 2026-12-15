@@ -1,6 +1,6 @@
 # Shroud
 
-**Standalone iPhone app.** Build 4 starts in Story, an offline SwiftUI and SpriteKit campaign targeting 60 FPS. [Install with Xcode](docs/BETA_DISTRIBUTION.md#your-physical-iphone) once per provisioning period. The Mac can be turned off after installation. The Mac-powered preview is a separate alternative. See the [guide](docs/BETA_TESTERS.md) for assists and Classic saves.
+**Standalone iPhone app.** Build 5 starts in Story, an offline SwiftUI and SpriteKit campaign targeting 60 FPS. [Install with Xcode](docs/BETA_DISTRIBUTION.md#your-physical-iphone) once per provisioning period. The Mac can be turned off after installation. The Mac-powered preview is a separate alternative. See the [guide](docs/BETA_TESTERS.md) for assists and Classic saves.
 
 **Play without a terminal.** On the development Mac open **Shroud.app**. For Mac-powered phone play, open **Shroud Play.app** and scan its private QR code on the same trusted Wi-Fi. Keep the Mac awake for gameplay and audio. This uses a separate save. For the standalone browser preview, open **Shroud Link.app** on the Mac, scan its QR code with the phone camera and keep the window open. Tap **Play Shroud**, then **Play locally**. Turn sideways and choose **Start journey**. Downloaded source and the hosting ZIP require a build or web server. Ask the coordinator for a beta app or a private HTTPS link.
 

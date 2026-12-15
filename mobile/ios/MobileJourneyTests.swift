@@ -18,6 +18,14 @@ final class MobileJourneyTests: XCTestCase {
             image.lifetime = .keepAlways
             add(image)
         }
+        tap("Journal")
+        capture("Guardian seals")
+        tap("Play style")
+        let tracking = app.switches["Track my play style on this device"].firstMatch
+        XCTAssertTrue(tracking.waitForExistence(timeout:5))
+        tracking.coordinate(withNormalizedOffset:CGVector(dx:0.95,dy:0.5)).tap()
+        XCTAssertEqual(tracking.value as? String,"1")
+        tap("Home")
         tap("How to play")
         capture("Help")
         tap("Back")
@@ -28,6 +36,10 @@ final class MobileJourneyTests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'FPS' AND NOT label BEGINSWITH '0 '")).firstMatch.waitForExistence(timeout:12))
         tap("Pause")
         tap("Resume")
+        let star = app.buttons["Throw"].firstMatch
+        XCTAssertTrue(star.waitForExistence(timeout:5))
+        let start = star.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5))
+        start.press(forDuration:0.15,thenDragTo:start.withOffset(CGVector(dx:-65,dy:-26)))
         tap("Guide")
         capture("Movement")
         XCTAssertTrue(app.staticTexts["Shrine lit"].waitForExistence(timeout:35))
@@ -39,6 +51,15 @@ final class MobileJourneyTests: XCTestCase {
         app.terminate()
         app.launchArguments += ["-resume-test"]
         app.launch()
+        tap("Journal")
+        tap("Play style")
+        let assisted = app.buttons["Guide or auto-slash"].firstMatch
+        XCTAssertTrue(assisted.waitForExistence(timeout:5))
+        assisted.tap()
+        app.swipeUp()
+        capture("Assisted journal")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Aimed hits' AND label CONTAINS '0 / 1'")).firstMatch.exists)
+        tap("Home")
         tap("Continue journey")
         tap("Pause")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS[c] 'Pilgrim'")).firstMatch.exists)

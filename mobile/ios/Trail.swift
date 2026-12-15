@@ -60,6 +60,7 @@ final class Trail {
     }
     final class Guard {
         let kind: Role, maxHP: Int
+        var exposed = false
         var at: Point, aim = Point.zero
         var hp: Int, cycle = 0
         var rest = 0.35, wind = 0.0, flash = 0.0
@@ -81,7 +82,30 @@ final class Trail {
             }
         }
     }
-    struct Shot { var at, velocity: Point; var life: Double; let friendly: Bool }
+    struct Reading: Codable {
+        var pace = 0, stage = 0
+        var won = false, assisted = false
+        var slashes = 0, contacts = 0, aimed = 0, aimedHits = 0, taps = 0, tapHits = 0
+        var escapes = 0, caught = 0, dashCount = 0
+        var bossBlade = false, bossStar = false
+    }
+    var reading = Reading()
+    var aiming: Point?
+    var damageTaken = 0
+    static let goals = ["Land a dragged throw", "Clear without taking damage", "Land a slash and a dragged throw",
+                        "Clear using only close attacks", "Dodge a marked area", "Hit the Warden with blade and star"]
+    var mastered: Bool {
+        guard victory, stage%3 == 2 else { return false }
+        switch stage/3 {
+        case 0: return reading.aimedHits > 0
+        case 1: return damageTaken == 0
+        case 2: return reading.contacts > 0 && reading.aimedHits > 0
+        case 3: return reading.taps + reading.aimed == 0
+        case 4: return reading.escapes > 0
+        default: return reading.bossStar && reading.bossBlade
+        }
+    }
+    struct Shot { var manual = false; var at, velocity: Point; var life: Double; let friendly: Bool }
     enum Move { case slash, star, dash }
     let stage: Int, pace: Int, gift: Int
     let shrine: Point, maxLife: Int
@@ -102,6 +126,8 @@ final class Trail {
     var remaining: Int { guards.reduce(0) { $0 + ($1.hp > 0 ? 1 : 0) } }
 
     init(_ map: TrailMap, stage: Int, pace: Int, gift: Int) {
+        reading.stage = stage
+        reading.pace = pace
         self.stage = stage
         self.pace = pace
         self.gift = gift
@@ -183,13 +209,15 @@ final class Trail {
     func hurt() {
         if immunity > 0 || dash > 0 { return }
         life -= 1
+        damageTaken += 1
         immunity = pace == 0 ? 1.6 : 0.85
         cue("hurt",hero)
     }
-    func act(_ move: Move) {
+    func act(_ move: Move, aim: Point? = nil, automatic: Bool = false) {
         guard life > 0, !victory else { return }
         if move == .dash {
             guard dashWait <= 0 else { return }
+            reading.dashCount += 1
             dash = 0.16
             dashWait = gift == 2 ? 0.56 : 1
             immunity = max(immunity,0.29)
@@ -199,19 +227,28 @@ final class Trail {
         }
         guard attackWait <= 0, dash <= 0 else { return }
         let near = guards.filter { $0.hp > 0 && ($0.at-hero).length < 10 && clear(hero,$0.at) }
-        if let first = near.min(by:{($0.at-hero).length < ($1.at-hero).length}) {
+        if move == .star, let aim, aim.length > 0 {
+            facing = aim.unit
+        } else if let first = near.min(by:{($0.at-hero).length < ($1.at-hero).length}) {
             facing = (first.at-hero).unit
             if facing == .zero { facing = Point(x:1,y:0) }
         }
         swing = move
         animation = 0.24
         if move == .slash {
+            if automatic { reading.assisted = true }
+            else {
+                reading.slashes += 1
+                if near.contains(where:{ ($0.at-hero).length <= 2.25 }) { reading.contacts += 1 }
+            }
+            if near.contains(where:{ $0.kind.boss && ($0.at-hero).length <= 2.25 }) { reading.bossBlade = true }
             attackWait = 0.32
             cue("slash",hero)
             for g in near where (g.at-hero).length <= 2.25 { hit(g,gift == 0 ? 3 : 2) }
         } else {
             attackWait = 0.4
-            shots.append(Shot(at:hero,velocity:facing*15,life:0.66,friendly:true))
+            if aim == nil { reading.taps += 1 } else { reading.aimed += 1 }
+            shots.append(Shot(manual:aim != nil,at:hero,velocity:facing*15,life:0.66,friendly:true))
             cue("throw",hero)
         }
     }
@@ -221,7 +258,11 @@ final class Trail {
         } else {
             if g.kind == .duelist { g.at = g.aim }
             let d = (hero-g.aim).length
-            if d <= g.radius && (!g.ring || d >= 1.7) { hurt() }
+            let inside = d <= g.radius && (!g.ring || d >= 1.7)
+            if g.exposed && immunity <= 0 && dash <= 0 {
+                if inside { reading.caught += 1 } else { reading.escapes += 1 }
+            }
+            if inside { hurt() }
             cue("impact",g.aim)
         }
         g.cycle += 1
@@ -236,6 +277,7 @@ final class Trail {
         animation -= dt
         var direction = movement
         if following {
+            reading.assisted = true
             direction = (waypoint-hero).unit
             if let g = objective, (g.at-hero).length < 1.65 && clear(hero,g.at) { direction = .zero }
         }
@@ -248,7 +290,7 @@ final class Trail {
             hero = slide(hero,direction*(5.6*dt))
         }
         if cell(hero) != source { route() }
-        if assist && attackWait <= 0 && guards.contains(where:{$0.hp > 0 && ($0.at-hero).length <= 2.15 && clear(hero,$0.at)}) { act(.slash) }
+        if assist && aiming == nil && attackWait <= 0 && guards.contains(where:{$0.hp > 0 && ($0.at-hero).length <= 2.15 && clear(hero,$0.at)}) { act(.slash, automatic:true) }
         for g in guards where g.hp > 0 {
             g.flash -= dt
             guard g.kind != .target else { continue }
@@ -265,6 +307,8 @@ final class Trail {
             if d <= reach && clear(g.at,hero) {
                 if g.rest <= 0 {
                     g.aim = ranged ? hero : g.at
+                    let gap = (hero-g.aim).length
+                    g.exposed = gap <= g.radius && (!g.ring || gap >= 1.7) && immunity <= 0
                     g.wind = [0.97,0.73,0.54][pace] + (g.kind.boss ? 0.18 : 0)
                     cue("warning",g.aim)
                 }
@@ -284,7 +328,11 @@ final class Trail {
             if !open(s.at) || s.life <= 0 { shots.remove(at:j); continue }
             if s.friendly {
                 if let g = guards.first(where:{$0.hp > 0 && ($0.at-s.at).length < 0.78}) {
-                    if g.kind != .guardian || (g.rest > 0.4 && g.cycle > 0) { hit(g,1) }
+                    if g.kind != .guardian || (g.rest > 0.4 && g.cycle > 0) {
+                        if s.manual { reading.aimedHits += 1 } else { reading.tapHits += 1 }
+                        if g.kind.boss { reading.bossStar = true }
+                        hit(g,1)
+                    }
                     else { cue("parry",g.at) }
                     shots.remove(at:j)
                 }
@@ -295,6 +343,7 @@ final class Trail {
         }
         if life > 0 && objective == nil && (hero-shrine).length < 1 {
             victory = true
+            reading.won = true
             cue("shrine",shrine)
         }
     }
