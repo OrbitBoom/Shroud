@@ -30,7 +30,7 @@ final class GameScene: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
     }
 
-    #if targetEnvironment(simulator)
+    #if targetEnvironment(simulator) || STORY_TIMING
     func sceneDidBecomeActive(_ scene: UIScene) {
         story.runBenchmarkIfRequested()
     }

@@ -52,7 +52,7 @@ final class Story: ObservableObject {
         set { defaults.set(newValue+1,forKey:"trail1.gift") }
     }
     init() {
-        #if targetEnvironment(simulator)
+        #if targetEnvironment(simulator) || STORY_TIMING
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-story-test"), let test = UserDefaults(suiteName:"io.orbitboom.story.tests") {
             if !args.contains("-resume-test") { test.removePersistentDomain(forName:"io.orbitboom.story.tests") }
@@ -64,7 +64,7 @@ final class Story: ObservableObject {
         lit = max(0,min(18,defaults.integer(forKey:"trail1.lit")))
         stage = next
     }
-    #if targetEnvironment(simulator)
+    #if targetEnvironment(simulator) || STORY_TIMING
     func runBenchmarkIfRequested() {
         let args = ProcessInfo.processInfo.arguments
         if scene == nil && args.contains("-story-test") && args.contains("-story-benchmark") {
@@ -111,7 +111,7 @@ final class Story: ObservableObject {
             guard let self, let display, self.scene === display else { return }
             self.loading = false
             self.resume()
-            #if targetEnvironment(simulator)
+            #if targetEnvironment(simulator) || STORY_TIMING
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-story-test") && args.contains("-story-benchmark") {
                 display.assist = true

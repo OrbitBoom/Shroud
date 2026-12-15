@@ -138,7 +138,7 @@ final class InkScene: SKScene {
     private var dots = [SKSpriteNode](), stars = [SKSpriteNode]()
     private var cache = [String:SKTexture]()
     private var last = 0.0, debt = 0.0, seconds = 0.0, samples = 0, slow = 0
-    #if targetEnvironment(simulator)
+    #if targetEnvironment(simulator) || STORY_TIMING
     var benchmark = false
     private var intervals = [Double]()
     #endif
@@ -338,7 +338,7 @@ final class InkScene: SKScene {
         defer { last = currentTime }
         if last == 0 { previous = ""; return }
         let dt = currentTime-last
-        #if targetEnvironment(simulator)
+        #if targetEnvironment(simulator) || STORY_TIMING
         if benchmark { intervals.append(dt) }
         #endif
         seconds += dt
@@ -357,7 +357,7 @@ final class InkScene: SKScene {
         }
         paint()
         if room.life <= 0 || room.victory {
-            #if targetEnvironment(simulator)
+            #if targetEnvironment(simulator) || STORY_TIMING
             if benchmark && !intervals.isEmpty {
                 let sorted = intervals.sorted(), n = sorted.count
                 let duration = sorted.reduce(0,+)
