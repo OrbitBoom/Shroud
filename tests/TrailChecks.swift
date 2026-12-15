@@ -27,6 +27,70 @@ import Foundation
             demanding.hurt()
             precondition(hp == demanding.maxLife-1 && demanding.life == hp)
         }
+        let dojo = Trail(levels[0],stage:0,pace:0,gift:-1)
+        dojo.beginLesson()
+        let east = Point(x:1,y:0), west = Point(x:-1,y:0)
+        func advance(_ room: Trail,_ ticks: Int) {
+            for _ in 0..<ticks { room.tick(1/60,assist:false) }
+        }
+        dojo.movement = east
+        advance(dojo,14)
+        dojo.movement = .zero
+        precondition(dojo.lesson == 1)
+        dojo.act(.slash,aim:west)
+        advance(dojo,24)
+        precondition(dojo.lesson == 1 && dojo.reading.contacts == 0)
+        dojo.act(.slash,aim:east)
+        advance(dojo,24)
+        precondition(dojo.lesson == 2)
+        dojo.act(.star)
+        advance(dojo,30)
+        precondition(dojo.lesson == 3)
+        let origin = dojo.hero
+        dojo.movement = west
+        dojo.act(.dash,aim:east)
+        advance(dojo,11)
+        dojo.movement = .zero
+        precondition(dojo.lesson == 4 && dojo.echo?.origin == origin && dojo.hero.x > origin.x+2.8)
+        dojo.act(.star,aim:west)
+        advance(dojo,24)
+        precondition(dojo.lesson == 5 && dojo.echo == nil && dojo.reading.aimed == 1)
+        precondition(!dojo.victory && !dojo.mastered)
+        let shadow = Trail(levels[0],stage:0,pace:0,gift:-1)
+        shadow.act(.dash,aim:Point(x:0,y:-1))
+        advance(shadow,12)
+        shadow.guards[0].at = Point(x:4,y:15)
+        shadow.act(.slash,aim:east)
+        shadow.movement = west
+        advance(shadow,24)
+        precondition(shadow.guards[0].hp == 0 && shadow.reading.contacts == 0)
+        let roof = Trail(levels[3],stage:3,pace:0,gift:-1)
+        roof.act(.star,aim:east)
+        advance(roof,8)
+        precondition(roof.shots.first!.velocity.y > 0)
+        let mist = Trail(levels[6],stage:6,pace:0,gift:-1)
+        precondition(!mist.visible(mist.guards.last!))
+        let grove = Trail(levels[9],stage:9,pace:0,gift:-1)
+        grove.bamboo = [grove.hero+east]
+        grove.act(.slash,aim:east)
+        precondition(grove.bamboo.isEmpty)
+        let ice = Trail(levels[12],stage:12,pace:0,gift:-1)
+        ice.movement = east
+        advance(ice,12)
+        ice.movement = .zero
+        let before = ice.hero.x
+        advance(ice,3)
+        precondition(ice.hero.x > before)
+        let buffered = Trail(levels[15],stage:15,pace:0,gift:-1)
+        buffered.act(.dash,aim:east)
+        buffered.act(.star,aim:west)
+        buffered.act(.slash)
+        precondition(buffered.reading.aimed == 0 && buffered.echo?.time == 5)
+        advance(buffered,11)
+        precondition(buffered.reading.aimed == 1 && buffered.reading.slashes == 0)
+        precondition(buffered.echo?.direction == west && buffered.followUp == nil)
+        let old = try JSONDecoder().decode(Trail.Reading.self,from:JSONEncoder().encode(Trail.Reading()))
+        precondition(old.rules == nil && buffered.reading.rules == 2)
         let manual = Trail(levels[0],stage:0,pace:0,gift:-1)
         manual.act(.star,aim:Point(x:0,y:-3))
         precondition(manual.shots[0].velocity == Point(x:0,y:-15))

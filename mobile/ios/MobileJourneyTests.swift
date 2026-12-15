@@ -1,6 +1,33 @@
 import XCTest
 
 final class MobileJourneyTests: XCTestCase {
+    func testPractice() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-story-test"]
+        app.launch()
+        func waitForHint(_ text: String) {
+            let hint = app.staticTexts.matching(NSPredicate(format:"label CONTAINS[c] %@",text)).firstMatch
+            XCTAssertTrue(hint.waitForExistence(timeout:12), text)
+        }
+        waitForHint("Drag the pad")
+        let pad = app.descendants(matching:.any)["Movement pad"].firstMatch
+        XCTAssertTrue(pad.waitForExistence(timeout:5))
+        let center = pad.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5))
+        center.press(forDuration:0.1,thenDragTo:center.withOffset(CGVector(dx:35,dy:0)),withVelocity:.fast,thenHoldForDuration:0.26)
+        waitForHint("Move close")
+        app.buttons["Slash"].tap()
+        waitForHint("far dummy")
+        app.buttons["Throw"].tap()
+        waitForHint("until it glows")
+        app.buttons["Slash"].press(forDuration:0.55)
+        waitForHint("shadow will copy")
+        app.buttons["Throw"].tap()
+        waitForHint("Echo mastered")
+        app.buttons["Finish"].tap()
+        XCTAssertTrue(app.buttons["Start journey"].waitForExistence(timeout:6))
+    }
+
     func testNativeStory() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -18,22 +45,30 @@ final class MobileJourneyTests: XCTestCase {
             image.lifetime = .keepAlways
             add(image)
         }
+        tap("Skip practice")
         tap("Journal")
         capture("Guardian seals")
         tap("Play style")
         let tracking = app.switches["Track my play style on this device"].firstMatch
         XCTAssertTrue(tracking.waitForExistence(timeout:5))
         tracking.coordinate(withNormalizedOffset:CGVector(dx:0.95,dy:0.5)).tap()
-        XCTAssertEqual(tracking.value as? String,"1")
+        let enabled = XCTNSPredicateExpectation(predicate:NSPredicate(format:"value == '1'"),object:tracking)
+        wait(for:[enabled],timeout:5)
         tap("Home")
         tap("How to play")
         capture("Help")
         tap("Back")
         tap("Your path")
         capture("Route")
+        tap("Next chapter")
+        capture("Locked")
+        tap("Previous chapter")
         tap("Home")
         tap("Start journey")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'FPS' AND NOT label BEGINSWITH '0 '")).firstMatch.waitForExistence(timeout:12))
+        tap("Map")
+        capture("Map")
+        tap("Resume")
         tap("Pause")
         tap("Resume")
         let star = app.buttons["Throw"].firstMatch

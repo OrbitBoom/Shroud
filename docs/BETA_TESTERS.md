@@ -2,9 +2,12 @@
 
 **iPhone app · Story**
 
-Open Shroud and turn the phone sideways. Once installed, it works with the Mac switched off and in airplane mode. Choose **Start journey**. Carry a flame through six chapters of three levels each. Clear every guard, then follow the gold sparks to the lantern. Each lit shrine saves your place. **Your path** shows completed, current and locked levels. You can replay any lit shrine.
+Open Shroud and turn the phone sideways. Once installed, it works with the Mac switched off and in airplane mode. The local player starts in **Practice** on first launch. You can skip it or repeat it from **How to play → Practice**. Choose **Start journey** after training. Carry a flame through six chapters of three levels each. Clear every guard, then reach the gold lantern. Each lit shrine saves your place. **Your path** shows completed, current and locked levels. You can replay any lit shrine.
 
-- Drag the round pad to move. Tap **Guide** to follow the sparks automatically. Drag to take over. Tap **Slash** up close or **Throw** from farther away. Tap for auto-aim, or drag **Throw** to point the white line and release to shoot. Slide back to your starting point before releasing to cancel. You can keep moving with your other thumb.
+- Drag the round pad to move. Tap **Guide** for automatic movement. Tap the minimap to pause and see the whole level. The white dot is you and the gold square is the lantern. Drag to take over. Tap **Slash** up close or **Throw** from farther away. Tap for auto-aim, or drag **Throw** to place the aiming ring and release to shoot. Slide back to your starting point before releasing to cancel. You can keep moving with your other thumb.
+- Drag **Slash** and release quickly to aim the sword. Hold it until it glows gold, then release to dash along your aim. Tapping **Dash** also works. Your shadow stays where you started. Attack within three seconds and it repeats your action 0.35 seconds later.
+- In **Your path**, select a level to see its unlock and terrain. Wind bends shots, mist conceals guards, bamboo can be cut, snow carries momentum and the final temple extends the shadow to five seconds.
+- In **Settings**, adjust music and effects separately. **Test sound** plays a chime. Story uses media volume and can play in Silent mode. Use **Mute sound** to silence it.
 - Move out of outlined areas or tap **Dash** before the attack lands. Hearts show how many hits you have left. Pause to read Help at any time.
 - In **Settings**, try Gentle pace, auto-slash, reduced motion or switching the movement pad to your right hand. Automatic movement and auto-slash together can complete much of a level for you.
 - Open **Journal** to see all six guardian challenges. Each earns a permanent trail color. Tap an earned color to wear it or switch it off. Replays count and assists are welcome.

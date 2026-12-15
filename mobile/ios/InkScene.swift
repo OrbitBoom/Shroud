@@ -39,7 +39,7 @@ enum InkArt {
                 let box = CGRect(x:CGFloat(i%64*40)-edge/2,y:CGFloat(i/64*40)-edge/2,width:edge,height:edge)
                 (n%6 == 0 ? tree : rock).draw(in:box,blendMode:.normal,alpha:0.28+Double(n%23)/100)
             }
-            let wash = UIColor(hue:[0.12,0.56,0.44,0.06,0.55,0.11][chapter],saturation:0.26,brightness:chapter == 4 ? 0.83 : 0.58,alpha:1)
+            let wash = UIColor(hue:[0.12,0.56,0.44,0.06,0.55,0.11][chapter],saturation:chapter == 4 ? 0.13 : 0.43,brightness:chapter == 4 ? 0.95 : 0.63,alpha:1)
             for i in 0..<48*64 {
                 let x = i%64, y = i/64
                 let box = CGRect(x:x*40,y:y*40,width:40,height:40)
@@ -47,7 +47,7 @@ enum InkArt {
                     trail.addRect(box)
                     wash.setFill()
                     ctx.fill(box)
-                    tile.draw(in:box,blendMode:.normal,alpha:0.63)
+                    tile.draw(in:box,blendMode:.normal,alpha:0.47)
                     ctx.setStrokeColor(UIColor(red:0.93,green:0.79,blue:0.51,alpha:0.75).cgColor)
                     ctx.setLineWidth(2)
                     for (j,a,b) in [(i-1,CGPoint(x:0,y:0),CGPoint(x:0,y:40)),(i+1,CGPoint(x:40,y:0),CGPoint(x:40,y:40)),
@@ -64,7 +64,7 @@ enum InkArt {
             for x in 0..<4 {
                 for y in 0..<4 {
                     grain.draw(in:CGRect(x:x*480,y:y*480,width:480,height:480),
-                               blendMode:.normal,alpha:chapter == 4 ? 0.2 : 0.45)
+                               blendMode:.normal,alpha:chapter == 0 ? 0.42 : 0.14)
                 }
             }
             for i in 65..<48*64 where room.floor[i] {
@@ -95,9 +95,29 @@ final class TrailAudio {
     private let audio = DispatchQueue(label:"io.orbitboom.story.audio",qos:.userInitiated)
     private var players = [String:AVAudioPlayer]()
     var enabled = true
+    var effectsLevel: Float = 0.8
+    var musicLevel: Float = 0.6
+    private func activate() {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode:.default, options:[.mixWithOthers])
+            try session.setActive(true)
+        } catch { print("Unable to open Story audio: \(error)") }
+    }
+    func preview() {
+        let volume = effectsLevel
+        audio.async { [self] in
+            activate()
+            if let sound = try? AVAudioPlayer(contentsOf:InkArt.root.appendingPathComponent("audio/kindle.wav")) {
+                players["preview"] = sound
+                sound.volume = volume
+                sound.play()
+            }
+        }
+    }
     func prepare(_ boss: Bool) {
         audio.async { [self] in
-            for key in ["hit","hurt","shrine","impact","warning","throw","slash","dash","parry",boss ? "boss" : "explore"] {
+            for key in ["kindle","victory","hit","hurt","shrine","impact","warning","throw","slash","dash","parry",boss ? "boss" : "explore"] {
                 if let sound = try? AVAudioPlayer(contentsOf:InkArt.root.appendingPathComponent("audio/"+key+".wav")) {
                     sound.volume = key == "warning" ? 0.19 : 0.48
                     sound.prepareToPlay()
@@ -108,19 +128,23 @@ final class TrailAudio {
     }
     func play(_ name: String) {
         guard enabled else { return }
+        let volume = effectsLevel
         audio.async { [self] in
             guard let sound = players[name] else { return }
+            sound.volume = volume * (name == "warning" ? 0.32 : 0.84)
             sound.currentTime = 0
             sound.play()
         }
     }
     func music(_ on: Bool) {
         let audible = on && enabled
+        let volume = musicLevel
         audio.async { [self] in
+            if audible { activate() }
             for (key,player) in players {
                 if audible && (key == "explore" || key == "boss") {
                     player.numberOfLoops = -1
-                    player.volume = 0.24
+                    player.volume = volume*0.55
                     player.play()
                 } else if !audible { player.pause() }
             }
@@ -144,6 +168,8 @@ final class InkScene: SKScene {
     #endif
     var assist = false, calm = false, buzz = true, frozen = true
     var report: (Int, Int, Int, String, Bool) -> Void = { _,_,_,_,_ in }
+    var lessonChanged: (Int) -> Void = { _ in }
+    private var lastLesson: Int?
     var finish: (Bool) -> Void = { _ in }
     var meter: (Int,Int) -> Void = { _,_ in }
     private var previous = ""
@@ -225,7 +251,36 @@ final class InkScene: SKScene {
         player.addChild(shadow)
         player.size = CGSize(width:118,height:118)
         add(player,5)
-        sight.lineWidth = 3
+        shade.texture = texture("characters/shadow_echo/shadow_echo_idle_01")
+        shade.size = player.size
+        shade.color = .cyan
+        shade.colorBlendFactor = 0.38
+        add(shade,3.8)
+        for _ in room.bamboo {
+            let node = SKSpriteNode(texture:texture("environments/bamboo/env_bamboo_cluster_01"),size:CGSize(width:49,height:66))
+            bambooNodes.append(node)
+            add(node,3.2)
+        }
+        if room.biome == .snow || room.biome == .wind || room.biome == .marsh {
+            let weather = SKEmitterNode()
+            weather.name = "weather"
+            weather.particleTexture = SKTexture(image:UIGraphicsImageRenderer(size:CGSize(width:6,height:6)).image { ctx in
+                ctx.cgContext.setFillColor(UIColor.white.cgColor)
+                ctx.cgContext.fillEllipse(in:CGRect(x:0,y:0,width:6,height:6))
+            })
+            weather.position.y = 260
+            weather.particlePositionRange = CGVector(dx:1300,dy:50)
+            weather.particleBirthRate = room.biome == .marsh ? 3 : 24
+            weather.particleLifetime = 7
+            weather.particleSpeed = room.biome == .wind ? 250 : 85
+            weather.emissionAngle = room.biome == .snow ? -1.9 : -.pi/2
+            weather.particleAlpha = room.biome == .marsh ? 0.07 : 0.45
+            weather.particleScale = room.biome == .marsh ? 28 : 0.32
+            weather.particleBlendMode = .alpha
+            weather.zPosition = 2
+            eye.addChild(weather)
+        }
+        sight.lineWidth = 2
         sight.strokeColor = .white
         add(sight,6)
         ribbon.lineWidth = 5
@@ -247,6 +302,8 @@ final class InkScene: SKScene {
     private func runFrames(_ side: String) -> Int {
         side == "south" || side == "west" ? 5 : 6
     }
+    private let shade = SKSpriteNode()
+    private var bambooNodes = [SKSpriteNode]()
     private let sight = SKShapeNode()
     private let ribbon = SKShapeNode()
     var trailColor: UIColor?
@@ -268,13 +325,28 @@ final class InkScene: SKScene {
         frozen = pause
         last = 0
         room.aiming = nil
+        room.charged = false
+        room.swordHeld = false
+        eye.childNode(withName:"weather")?.isHidden = calm
+        room.followUp = nil
         room.movement = .zero
         room.following = false
         sound.music(!pause)
         isPaused = pause
     }
     private func effect(_ key: String,_ p: Point) {
+        if key == "shrine" { return }
+        if key == "echoStar" || key == "echoSlash" {
+            sound.play("parry")
+            let trace = key == "echoStar" ? "shuriken" : "slash"
+            let flash = SKSpriteNode(texture:texture("characters/shadow_echo/shadow_echo_"+trace+"_trace_01"),size:CGSize(width:108,height:108))
+            flash.position = pos(p)
+            add(flash,6)
+            flash.run(.sequence([.fadeOut(withDuration:0.32),.removeFromParent()]))
+            return
+        }
         sound.play(key)
+        if key == "dash" && buzz { pulse.impactOccurred(intensity:0.65) }
         if buzz && ["hurt","shrine","parry"].contains(key) { pulse.impactOccurred() }
         guard ["hit","hurt","impact","dash","slash","parry"].contains(key) else { return }
         let symbol = key == "dash" ? "dash-smoke" : (key == "slash" ? "control-slash" : "sword-impact")
@@ -291,28 +363,52 @@ final class InkScene: SKScene {
         eye.position.x += (target.x-eye.position.x)*lag
         eye.position.y += (target.y-eye.position.y)*lag
         player.position = target
-        sight.isHidden = room.aiming == nil
-        if let aim = room.aiming {
-            var end = room.hero
-            for step in 1...66 {
-                let next = room.hero + aim*(Double(step)*0.15)
-                if !room.open(next) { break }
-                end = next
-            }
-            let path = CGMutablePath()
-            path.move(to:target)
-            path.addLine(to:pos(end))
-            path.addEllipse(in:CGRect(origin:pos(end),size:.zero).insetBy(dx:-6,dy:-6))
-            sight.path = path.copy(dashingWithPhase:0,lengths:[12,5])
-            sight.alpha = room.attackWait > 0 ? 0.38 : 0.95
+        shade.isHidden = room.echo == nil
+        if let echo = room.echo {
+            shade.position = pos(echo.origin)
+            shade.alpha = min(1,echo.time*4)
         }
-        if let tint = trailColor {
+        for (i,node) in bambooNodes.enumerated() {
+            node.isHidden = i >= room.bamboo.count
+            if !node.isHidden { node.position = pos(room.bamboo[i]) }
+        }
+        let preview = room.aiming ?? (room.swordHeld ? room.facing : nil)
+        sight.isHidden = preview == nil
+        sight.strokeColor = room.charged ? .systemYellow : .white
+        if let aim = preview {
+            let path = CGMutablePath()
+            if room.swordHeld && !room.charged {
+                let angle = atan2(-aim.y,aim.x)
+                path.addArc(center:target,radius:90,startAngle:angle-1.22,endAngle:angle+1.22,clockwise:false)
+            } else {
+                var end = room.hero
+                var velocity = aim * (room.charged ? 19 : 15)
+                for _ in 0..<(room.charged ? 10 : 40) {
+                    if !room.charged { velocity = velocity + room.wind*(1.0/60) }
+                    let next = end + velocity*(1.0/60)
+                    if !room.open(next) { break }
+                    end = next
+                    if !room.charged && room.bamboo.contains(where:{ ($0-end).length < 0.54 }) { break }
+                }
+                let tip = pos(end)
+                path.addEllipse(in:CGRect(x:tip.x-9,y:tip.y-9,width:18,height:18))
+                path.move(to:target)
+                path.addLine(to:pos(room.hero+aim*0.96))
+            }
+            sight.path = path
+            sight.alpha = 0.85
+        }
+        if room.dash > 0 && !calm {
             history.append(target)
-            if history.count > (calm ? 3 : 10) { history.removeFirst() }
+            if history.count > 9 { history.removeFirst() }
             let path = CGMutablePath()
             path.addLines(between:history)
-            ribbon.strokeColor = tint
+            ribbon.strokeColor = trailColor ?? .systemMint
             ribbon.path = path
+            ribbon.alpha = 0.58
+        } else if !history.isEmpty {
+            history.removeAll(keepingCapacity:true)
+            ribbon.run(.fadeOut(withDuration:0.14))
         }
         player.alpha = room.immunity > 0 ? 0.68 : 1
         let f = room.aiming ?? room.facing
@@ -326,20 +422,21 @@ final class InkScene: SKScene {
         default: frame = calm ? 0 : Int(t*4)%4
         }
         player.texture = texture("characters/player/\(side)/\(state)/ninja_\(side)_\(state)_0\(frame+1)")
-        let direction = (room.waypoint-room.hero).unit
+        let guide = room.waypoint-room.hero
+        let direction = guide.unit
         for (i,dot) in dots.enumerated() {
-            let d = 0.75+Double(i)*0.36+(calm ? 0 : (t*1.4).truncatingRemainder(dividingBy:0.36))
+            let d = 0.9+Double(i)*0.48
             dot.position = pos(room.hero+direction*d)
-            dot.isHidden = d > (room.waypoint-room.hero).length
+            dot.isHidden = !room.following || preview != nil || d > guide.length || i > 3
             dot.alpha = 1-Double(i)*0.06
         }
         var boss = "", percent = 0
         for (i,g) in room.guards.enumerated() {
             let a = actors[i], w = warnings[i], b = bars[i]
-            a.isHidden = g.hp <= 0
+            a.isHidden = g.hp <= 0 || !room.visible(g)
             w.isHidden = g.wind <= 0
             b.isHidden = a.isHidden
-            guard g.hp > 0 else { continue }
+            guard !a.isHidden else { continue }
             a.position = pos(g.at)
             if !calm { a.position.y += 2.5*sin(t*4+Double(i)) }
             a.xScale = room.hero.x < g.at.x ? -1 : 1
@@ -371,9 +468,13 @@ final class InkScene: SKScene {
                 let shot = room.shots[i]
                 s.position = pos(shot.at)
                 s.zRotation = t*9
-                s.color = shot.friendly ? .white : .orange
+                s.color = shot.echo ? .systemMint : shot.friendly ? .white : .orange
                 s.colorBlendFactor = 0.87
             }
+        }
+        if let step = room.lesson, lastLesson != step {
+            lastLesson = step
+            lessonChanged(step)
         }
         let ready = room.dashWait <= 0
         let key = "\(room.life)/\(room.remaining)/\(percent)/\(boss)/\(ready)"
@@ -416,6 +517,7 @@ final class InkScene: SKScene {
             }
             #endif
             pauseGame(true)
+            if room.victory { sound.play(room.stage%3 == 2 ? "victory" : "shrine") }
             finish(room.victory)
         }
     }

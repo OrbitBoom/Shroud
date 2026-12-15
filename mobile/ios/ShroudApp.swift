@@ -30,11 +30,13 @@ final class GameScene: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
     }
 
-    #if targetEnvironment(simulator) || STORY_TIMING
     func sceneDidBecomeActive(_ scene: UIScene) {
+        guard window?.rootViewController is UIHostingController<StoryView> else { return }
+        #if targetEnvironment(simulator) || STORY_TIMING
         story.runBenchmarkIfRequested()
+        #endif
+        story.welcome()
     }
-    #endif
 
     func sceneWillResignActive(_ scene: UIScene) {
         story.pause()
