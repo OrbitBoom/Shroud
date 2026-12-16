@@ -236,6 +236,7 @@ final class Story: ObservableObject {
         scene.sound.enabled = !defaults.bool(forKey:"trail1.mute")
         scene.sound.musicLevel = Float(defaults.object(forKey:"story.music") as? Double ?? 0.6)
         scene.sound.effectsLevel = Float(defaults.object(forKey:"story.effects") as? Double ?? 0.8)
+        scene.room.focusEnabled = !defaults.bool(forKey:"story.noFocus")
         scene.room.aimHelp = !defaults.bool(forKey:"story.precise")
         scene.assist = defaults.bool(forKey:"trail1.assist")
         scene.buzz = !defaults.bool(forKey:"trail1.noBuzz")
@@ -326,6 +327,8 @@ struct StoryView: View {
     @State private var bladeStart: Date?
     @State private var bladeTask: Task<Void,Never>?
     @State private var charged = false
+    @AppStorage("story.noFocus") var noFocus = false
+    @State private var activePad: Trail.Move?
     @State private var dragged = false
     @AppStorage("story.precise") var precise = false
     @State private var advanced = false
@@ -624,9 +627,9 @@ struct StoryView: View {
                                 Text("Manual play").tag(false)
                                 Text("Guide or auto-slash").tag(true)
                             }.pickerStyle(.segmented)
-                            ForEach([3,2,1],id:\.self) { version in
+                            ForEach([4,3,2,1],id:\.self) { version in
                                 if book.journal.contains(where:{ ($0.rules ?? 1) == version && $0.assisted == assistedRuns }) {
-                                    caption(version == 3 ? "Current combat" : "Earlier combat · rules \(version)")
+                                    caption(version == 4 ? "Current combat" : "Earlier combat · rules \(version)")
                                     ForEach(0..<3,id:\.self) { difficulty in
                                         observations(difficulty,version:version)
                                     }
@@ -683,10 +686,11 @@ struct StoryView: View {
             let wins = rows.filter(\.won).count
             let name = ["Gentle","Balanced","Demanding"][difficulty]
             caption("\(name)  ·  Cleared \(wins) of \(rows.count)")
-            if version == 3 {
+            if version >= 3 {
                 let returns = rows.reduce(0){$0+($1.deflections ?? 0)}
                 let snaps = rows.reduce(0){$0+($1.snaps ?? 0)}
                 Text("Deflected  \(returns)   ·   Throws with aim lock  \(snaps)")
+                if version == 4 { Text("Slow aim used in \(rows.filter{$0.focused == true}.count) of \(rows.count) runs").font(.footnote) }
                 if let role = rows.last?.endedBy, Trail.losses(to:role,in:rows) >= 2 {
                     Text(role.title+" keeps stopping you. "+role.advice).foregroundColor(amber)
                 }
@@ -722,6 +726,7 @@ struct StoryView: View {
                         }.pickerStyle(.segmented)
                     }
                     Toggle("Auto-slash nearby enemies",isOn:$assist)
+                    Toggle("Turn off slow aim",isOn:$noFocus)
                     Toggle("Exact throws · disable aim assist",isOn:$precise)
                     Toggle("Move with right hand",isOn:$left)
                     Toggle("Reduce motion",isOn:$calm)
@@ -757,7 +762,8 @@ struct StoryView: View {
                         action("Practice","figure.run") { book.start(0,practice:true) }
                     }
                     Label("Tap Slash when an incoming star is close to deflect it. Cut bamboo to interrupt nearby guards.",systemImage:"shield.fill")
-                    Label("Drag Throw toward a guard. Release when the ring turns mint. Tap Throw for auto-aim.",systemImage:"scope")
+                    Label("Hold Throw to briefly slow time. Drag toward a guard and release on a mint ring. Tap to auto-aim.",systemImage:"scope")
+                    Label("Drag Dash to place the gold landing marker, then release. Drag back to center to cancel Dash or Throw.",systemImage:"location.fill")
                     Label("Drag Slash and release quickly to aim a cut. Hold until gold, then release to dash. Attack within three seconds and your shadow repeats it.",systemImage:"moon.fill")
                     Label("Tap the map to pause and see the lantern. Guide follows the route.",systemImage:"map")
                     Text("Each chapter has three shrines. Clear the guards and walk to the lantern. Every lit shrine saves your progress.")
@@ -772,6 +778,8 @@ struct StoryView: View {
 
     private var hint: String {
         if let step = book.lesson { return Trail.lessons[step] }
+        if activePad == .dash { return "Aim the gold marker  ·  Release to dash" }
+        if activePad == .star { return "Mint ring locks on  ·  Release to throw" }
         if charged { return "Release Slash to dash" }
         if book.remaining == 0 { return "Reach the gold square  ·  Lantern open" }
         if !book.boss.isEmpty { return "\(book.boss)  ·  \(book.percent)%" }
@@ -781,25 +789,13 @@ struct StoryView: View {
         }
         return "\(book.maps[book.stage].name)  ·  \(book.remaining) left"
     }
-    private func combatButton(_ label: String,_ icon: String,_ move: Trail.Move,_ big: Bool = false) -> some View {
-        Button { book.scene?.room.act(move) } label: {
-            VStack(spacing:1) {
-                Image(uiImage:Self.controlsArt[icon] ?? UIImage()).resizable().frame(width:26,height:26)
-                Text(label).font(.caption.bold())
-            }.frame(width:big ? 76 : 64,height:big ? 76 : 64)
-                .background(pine.opacity(0.85),in:Circle())
-                .overlay(Circle().stroke(big ? amber : .white.opacity(0.62),lineWidth:big ? 2 : 1))
-        }.accessibilityLabel(label)
-    }
     private func clearBlade() {
         bladeTask?.cancel()
         bladeTask = nil
         bladeStart = nil
         charged = false
         if let room = book.scene?.room, room.swordHeld {
-            room.charged = false
-            room.swordHeld = false
-            room.aiming = nil
+            room.clearAim()
         }
     }
     private var bladePad: some View {
@@ -814,9 +810,10 @@ struct StoryView: View {
             .gesture(DragGesture(minimumDistance:0).onChanged { value in
                 guard book.page == .play, let scene = book.scene else { return }
                 let room = scene.room
+                guard room.held == nil || room.swordHeld else { return }
                 if bladeStart == nil {
                     bladeStart = value.time
-                    room.swordHeld = true
+                    room.held = .slash
                     bladeTask = Task { @MainActor in
                         try? await Task.sleep(nanoseconds:380_000_000)
                         guard !Task.isCancelled, room.swordHeld, room.dashWait <= 0, book.page == .play else { return }
@@ -841,28 +838,44 @@ struct StoryView: View {
             .accessibilityAction { book.scene?.room.act(.slash) }
             .onDisappear { clearBlade() }
     }
-    private var throwPad: some View {
-        VStack(spacing:1) {
-            Image(uiImage:Self.controlsArt["throw"] ?? UIImage()).resizable().frame(width:26,height:26)
-            Text("Throw").font(.caption.bold())
-        }.frame(width:64,height:64)
+    private func releasePad(_ move: Trail.Move) {
+        guard activePad == move else { return }
+        if book.scene?.room.held == move { book.scene?.room.clearAim() }
+        activePad = nil
+        dragged = false
+    }
+    private func aimPad(_ move: Trail.Move) -> some View {
+        let dash = move == .dash
+        let title = dash ? "Dash" : "Throw"
+        let active = activePad == move
+        return VStack(spacing:1) {
+            Image(uiImage:Self.controlsArt[dash ? "dash" : "throw"] ?? UIImage()).resizable().frame(width:28,height:28)
+            Text(title).font(.caption.bold())
+        }.frame(width:68,height:68)
             .background(pine.opacity(0.87),in:Circle())
-            .overlay(Circle().stroke(dragged ? amber : .white.opacity(0.62),lineWidth:2))
+            .overlay(Circle().stroke(active ? (dash ? amber : Color.mint) : .white.opacity(0.62),lineWidth:active ? 3 : 2))
+            .shadow(color:!dash && (book.lesson == 2 || book.lesson == 4) ? amber : .clear,radius:9)
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance:0).onChanged { value in
+                guard book.page == .play, let room = book.scene?.room,
+                      room.held == nil || room.held == move else { return }
+                activePad = move
+                room.held = move
                 let v = Point(x:value.translation.width,y:value.translation.height)
                 if v.length >= 10 { dragged = true }
-                book.scene?.room.aiming = v.length >= 10 ? v.unit : nil
+                room.cancelAim = dragged && v.length < 10
+                room.aiming = v.length >= 10 ? v.unit : nil
             }.onEnded { value in
-                defer { dragged = false; book.scene?.room.aiming = nil }
-                guard book.page == .play else { return }
+                defer { releasePad(move) }
+                guard book.page == .play, let room = book.scene?.room, room.held == move else { return }
                 let v = Point(x:value.translation.width,y:value.translation.height)
-                if v.length >= 10 { book.scene?.room.act(.star,aim:v.unit) }
-                else if !dragged { book.scene?.room.act(.star) }
+                if v.length >= 10 { room.act(move,aim:v.unit) }
+                else if !dragged { room.act(move) }
             })
-            .accessibilityElement(children:.ignore).accessibilityLabel("Throw").accessibilityAddTraits(.isButton)
-            .accessibilityAction { book.scene?.room.act(.star) }
-            .onDisappear { dragged = false; book.scene?.room.aiming = nil }
+            .accessibilityElement(children:.ignore).accessibilityLabel(title).accessibilityAddTraits(.isButton)
+            .accessibilityHint("Tap or drag to aim and release")
+            .accessibilityAction { book.scene?.room.act(move) }
+            .onDisappear { releasePad(move) }
     }
     private var pad: some View {
         Circle().fill(pine.opacity(0.5)).overlay(Circle().stroke(.white.opacity(0.65)))
@@ -932,9 +945,9 @@ struct StoryView: View {
     }
     private var attacks: some View {
         HStack(alignment:.bottom,spacing:6) {
-            combatButton("Dash","dash",.dash).opacity(book.ready ? 1 : 0.45)
+            aimPad(.dash).opacity(book.ready ? 1 : 0.45)
             VStack(spacing:6) {
-                throwPad
+                aimPad(.star)
                 bladePad
             }
         }

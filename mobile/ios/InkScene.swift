@@ -280,14 +280,35 @@ final class InkScene: SKScene {
             weather.zPosition = 2
             eye.addChild(weather)
         }
-        sight.lineWidth = 2
+        sightEdge.strokeColor = UIColor.black.withAlphaComponent(0.78)
+        sightEdge.lineWidth = 6
+        sightEdge.lineCap = .round
+        add(sightEdge,5.8)
+        sight.lineCap = .round
+        sight.lineWidth = 3
         sight.strokeColor = .white
         add(sight,6)
         ribbon.lineWidth = 5
         ribbon.lineCap = .round
         add(ribbon,3.5)
+        // Cache one dark silhouette, expanded in eight directions around the cleaned star.
+        let art = texture("characters/player/ninja_shuriken")
+        let source = UIImage(cgImage:art.cgImage())
+        let edgeArt = UIGraphicsImageRenderer(size:CGSize(width:44,height:44)).image { context in
+            for i in 0..<8 {
+                let angle = Double(i)*Double.pi/4
+                source.draw(in:CGRect(x:2+cos(angle)*1.75,y:2+sin(angle)*1.75,width:40,height:40))
+            }
+            context.cgContext.setBlendMode(.sourceIn)
+            context.cgContext.setFillColor(UIColor.black.cgColor)
+            context.cgContext.fill(CGRect(x:0,y:0,width:44,height:44))
+        }
+        let edge = SKTexture(image:edgeArt)
         for _ in 0..<24 {
-            let star = SKSpriteNode(texture:texture("characters/player/ninja_shuriken"),size:CGSize(width:34,height:34))
+            let star = SKSpriteNode(texture:art,size:CGSize(width:40,height:40))
+            let shadow = SKSpriteNode(texture:edge,size:CGSize(width:44,height:44))
+            shadow.zPosition = -0.1
+            star.addChild(shadow)
             stars.append(star)
             add(star,7)
             star.isHidden = true
@@ -304,7 +325,7 @@ final class InkScene: SKScene {
     }
     private let shade = SKSpriteNode()
     private var bambooNodes = [SKSpriteNode]()
-    private let sight = SKShapeNode()
+    private let sight = SKShapeNode(), sightEdge = SKShapeNode()
     private let ribbon = SKShapeNode()
     var trailColor: UIColor?
     private var history = [CGPoint]()
@@ -324,9 +345,7 @@ final class InkScene: SKScene {
     func pauseGame(_ pause: Bool) {
         frozen = pause
         last = 0
-        room.aiming = nil
-        room.charged = false
-        room.swordHeld = false
+        room.clearAim()
         eye.childNode(withName:"weather")?.isHidden = calm
         room.followUp = nil
         room.movement = .zero
@@ -393,38 +412,51 @@ final class InkScene: SKScene {
             node.isHidden = i >= room.bamboo.count
             if !node.isHidden { node.position = pos(room.bamboo[i]) }
         }
-        let solution = !room.swordHeld && room.aiming != nil ? room.target(room.aiming) : nil
-        let preview = solution?.direction ?? room.aiming ?? (room.swordHeld ? room.facing : nil)
+        let solution = room.held == .star ? room.target(room.aiming) : nil
+        let isDash = room.held == .dash || room.charged
+        let preview = room.cancelAim ? nil : solution?.direction ?? (room.held == .dash ? room.dashDirection : room.aiming ?? (room.swordHeld ? room.facing : nil))
         sight.isHidden = preview == nil
-        sight.strokeColor = room.charged ? .systemYellow : .white
+        sightEdge.isHidden = sight.isHidden
         if let aim = preview {
             let path = CGMutablePath()
-            if room.swordHeld && !room.charged {
+            sight.strokeColor = .white
+            if isDash {
+                let points = room.dashPath(aim)
+                sight.strokeColor = room.dashWait > 0 ? .lightGray : .systemYellow
+                let end = pos(points.last ?? room.hero)
+                for i in [2,4,6] {
+                    let p = pos(points[i])
+                    if hypot(p.x-end.x,p.y-end.y) > 18 {
+                        path.move(to:CGPoint(x:p.x-2,y:p.y))
+                        path.addLine(to:CGPoint(x:p.x+2,y:p.y))
+                    }
+                }
+                path.addEllipse(in:CGRect(x:end.x-15,y:end.y-15,width:30,height:30))
+            } else if room.swordHeld {
                 let angle = atan2(-aim.y,aim.x)
                 path.addArc(center:target,radius:90,startAngle:angle-1.22,endAngle:angle+1.22,clockwise:false)
-            } else if let lock = solution?.lock {
-                let tip = pos(lock)
-                sight.strokeColor = .systemMint
-                path.addEllipse(in:CGRect(x:tip.x-32,y:tip.y-32,width:64,height:64))
-                path.move(to:target)
-                path.addLine(to:pos(room.hero+aim*0.96))
             } else {
-                var end = room.hero
-                var velocity = aim * (room.charged ? 19 : 15)
-                for _ in 0..<(room.charged ? 10 : 40) {
-                    if !room.charged { velocity = velocity + room.wind*(1.0/60) }
+                var end = room.hero, velocity = aim*15
+                let lock = solution?.lock
+                for step in 1...39 {
+                    velocity = velocity + room.wind*(1.0/60)
                     let next = end + velocity*(1.0/60)
                     if !room.open(next) { break }
                     end = next
-                    if !room.charged && room.bamboo.contains(where:{ ($0-end).length < 0.54 }) { break }
+                    if let lock, (lock-end).length < 0.85 { break }
+                    if room.bamboo.contains(where:{ ($0-end).length < 0.54 }) { break }
+                    if step.isMultiple(of:4) {
+                        path.move(to:pos(end-velocity*(0.018)))
+                        path.addLine(to:pos(end))
+                    }
                 }
-                let tip = pos(end)
-                path.addEllipse(in:CGRect(x:tip.x-9,y:tip.y-9,width:18,height:18))
-                path.move(to:target)
-                path.addLine(to:pos(room.hero+aim*0.96))
+                let tip = pos(lock ?? end)
+                let r: CGFloat = lock == nil ? 12 : 32
+                if lock != nil { sight.strokeColor = .systemMint }
+                path.addEllipse(in:CGRect(x:tip.x-r,y:tip.y-r,width:2*r,height:2*r))
             }
             sight.path = path
-            sight.alpha = 0.85
+            sightEdge.path = path
         }
         if room.dash > 0 && !calm {
             history.append(target)
@@ -532,7 +564,7 @@ final class InkScene: SKScene {
             slow = 0
             samples = 0
         }
-        debt += min(dt,0.1)
+        debt += room.gameTime(min(dt,0.1))
         while debt >= 1/60.0 {
             room.tick(1/60,assist:assist)
             debt -= 1/60

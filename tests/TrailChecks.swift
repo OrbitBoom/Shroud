@@ -118,6 +118,33 @@ import Foundation
         for stage in 1..<18 {
             precondition(Trail.Boost.pair(for:stage).map(\.aggressive) == [false,true])
         }
+        // A marker should predict the actual sliding dash, including a wall and opposing thumb.
+        for direction in [Point(x:-1,y:-0.4),Point(x:0,y:1),Point(x:1,y:0)] {
+            let dash = Trail(levels[0],stage:0,pace:0,gift:-1)
+            dash.held = .dash
+            dash.movement = direction.unit * -1
+            dash.aiming = direction.unit
+            let predicted = dash.dashPath(dash.dashDirection).last!
+            dash.act(.dash,aim:dash.aiming)
+            dash.clearAim()
+            advance(dash,10)
+            precondition((predicted-dash.hero).length < 0.001 && dash.open(dash.hero))
+        }
+        let focus = Trail(levels[0],stage:0,pace:0,gift:-1)
+        focus.held = .star
+        precondition(focus.gameTime(0.1) == 0.1)
+        var seconds = 0.1
+        for _ in 0..<70 { seconds += focus.gameTime(1/60) }
+        precondition(abs(seconds-(0.1+70.0/60-0.425)) < 0.00001 && focus.reading.focused == true)
+        focus.clearAim()
+        focus.held = .star
+        precondition(focus.gameTime(0.3) == 0.3)
+        focus.cancelAim = true
+        precondition(focus.gameTime(1) == 1)
+        focus.clearAim()
+        focus.focusEnabled = false
+        focus.held = .star
+        precondition(focus.gameTime(3) == 3 && focus.gameTime(0.5) == 0.5)
         let dojo = Trail(levels[0],stage:0,pace:0,gift:-1)
         dojo.beginLesson()
         let east = Point(x:1,y:0), west = Point(x:-1,y:0)
@@ -125,7 +152,9 @@ import Foundation
             for _ in 0..<ticks { room.tick(1/60,assist:false) }
         }
         dojo.movement = east
-        advance(dojo,14)
+        advance(dojo,6)
+        precondition(dojo.lesson == 0)
+        advance(dojo,8)
         dojo.movement = .zero
         precondition(dojo.lesson == 1)
         dojo.act(.slash,aim:west)
@@ -189,7 +218,7 @@ import Foundation
         precondition(buffered.reading.aimed == 1 && buffered.reading.slashes == 0)
         precondition(buffered.echo?.direction == west && buffered.followUp == nil)
         let old = try JSONDecoder().decode(Trail.Reading.self,from:JSONEncoder().encode(Trail.Reading()))
-        precondition(old.rules == nil && buffered.reading.rules == 3)
+        precondition(old.rules == nil && buffered.reading.rules == 4)
         let manual = Trail(levels[0],stage:0,pace:0,gift:-1)
         manual.act(.star,aim:Point(x:0,y:-3))
         precondition(manual.shots[0].velocity == Point(x:0,y:-15))

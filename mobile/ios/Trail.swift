@@ -1,6 +1,6 @@
 import Foundation
 
-// Native story rules 3. Coordinates are level tiles with y increasing south.
+// Native story rules 4. Coordinates are level tiles with y increasing south.
 struct Point: Equatable {
     var x: Double, y: Double
     static let zero = Point(x: 0, y: 0)
@@ -119,7 +119,7 @@ final class Trail {
         var bossBlade = false, bossStar = false
         var alertRoute: Bool?, endedBy: Role?
         var snaps: Int?, deflections: Int?, cuts: Int?
-        var magnet: Bool?, boost: Int?
+        var magnet: Bool?, boost: Int?, focused: Bool?
     }
     // Latest deliberate approach on each map gets one vote, even after repeated retries.
     struct Style {
@@ -127,7 +127,7 @@ final class Trail {
         let picks: [Int:Bool]
         init(_ rows: [Reading], picks: [Int:Bool]) {
             var byMap = [Int:Bool]()
-            for row in rows where row.rules == 3 && (0..<18).contains(row.stage) {
+            for row in rows where (row.rules == 3 || row.rules == 4) && (0..<18).contains(row.stage) {
                 if let alert = row.alertRoute { byMap[row.stage] = alert }
             }
             routes = byMap
@@ -139,7 +139,7 @@ final class Trail {
     }
     static func losses(to role: Role, in rows: [Reading]) -> Int {
         guard let last = rows.last else { return 0 }
-        return rows.filter { $0.rules == 3 && $0.stage == last.stage && $0.pace == last.pace && $0.assisted == last.assisted }
+        return rows.filter { $0.rules == last.rules && $0.stage == last.stage && $0.pace == last.pace && $0.assisted == last.assisted }
             .suffix(5).filter { !$0.won && $0.endedBy == role }.count
     }
     enum Boost: Int {
@@ -176,7 +176,7 @@ final class Trail {
             let delta = g.at-hero, d = delta.length
             guard d < 9.9, d > 0.01 else { continue }
             let cosine = raw.x*delta.x/d + raw.y*delta.y/d
-            guard aim == nil || cosine >= 0.927 else { continue }
+            guard aim == nil || cosine >= 0.90 else { continue }
             let rank = aim == nil ? d : (1-cosine)*50+d*0.12
             guard rank < best && clear(hero,g.at) else { continue }
             let t = d/15
@@ -223,11 +223,49 @@ final class Trail {
     var echo: Echo?
     var followUp: (move: Move, aim: Point?)?
     var aiming: Point?
-    var swordHeld = false
+    var held: Move?
+    var swordHeld: Bool { held == .slash }
+    var focusEnabled = true
+    private var heldSeconds = 0.0
+    private var focusWait = 0.0
+    private var focusing = false
+    var cancelAim = false
+    var dashDirection: Point { aiming ?? (movement.length > 0 ? movement.unit : facing) }
+    func clearAim() {
+        held = nil
+        aiming = nil
+        cancelAim = false
+        charged = false
+        heldSeconds = 0
+        focusing = false
+    }
+    // Scale the time supplied to the fixed-step accumulator, never the display refresh.
+    func gameTime(_ real: Double) -> Double {
+        focusWait = max(0,focusWait-real)
+        guard focusEnabled, held == .star, !cancelAim else { return real }
+        let before = heldSeconds
+        heldSeconds += real
+        if before < 0.18 && heldSeconds >= 0.18 && focusWait <= 0 {
+            focusing = true
+            focusWait = 2.5
+            reading.focused = true
+        }
+        guard focusing else { return real }
+        let slow = max(0,min(heldSeconds,1.03)-max(before,0.18))
+        return real - slow*0.5
+    }
+    func dashPath(_ direction: Point) -> [Point] {
+        var end = hero, points = [Point]()
+        for _ in 0..<10 {
+            end = slide(end,direction.unit*(19.0/60))
+            points.append(end)
+        }
+        return points
+    }
     var charged = false
     private var practiceTimer = 0.8
     var lesson: Int?
-    static let lessons = ["Drag the pad to move toward the dummy", "Move close and tap Slash to hit the dummy",
+    static let lessons = ["Drag the pad to move toward the dummy", "In reach! Tap Slash to hit the dummy",
                           "Tap Throw or drag and release to hit the far dummy",
                           "Hold Slash until it glows, then release to dash",
                           "Tap Throw now. Your shadow will copy you.",
@@ -313,7 +351,7 @@ final class Trail {
     init(_ map: TrailMap, stage: Int, pace: Int, gift: Int) {
         fork = map.choices.first
         ward = gift == Boost.ward.rawValue
-        reading.rules = 3
+        reading.rules = 4
         reading.boost = gift >= 0 ? gift : nil
         reading.stage = stage
         reading.pace = pace
@@ -532,7 +570,8 @@ final class Trail {
                 direction = glide
             }
             hero = slide(hero,direction*(5.6*dt))
-            if lesson == 0 && (hero-Point(x:3,y:15)).length > 0.45 { advanceLesson(1) }
+            if lesson == 0 && (hero-guards[0].at).length <= 2.15 { advanceLesson(1) }
+            if lesson == 1 && guards[0].hp > 0 && (hero-guards[0].at).length > 2.25 { lesson = 0 }
         }
         if lesson != nil {
             // Keep the stationary targets in view, even after a dash away.
@@ -544,7 +583,7 @@ final class Trail {
             followUp = nil
             act(action.move,aim:action.aim)
         }
-        if assist && lesson == nil && !swordHeld && aiming == nil && attackWait <= 0 && guards.contains(where:{$0.hp > 0 && ($0.at-hero).length <= 2.15 && clear(hero,$0.at)}) { act(.slash, automatic:true) }
+        if assist && lesson == nil && held == nil && aiming == nil && attackWait <= 0 && guards.contains(where:{$0.hp > 0 && ($0.at-hero).length <= 2.15 && clear(hero,$0.at)}) { act(.slash, automatic:true) }
         for g in guards where g.hp > 0 {
             g.flash -= dt
             guard g.kind != .target else { continue }
