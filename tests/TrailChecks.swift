@@ -33,11 +33,11 @@ import Foundation
         advance(ordinary,10)
         precondition(ordinary.guards[0].hp == initialHP)
         precondition((0..<18).compactMap { Trail.boss(at:$0) } == [.guardian,.duelist,.keeper,.guardian,.duelist,.warden])
-        var legacyKite = StorySave()
-        legacyKite.lit = 2
-        legacyKite.recruitAt = 2
-        legacyKite.chestSteps = [2:2]
-        precondition(legacyKite.hasKite)
+        var legacyRonin = StorySave()
+        legacyRonin.lit = 2
+        legacyRonin.recruitAt = 2
+        legacyRonin.chestSteps = [2:2]
+        precondition(legacyRonin.hasRonin)
         var prizes = StorySave()
         var loss = Trail.Reading()
         loss.rules = 6
@@ -404,7 +404,7 @@ import Foundation
             }
         }
         var save = StorySave()
-        precondition(save.recording && save.skills.isEmpty && !save.hasKite && !save.learn(.edge))
+        precondition(save.recording && save.skills.isEmpty && !save.hasRonin && !save.learn(.edge))
         var row = Trail.Reading()
         row.won = true
         row.rules = 6
@@ -425,7 +425,7 @@ import Foundation
             precondition(save.crack() && !save.crack())
             let after = save.trainingPoints
             precondition(save.claim(Trail.Boost.pair(for:i)[0]) && save.trainingPoints == after)
-            precondition(save.hasKite == (i >= 9))
+            precondition(save.hasRonin == (i >= 9))
             row.stage = i
             save.record(row,mastered:false)
         }
@@ -616,7 +616,9 @@ import Foundation
         focus.focusEnabled = false
         focus.held = .star
         precondition(focus.gameTime(3) == 3 && focus.gameTime(0.5) == 0.5)
-        let dojo = Trail(levels[0],stage:0,pace:0,gift:-1)
+        let oldFighter = try! JSONDecoder().decode(Trail.Fighter.self,from:Data("\"Kite\"".utf8))
+        precondition(oldFighter == .ronin)
+        let dojo = Trail(.dojo,stage:0,pace:0,gift:-1)
         dojo.beginLesson()
         let east = Point(x:1,y:0), west = Point(x:-1,y:0)
         func advance(_ room: Trail,_ ticks: Int) {
@@ -655,6 +657,12 @@ import Foundation
             advance(dojo,1)
         }
         precondition(dojo.lesson == 6 && dojo.reading.deflections == 1 && dojo.life == practiceHP)
+        dojo.activate()
+        precondition(dojo.lesson == 7 && dojo.duration == 10)
+        dojo.inspectedMap()
+        dojo.following = true
+        advance(dojo,180)
+        precondition(dojo.lesson == 9 && !dojo.victory && !dojo.following)
         let shadow = Trail(levels[0],stage:0,pace:0,gift:-1)
         shadow.act(.dash,aim:Point(x:0,y:-1))
         advance(shadow,12)

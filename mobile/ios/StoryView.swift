@@ -74,7 +74,7 @@ final class Story: ObservableObject {
         if !defaults.bool(forKey:"trail1.mute") { preview.preview("kindle") }
     }
     func choose(_ fighter: Trail.Fighter) {
-        guard fighter == .ink || save.hasKite else { return }
+        guard fighter == .ink || save.hasRonin else { return }
         save.selectedFighter = fighter
         save.write(defaults,slot:slot)
     }
@@ -161,6 +161,7 @@ final class Story: ObservableObject {
     }
     func showMap() {
         pause()
+        scene?.room.inspectedMap()
         page = .map
     }
     @Published var earned = false
@@ -186,11 +187,11 @@ final class Story: ObservableObject {
         let row = room.result
         earned = room.mastered && !seals.contains(room.stage/3)
         unlocked = row.won && row.expedition != true && (room.dusk ? stage == save.road : stage == lit)
-        let hadKite = save.hasKite
+        let hadRonin = save.hasRonin
         let flawless = save.flawless.contains(stage)
         matchPrize = save.finishMatch(row,mastered:room.mastered,session:sessionID)
         save.write(defaults,slot:slot)
-        if !hadKite && save.hasKite { bonus = "Kite unlocked · Equip in Customize" }
+        if !hadRonin && save.hasRonin { bonus = "Ronin unlocked · Equip in Customize" }
         else if !flawless && save.flawless.contains(stage) { bonus = "Perfect win" }
         else { bonus = "" }
         recent = Array((recent + [row]).suffix(60))
@@ -240,7 +241,7 @@ final class Story: ObservableObject {
         let current = (dusk ? second && index == save.road : index == lit) && !practice && !benchmark && !voyage
         let plan = voyage ? save.routePlan : current ? save.plan : .standard
         let item = voyage ? save.routeGift.rawValue : current ? gift : -1
-        let room = Trail(maps[index],stage:index,pace:pace,gift:item,plan:plan,
+        let room = Trail(practice ? .dojo : maps[index],stage:index,pace:pace,gift:item,plan:plan,
                          ranks:current ? save.ranks : [:],expedition:voyage,resume:current ? save.checkpoint : nil,dusk:dusk,
                          fighter:practice || benchmark ? .ink : save.fighter,
                          skills:current ? save.skills : [],terrain:current ? save.forecast : nil)
@@ -402,6 +403,7 @@ struct StoryView: View {
     @State private var dragged = false
     @AppStorage("story.precise") var precise = false
     @State private var advanced = false
+    @State private var topic = 0
     @State private var showStyle = true
     @State private var adult = false
     @State private var consent = false
@@ -529,7 +531,7 @@ struct StoryView: View {
     private func portrait(_ fighter: Trail.Fighter, size: CGFloat) -> some View {
         let dyes = book.dyes()
         let tint = Color(uiColor:dyes[4] ?? (book.equipped >= 0 ? book.colors[book.equipped] : fighter == .ink ? .systemOrange : .systemCyan))
-        let art = fighter == .kite ? InkArt.kite(side:"south",pose:"idle",frame:0,dyes:dyes)
+        let art = fighter == .ronin ? InkArt.costume(Self.roninIdle,dyes:dyes,silk:true)
             : InkArt.costume(Self.idle,dyes:dyes)
         return ZStack {
             Circle().fill(RadialGradient(colors:[tint.opacity(0.8),tint.opacity(0.12),.clear],center:.center,startRadius:0,endRadius:size*0.52))
@@ -540,10 +542,20 @@ struct StoryView: View {
                 .shadow(color:tint.opacity(0.65),radius:4)
         }.frame(width:size,height:size).accessibilityHidden(true)
     }
+    private static let roninIdle = InkArt.frames("ronin-south-idle").first ?? UIImage()
     private static let idle = InkArt.image("characters/player/east/idle/ninja_east_idle_01.png")
     private func wardrobe() { book.discovery = ""; book.page = .relics }
+    private static let coinFrames = InkArt.frames("coin")
     private var coins: some View {
-        Label(book.save.trainingPoints == 1 ? "1 coin" : "\(book.save.trainingPoints) coins",systemImage:"circle.circle.fill")
+        HStack(spacing:2) {
+            TimelineView(.periodic(from:.now,by:0.1)) { tick in
+                let index = gentle ? 0 : Int(tick.date.timeIntervalSinceReferenceDate*10)%32
+                if let coin = Self.coinFrames.dropFirst(index).first ?? Self.coinFrames.first {
+                    Image(uiImage:coin).resizable().frame(width:32,height:32)
+                }
+            }.frame(width:32,height:32)
+            Text(book.save.trainingPoints == 1 ? "1 coin" : "\(book.save.trainingPoints) coins")
+        }
             .font(.subheadline.bold()).foregroundColor(amber).lineLimit(1)
     }
     private func landing(_ size: CGSize) -> some View {
@@ -696,7 +708,7 @@ struct StoryView: View {
                         }
                     }.padding(.top,6)
                 }.frame(maxWidth:.infinity,alignment:.leading)
-                Image(uiImage:InkArt.ink(enemy.rawValue)).resizable().scaledToFit()
+                Image(uiImage:InkArt.frames(enemy.rawValue+"-idle").first ?? InkArt.ink(enemy.rawValue)).resizable().scaledToFit()
                     .frame(maxWidth:148,maxHeight:148).shadow(color:amber.opacity(0.45),radius:14)
                     .accessibilityHidden(true)
             }
@@ -714,7 +726,7 @@ struct StoryView: View {
             VStack(spacing:3) {
                 HStack(spacing:3) {
                     if let enemy {
-                        Image(uiImage:InkArt.ink(enemy.rawValue)).resizable().scaledToFit()
+                        Image(uiImage:InkArt.frames(enemy.rawValue+"-idle").first ?? InkArt.ink(enemy.rawValue)).resizable().scaledToFit()
                             .frame(width:44,height:44).shadow(color:.red,radius:5)
                     } else {
                         Image(systemName:n < atlasProgress ? "checkmark" : open ? "flame.fill" : "lock.fill").font(.caption)
@@ -736,16 +748,17 @@ struct StoryView: View {
         }.accessibilityLabel("Level \(n+1+(moonMap ? 18 : 0)), \(enemy?.title ?? book.maps[n].name), \(state)")
     }
     private func radar(_ room: Trail, expanded: Bool) -> some View {
-        let floors = book.maps[room.stage].floors
+        let floors = room.map.floors
         let width = CGFloat(floors.map{$0.x+$0.w}.max() ?? 1)+1
-        let height = CGFloat(floors.map{$0.y+$0.h}.max() ?? 1)+1
+        let top = CGFloat(floors.map{$0.y}.min() ?? 1)-1
+        let height = CGFloat(floors.map{$0.y+$0.h}.max() ?? 1)+1-top
         // Capture values on the main thread. The same mutable Trail instance lives for the entire level.
         let hero = room.hero, facing = room.facing, lantern = room.shrine
         let markers = room.guards.filter { $0.hp > 0 }.map { ($0.at,$0.kind.boss,$0.runner) }
         let closed = room.closed, bamboo = room.bamboo, branch = room.branch
         return Canvas { ctx, size in
             let scale = min(size.width/width,size.height/height)
-            ctx.translateBy(x:(size.width-width*scale)/2,y:(size.height-height*scale)/2)
+            ctx.translateBy(x:(size.width-width*scale)/2,y:(size.height-height*scale)/2-top*scale)
             for tile in floors {
                 let box = CGRect(x:CGFloat(tile.x)*scale,y:CGFloat(tile.y)*scale,width:CGFloat(tile.w)*scale,height:CGFloat(tile.h)*scale)
                 ctx.fill(Path(box),with:.color(Color(white:0.36)))
@@ -793,12 +806,14 @@ struct StoryView: View {
     private var fullMap: some View {
         VStack {
             HStack {
-                heading(book.maps[book.stage].name)
+                heading(book.scene?.room.map.name ?? "Map")
                 Spacer()
                 link("Resume","play.fill",book.resume)
             }
             if let room = book.scene?.room { radar(room,expanded:true) }
-            if let room = book.scene?.room {
+            if book.lesson != nil {
+                Label("White is you. Reach the gold lantern to finish.",systemImage:"map.fill").foregroundColor(amber)
+            } else if let room = book.scene?.room {
                 Text("\(room.remaining) left  ·  White · you   Red · guards   Mint center · Runner   Purple · boss   Gold · lantern").font(.footnote.bold())
                 if !room.dusk && !room.map.checkpoints.isEmpty { Text("Red gates open as guards fall. Visit a blue refuge for a Story checkpoint.").font(.caption) }
                 Text(room.alert.map { $0 ? "Alert route · shorter enemy rests" : "Quiet route · longer enemy rests" } ?? "Choose a lane. Alert patrols recover faster. Quiet patrols recover slower.").font(.footnote).foregroundColor(amber)
@@ -1067,7 +1082,7 @@ struct StoryView: View {
         consent = false
     }
     private func fighterCard(_ hero: Trail.Fighter) -> some View {
-        let open = hero == .ink || book.save.hasKite
+        let open = hero == .ink || book.save.hasRonin
         let wearing = book.save.fighter == hero
         return Button { book.choose(hero) } label: {
             HStack(spacing:4) {
@@ -1241,13 +1256,19 @@ struct StoryView: View {
                         }.disabled(mute)
                     }
                     Toggle("Disable vibration",isOn:$noBuzz)
+                    #if DEBUG || STORY_TIMING
                     Toggle("Show FPS and frames over 25 ms",isOn:$meter)
+                    #endif
                     if book.scene == nil {
+                        HStack(spacing:24) {
+                            Link("Privacy policy",destination:URL(string:"https://github.com/OrbitBoom/Shroud/blob/main/docs/PRIVACY.md")!)
+                            Link("Support",destination:URL(string:"https://github.com/OrbitBoom/Shroud/blob/main/docs/SUPPORT.md")!)
+                        }.frame(minHeight:44)
                         DisclosureGroup("Privacy and play data") {
                             VStack(alignment:.leading,spacing:8) {
                                 Text("Story stores progress, settings and optional play style records on this device. New players start with local play style on. In Profile you can switch it off or erase the records. Progress and rewards stay.")
                                 Text("Story has no advertising or automatic uploads. Invited adults can choose to send a play report for playtesting and future gameplay model training. You can inspect it before sharing. Your chosen app and recipient then control copies. Contact the organizer with your report ID to withdraw.")
-                                Text("Classic uses a separate local save. This build has no configured research server.")
+                                Text("Classic saves its own progress on this device.")
                             }.padding(.vertical,6).font(.footnote)
                         }
                         link("Classic game and original saves","books.vertical",book.classic)
@@ -1257,39 +1278,84 @@ struct StoryView: View {
             }
         }.frame(maxWidth:580).padding()
     }
+    private static let topics = ["Controls","Enemies","Journey","Weather","Rewards","Profile"]
+    private static let lessonsByTopic: [[(String,String,String)]] = [
+        [("move.3d","Move & guide","Drag the pad. Guide walks to your next target. Move to take over."),
+         ("scope","Aim","Tap Throw for auto-aim or hold to slow time. Release on the mint ring. Drag back to cancel."),
+         ("bolt.fill","Slash & sprint","Tap for a cut. Hold and drag to sprint, then release through enemies for 1 damage each."),
+         ("forward.fill","Dash & echo","Aim Dash at a gold landing spot. Attack within three seconds to make your shadow copy you."),
+         ("shield.fill","Parry","Slash when a star turns gold to send it back.")],
+        [("runner-idle","Runner","Throws while retreating. Dodge across its path and close the gap."),
+         ("mirror-idle","Mirror guard","Reflects throws. Strike up close or throw when OPEN appears."),
+         ("sword-idle","Swordsman","Step outside the warning, then counter."),
+         ("ranged-idle","Archer","Move across its line or return a star with Slash."),
+         ("heavy-idle","Heavy","Dash clear of the slam. Strike while it recovers."),
+         ("guardian-idle","Bosses","Every third stop has a boss. Check its power and counter before you fight.")],
+        [("map.fill","Map","You are white. Red marks guards, mint marks a Runner, purple marks a boss. Reach gold after clearing the guard count."),
+         ("arrow.triangle.branch","Choose a path","Quiet slows guards. Alert shortens their recovery. Red gates open as guards fall."),
+         ("flame.fill","Refuges","Visit a blue lantern for a checkpoint. Replay from the start for a perfect win."),
+         ("moon.stars.fill","Nightfall","After level 18, travel back through each stage and clear every guard."),
+         ("signpost.right.fill","Expedition","Pick a power and clear three stops on a separate route.")],
+        [("wind","Crosswinds","Frequent throws bring wind. Aim against the moving gusts."),
+         ("snowflake","Snow","Dodging can bring snow. Leave room to slide."),
+         ("water.waves","Marsh","Quiet routes can bring fog. Sprint through the mud and watch for nearby guards."),
+         ("leaf.fill","Bamboo","Cut reeds to open paths and interrupt nearby guards."),
+         ("moon.fill","Temple","Your echo lasts longer and hits harder.")],
+        [("gift.fill","Match chest","Win for a coin. Three losses also earn a coin. Each chest can reveal a rare cosmetic."),
+         ("sparkles","Power-ups","Pick a power after a new clear. Tap a timed power once per attempt. Passive powers work automatically."),
+         ("arrow.up.circle.fill","Upgrades","Spend coins on health, speed or damage. Both fighters share upgrades."),
+         ("ronin-east-idle","Ronin","Beat the level 9 boss. Equip Ronin in Customize for a faster, longer silk lash.")],
+        [("person.crop.circle","New profile","Open Profile → Switch player → New profile for a fresh journey."),
+         ("chart.bar.fill","Play style","Profile shows your patterns. Turn recording off or erase saved readings there."),
+         ("tshirt.fill","Customize","Tap your fighter at Home. Equip an outfit, scarf, attack color, star or trail."),
+         ("slider.horizontal.3","Settings","Adjust pace, aim help, auto-slash, handedness, motion, sound and vibration.")]]
     private var help: some View {
-        VStack(alignment:.leading) {
-            HStack { heading("Light the road"); Spacer(); link("Back","chevron.left",book.back) }
-            ScrollView {
-                VStack(alignment:.leading,spacing:15) {
-                    if book.scene == nil {
-                        action("Practice","figure.run") { book.start(0,practice:true) }
-                    }
-                    #if targetEnvironment(macCatalyst)
-                    Label("WASD to move. Hold Shift to sprint. J to slash, K to throw, Space to dash, L for powers, P to pause and M for map.",systemImage:"keyboard")
-                    #endif
-                    Label("Tap Slash when an incoming star is close to deflect it. Cut bamboo to open a path and interrupt nearby guards.",systemImage:"shield.fill")
-                    Label("Hold Throw to briefly slow time. Drag toward a guard and release on a mint ring. Tap to auto-aim.",systemImage:"scope")
-                    Label("Drag Dash to place the gold landing marker, then release. Drag back to center to cancel Dash or Throw.",systemImage:"location.fill")
-                    Label("Drag Slash and release quickly to aim a cut. Hold toward a direction to sprint. Release after sprinting to deal 1 damage per enemy crossed. Attack within three seconds and your shadow repeats it.",systemImage:"moon.fill")
-                    Label("The live map shows you in white, enemies in red and the lantern in gold. Tap to pause and inspect.",systemImage:"map")
-                    Label("Frequent throws bring crosswinds. Dodge two attacks for snow. Taking a quiet lane can bring marsh.",systemImage:"wind")
-                    Text("Each chapter has three shrines. Follow the count, defeat the boss and reach the lantern. Later levels let you choose which guards to face. Visit a blue refuge for a Story checkpoint. Replay from the start to earn a flawless mark.")
-                    Label("Drag the round pad to move. Tap Guide to walk toward the next target. Drag again to take over.",systemImage:"move.3d")
-                    Label("Check Profile for your play style. On the map, Quiet slows patrols and Alert speeds them up.",systemImage:"person.crop.circle")
-                    Label("White outlines warn of an attack. Move out or dash through it.",systemImage:"forward.fill")
-                    Label("Mirror guards reflect stars. Slash or throw while they recover. Runners retreat and throw back.",systemImage:"shield")
-                    Label("Choose a power-up after a win. Tap timed powers beside the weather once per attempt.",systemImage:"sparkles")
-                    Label("Tap your fighter to customize. Finish a chapter to open an outfit chest. Spend coins in Upgrades.",systemImage:"map")
-                }.frame(maxWidth:.infinity,alignment:.leading)
+        VStack(alignment:.leading,spacing:10) {
+            HStack {
+                heading("How to play")
+                Spacer()
+                if book.scene == nil { link("Training dojo","figure.run") { book.start(0,practice:true) } }
+                link("Back","chevron.left",book.back)
             }
-        }.frame(maxWidth:620).padding()
+            ScrollView(.horizontal,showsIndicators:false) {
+                HStack {
+                    ForEach(Self.topics.indices,id:\.self) { i in
+                        Button { topic = i } label: {
+                            Text(Self.topics[i]).font(.subheadline.bold()).padding(.horizontal,14).frame(height:44)
+                                .foregroundColor(i == topic ? pine : .white).background(i == topic ? amber : pine,in:Capsule())
+                        }
+                    }
+                }
+            }.fixedSize(horizontal:false,vertical:true)
+            ScrollView {
+                #if targetEnvironment(macCatalyst)
+                Text("WASD · Move    Shift · Sprint    J · Slash    K · Throw    Space · Dash    L · Power    M · Map    P · Pause").font(.caption.bold())
+                #endif
+                LazyVGrid(columns:[GridItem(.adaptive(minimum:270))],spacing:8) {
+                    ForEach(Self.lessonsByTopic[topic],id:\.1) { icon,title,detail in
+                        HStack {
+                            if icon.hasSuffix("-idle") {
+                                Image(uiImage:InkArt.frames(icon).first ?? UIImage()).resizable().scaledToFit()
+                                    .frame(width:64,height:64).background(amber.opacity(0.62),in:Circle())
+                            } else {
+                                Image(systemName:icon).font(.title2).frame(width:46).foregroundColor(amber)
+                            }
+                            VStack(alignment:.leading,spacing:4) {
+                                Text(title).bold().foregroundColor(amber)
+                                Text(detail).font(.subheadline).fixedSize(horizontal:false,vertical:true)
+                            }
+                        }.padding(10).frame(maxWidth:.infinity,minHeight:100,alignment:.leading)
+                            .background(pine.opacity(0.94),in:RoundedRectangle(cornerRadius:12))
+                    }
+                }
+            }.id(topic)
+        }.frame(maxWidth:820).padding()
     }
 
     private var hint: String {
         if let step = book.lesson {
             #if targetEnvironment(macCatalyst)
-            return ["Move toward the dummy with WASD","Press J to slash","Press K to throw at the far dummy","Press Space to dash","Press K to copy the throw","Press J to return an incoming star","Deflected!"][step]
+            return ["Move toward the dummy with WASD","Press J to slash","Press K to throw at the far dummy","Press Space to dash","Press K to copy the throw","Press J to return an incoming star","Press L to try Gale Step","Press M to open your map","Move to the gold lantern or tap Guide","Dojo complete"][step]
             #else
             return Trail.lessons[step]
             #endif
@@ -1318,7 +1384,7 @@ struct StoryView: View {
     private var bladePad: some View {
         VStack(spacing:2) {
             Image(uiImage:Self.controlsArt["slash"] ?? UIImage()).resizable().frame(width:28,height:28)
-            Text(charged ? "Dash" : book.scene?.room.fighter == .kite ? "Lash" : "Slash").font(.caption.bold())
+            Text(charged ? "Dash" : book.scene?.room.fighter == .ronin ? "Lash" : "Slash").font(.caption.bold())
         }.frame(width:76,height:76)
             .background(charged ? Color.orange.opacity(0.9) : pine.opacity(0.88),in:Circle())
             .overlay(Circle().stroke(amber,lineWidth:charged ? 4 : 2))
@@ -1351,7 +1417,7 @@ struct StoryView: View {
                     room.act(.slash,aim:v.length >= 10 ? v.unit : nil)
                 }
             })
-            .accessibilityElement(children:.ignore).accessibilityLabel("Slash").accessibilityAddTraits(.isButton)
+            .accessibilityElement(children:.ignore).accessibilityLabel(book.scene?.room.fighter == .ronin ? "Lash" : "Slash").accessibilityAddTraits(.isButton)
             .accessibilityAction { book.scene?.room.act(.slash) }
             .onDisappear { clearBlade() }
     }
@@ -1412,17 +1478,43 @@ struct StoryView: View {
             }).accessibilityElement(children:.ignore).accessibilityIdentifier("Movement pad").accessibilityLabel("Movement pad").accessibilityHint("Use Guide for automatic movement")
     }
     private func lessonGuide(_ step: Int) -> some View {
-        let names = ["Move","Slash","Throw","Hold & dash","Echo","Bonus parry","Parried!"]
-        let symbols = ["move.3d","bolt.fill","star.fill","forward.fill","person.2.fill","shield.fill","checkmark"]
-        return HStack(spacing:8) {
-            ForEach(0..<5,id:\.self) { index in
-                Image(systemName:index < step ? "checkmark.circle.fill" : symbols[index])
-                    .font(.caption.bold()).foregroundColor(index < step ? .mint : index == step ? amber : .gray)
-                    .frame(width:24,height:26)
-                    .background(index == step ? amber.opacity(0.18) : .clear,in:Circle())
+        let symbols = ["move.3d","bolt.fill","star.fill","forward.fill","person.2.fill","shield.fill","sparkles","map.fill","flame.fill"]
+        return HStack(spacing:10) {
+            VStack(alignment:.leading,spacing:4) {
+                HStack(spacing:6) {
+                    Text(step == 9 ? "TRAINING COMPLETE" : "TRAINING DOJO   \(step+1) / 9")
+                        .font(.caption.bold()).tracking(1).foregroundColor(amber)
+                    ForEach(symbols.indices,id:\.self) { i in
+                        Image(systemName:i < step ? "checkmark" : i == step ? symbols[i] : "diamond")
+                            .font(.caption2.bold()).foregroundColor(i < step ? .mint : i == step ? amber : .white.opacity(0.52))
+                    }
+                }.accessibilityElement(children:.combine)
+                Text(hint).font(.system(size:19,weight:.medium,design:.serif)).lineLimit(2).minimumScaleFactor(0.76)
+            }.frame(maxWidth:.infinity,alignment:.leading)
+            if step >= 5 || !book.firstPractice {
+                link(step >= 5 ? "Finish" : "Skip practice","chevron.right",book.leavePractice)
             }
-            Text(names[step]).font(.subheadline.bold()).foregroundColor(amber)
-        }.accessibilityElement(children:.combine)
+            Button(action:book.pause) {
+                Image(systemName:"pause.fill").frame(width:44,height:44).background(.white.opacity(0.09),in:Circle())
+            }.accessibilityLabel("Pause")
+        }.padding(.horizontal,14).padding(.vertical,7)
+            .background(pine.opacity(0.96),in:RoundedRectangle(cornerRadius:12))
+            .overlay(RoundedRectangle(cornerRadius:12).stroke(amber.opacity(0.38)))
+            .frame(maxWidth:610)
+    }
+
+    @ViewBuilder private func practiceAction(_ step: Int) -> some View {
+        switch step {
+        case 6: action("Gale Step","sparkles") { book.scene?.room.activate() }
+        case 7: action("Map","map",book.showMap)
+        case 8:
+            action(book.following ? "Stop" : "Guide","location.fill") {
+                book.following.toggle()
+                book.scene?.room.following = book.following
+            }
+        case 9: action("Home","house",book.leavePractice)
+        default: lessonDemo(step)
+        }
     }
 
     private func lessonDemo(_ step: Int) -> some View {
@@ -1441,7 +1533,7 @@ struct StoryView: View {
                         Image(systemName:"hand.tap.fill").offset(x:distance*fraction)
                             .scaleEffect(gentle || drag || fraction == 1 ? 1 : 0.8)
                     }.padding(.trailing,distance)
-                    Text(["Drag toward the dummy","Tap Slash","Tap Throw","Hold Slash, drag to sprint, release","Throw before the shadow fades","Slash as the star arrives"][min(5,step)])
+                    Text(["Move","Slash","Throw","Drag to sprint","Echo","Parry"][min(5,step)])
                         .font(.caption.bold())
                 }.padding(8).background(pine.opacity(0.9),in:Capsule())
             }
@@ -1450,6 +1542,9 @@ struct StoryView: View {
 
     private func controls(_ size: CGSize) -> some View {
         VStack {
+            if let step = book.lesson {
+                lessonGuide(step)
+            } else {
             HStack {
                 Text("♥ \(book.life)").font(.headline).foregroundColor(amber).accessibilityLabel("\(book.life) health")
                 Spacer()
@@ -1468,19 +1563,7 @@ struct StoryView: View {
             Text("WASD  Move     Shift  Sprint     J  Slash     K  Throw     Space  Dash     L  Power     M  Map     P  Pause")
                 .font(.caption.bold()).padding(5).background(pine.opacity(0.85),in:Capsule())
             #endif
-            if let step = book.lesson {
-                HStack {
-                    lessonGuide(step)
-                    Spacer()
-                    if step >= 5 || !book.firstPractice {
-                        link(step >= 5 ? "Finish" : "Skip practice","chevron.right",book.leavePractice)
-                    } else {
-                        Button { book.setRecording(!book.recording) } label: {
-                            Text(book.recording ? "Play style saved locally · Turn off" : "Local play style off · Enable").font(.caption.bold()).frame(minHeight:44)
-                        }
-                    }
-                }.padding(.horizontal,12).background(pine.opacity(0.78),in:Capsule())
-            } else if let room = book.scene?.room {
+            if let room = book.scene?.room {
                 HStack(alignment:.top) {
                     Button(action:book.showMap) {
                         TimelineView(.periodic(from:.now,by:0.08)) { tick in
@@ -1503,16 +1586,18 @@ struct StoryView: View {
                     }
                 }.frame(height:0,alignment:.top)
             }
-            #if !targetEnvironment(macCatalyst)
-            if let step = book.lesson { lessonDemo(step).frame(height:0,alignment:.top) }
-            #endif
+            }
+            #if DEBUG || STORY_TIMING
             if meter { Text("\(book.fps) FPS  ·  \(book.slow) late").monospacedDigit().padding(5).background(pine,in:Capsule()) }
+            #endif
             Spacer()
             HStack(alignment:.bottom) {
                 if !left { pad }
                 else { attacks }
                 Spacer()
-                if book.lesson == nil {
+                if let step = book.lesson {
+                    practiceAction(step).frame(minHeight:54)
+                } else {
                 Button {
                     book.following.toggle()
                     book.scene?.room.following = book.following
@@ -1536,6 +1621,8 @@ struct StoryView: View {
         }
     }
     private struct MatchChest: View {
+        static let sequence = InkArt.frames("chest")
+        @State private var frame = 0
         let prize: StorySave.MatchPrize
         let pieces: Int
         let bonusCoin: Bool
@@ -1543,9 +1630,8 @@ struct StoryView: View {
         @State private var revealed = false
         var body: some View {
             HStack(spacing:12) {
-                Image(uiImage:InkArt.ink(revealed ? "cache-open" : "cache-closed"))
-                    .resizable().scaledToFit().frame(width:60,height:54)
-                    .id(revealed).transition(gentle ? .opacity : .scale.combined(with:.opacity))
+                Image(uiImage:Self.sequence.indices.contains(frame) ? Self.sequence[frame] : InkArt.ink("cache-open"))
+                    .resizable().scaledToFit().frame(width:80,height:68)
                     .shadow(color:prize.rare == nil ? amber : .cyan,radius:9)
                 if revealed {
                     VStack(alignment:.leading,spacing:2) {
@@ -1557,8 +1643,13 @@ struct StoryView: View {
                     }.transition(.opacity.combined(with:.scale))
                 } else { Text("Match chest").bold() }
             }.frame(minHeight:58)
-            .onAppear {
-                withAnimation(gentle ? nil : .spring().delay(0.45)) { revealed = true }
+            .task {
+                for (index,delay) in [125,75,75,85,85,90].enumerated() {
+                    if !gentle { try? await Task.sleep(nanoseconds:UInt64(delay)*1_000_000) }
+                    guard !Task.isCancelled else { return }
+                    frame = index+1
+                }
+                withAnimation(gentle ? nil : .spring()) { revealed = true }
             }
         }
     }
@@ -1568,7 +1659,7 @@ struct StoryView: View {
         let voyage = book.expedition
         let title = paused ? "Take a breath" : lost ? "The flame is still yours" : voyage && book.save.route.isEmpty ? "Expedition complete" : end && !voyage ? "The bells ring at dawn" : "Level cleared"
         return VStack(spacing:5) {
-            caption((voyage ? "Expedition · " : "")+"Level \(book.stage+1+(book.night ? 18 : 0))  ·  "+book.maps[book.stage].name)
+            caption(book.lesson != nil ? "Training dojo" : (voyage ? "Expedition · " : "")+"Level \(book.stage+1+(book.night ? 18 : 0))  ·  "+book.maps[book.stage].name)
             heading(title)
             ScrollView {
                 VStack(spacing:7) {
@@ -1579,7 +1670,12 @@ struct StoryView: View {
                     if book.earned { Text(book.inks[book.chapter]+" trail unlocked and equipped").foregroundColor(amber) }
                     if !book.bonus.isEmpty { Text(book.bonus).foregroundColor(.mint) }
                     if paused && !book.night && book.stage%3 == 2 { Text("Trail challenge  ·  "+Trail.goals[book.chapter]).foregroundColor(amber) }
-                    if paused || lost {
+                    if let step = book.lesson {
+                        Text(Trail.lessons[step]).font(.headline).foregroundColor(amber)
+                        Button { book.setRecording(!book.recording) } label: {
+                            Label(book.recording ? "Play style saved locally · Turn off" : "Enable local play style",systemImage:"chart.bar.fill")
+                        }.frame(minHeight:44)
+                    } else if paused || lost {
                         Text(lost ? (book.coaching.isEmpty ? "Try Auto-slash in Settings." : book.coaching) : "Finish the guard count and reach the lantern. Tap Slash near an incoming star to deflect.")
                         if let room = book.scene?.room {
                             if let item = Trail.Boost(rawValue:room.gift) { Text(item.title+"  ·  "+item.detail).foregroundColor(amber) }
@@ -1649,8 +1745,8 @@ struct StoryView: View {
             }.frame(width:380)
             TimelineView(.animation(minimumInterval:1.0/12,paused:gentle)) { context in
                 let frame = gentle ? 0 : Int(context.date.timeIntervalSinceReferenceDate*12)%6
-                let kite = book.scene.flatMap { $0.room.fighter == .kite ? $0.kiteFrame("east","run",frame) : nil }
-                Image(uiImage:kite ?? Self.runner[frame]).resizable().scaledToFit()
+                let ronin = book.scene.flatMap { $0.room.fighter == .ronin ? $0.roninFrame("east","run",frame) : nil }
+                Image(uiImage:ronin ?? Self.runner[frame]).resizable().scaledToFit()
             }.frame(width:102,height:102)
                 .shadow(color:amber,radius:6).offset(x:progress ? 112 : -112,y:-14)
         }.frame(height:66)

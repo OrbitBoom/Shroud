@@ -47,7 +47,7 @@ final class StoryHost: UIHostingController<StoryView> {
             case .keyboardL: room.activate()
             case .keyboardLeftShift,.keyboardRightShift: if room.held == nil { room.held = .slash }
             case .keyboardEscape,.keyboardP: clearKeys(); story.pause()
-            case .keyboardM: if story.lesson == nil { clearKeys(); story.showMap() }
+            case .keyboardM: if story.lesson == nil || story.lesson == 7 { clearKeys(); story.showMap() }
             default: super.pressesBegan([press],with:event)
             }
         }

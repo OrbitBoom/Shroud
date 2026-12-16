@@ -14,6 +14,12 @@ struct Point: Equatable {
 struct TrailMap: Decodable {
     struct Floor: Decodable {
         let x,y,w,h: Int
+        init(x: Int, y: Int, w: Int, h: Int) {
+            self.x = x
+            self.y = y
+            self.w = w
+            self.h = h
+        }
         init(from decoder: Decoder) throws {
             var row = try decoder.unkeyedContainer()
             _ = try row.decode(String.self)
@@ -81,6 +87,14 @@ struct TrailMap: Decodable {
     let spawn, exit: [Double]
     let floors: [Floor]
     let enemies: [Spawn]
+    // Practice never inherits a journey checkpoint, patrol, fork or stage quota.
+    static let dojo = TrailMap(
+        gates: [], checkpoints: [], route_quotas: nil,
+        biome_settings: Climate(wind: .init(wind_direction: [0,0], wind_acceleration: 0)),
+        choices: [], bamboo_walls: [], name: "Training dojo",
+        spawn: [3,15], exit: [9,14.5,1,1],
+        floors: [Floor(x:1,y:12,w:10,h:6)], enemies: []
+    )
     static let stages = ["training_01","temple_01","temple_02","rooftop_01","rooftop_02","rooftop_03",
                          "misty_01","misty_02","misty_03","autumn_02","autumn_03","autumn_04",
                          "snow_01","snow_02","snow_04","temple_04","final_01","final_02"]
@@ -353,7 +367,15 @@ final class Trail {
         }
     }
     enum Fighter: String, Codable, CaseIterable {
-        case ink = "Ink", kite = "Kite"
+        case ink = "Ink", ronin = "Ronin"
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            let name = try container.decode(String.self)
+            guard let fighter = Self(rawValue:name == "Kite" ? "Ronin" : name) else {
+                throw DecodingError.dataCorruptedError(in:container,debugDescription:"Unknown fighter")
+            }
+            self = fighter
+        }
         var detail: String {
             self == .ink ? "Sword · Two damage up close" : "Silk lash · Longer reach, faster strikes, one damage"
         }
@@ -381,21 +403,22 @@ final class Trail {
     func level(_ item: Skill) -> Int { skills.filter { $0 == item }.count }
     let ranks: [Int:Int]
     let climate: Point
-    var burst: Boost? { Boost(rawValue:gift).flatMap { $0.burst ? $0 : nil } }
+    var burst: Boost? { lesson != nil ? .haste : Boost(rawValue:gift).flatMap { $0.burst ? $0 : nil } }
     var duration = 0.0
     var veiled: Bool { burst == .smoke_veil && duration > 0 }
     var cueText = "", cueUntil = 0.0
     private var previousMove: Move?
     func rank(_ item: Boost) -> Double { Double(max(0,min(2,ranks[item.rawValue] ?? 0))) }
     var range: Double { 9.9 + rank(.long_throw)*2.4 }
-    var reach: Double { (fighter == .kite ? 3.35 : 2.25) + rank(.reach)*0.4 }
+    var reach: Double { (fighter == .ronin ? 3.35 : 2.25) + rank(.reach)*0.4 }
     func activate() {
-        guard let burst, reading.burstUsed != true, life > 0, !victory, lesson == nil else { return }
+        guard let burst, reading.burstUsed != true, life > 0, !victory, lesson == nil || lesson == 6 else { return }
         reading.burstUsed = true
         duration = 10
         previousMove = nil
         cue(veiled ? "smoke" : "kindle",hero)
         announce(burst.title)
+        if lesson == 6 { advanceLesson(7) }
     }
     private func announce(_ text: String) {
         cueText = text
@@ -680,12 +703,21 @@ final class Trail {
     private var lessonStart = 0.0
     var lessonSeconds: Double { elapsed-lessonStart }
     var lesson: Int?
-    static let lessons = ["Drag the pad to move toward the dummy", "In reach! Tap Slash to hit the dummy",
-                          "Tap Throw or drag and release to hit the far dummy",
-                          "Hold Slash until it glows, then release to dash",
-                          "Tap Throw now. Your shadow will copy you.",
-                          "Echo mastered! Bonus · Tap Slash as the orange star reaches you.",
-                          "Deflected! You can send an archer’s star back."]
+    static let lessons = [
+        "Drag the pad toward the gold circle",
+        "In reach! Tap Slash",
+        "Tap Throw to hit the far dummy",
+        "Hold Slash until it glows, then release",
+        "Tap Throw. Your shadow will copy you",
+        "Echo mastered! Slash when the star turns gold",
+        "Tap Gale Step to try a timed power-up",
+        "Open the map to find the gold lantern",
+        "Reach the lantern. Try Guide or move yourself",
+        "Dojo complete"
+    ]
+    func inspectedMap() {
+        if lesson == 7 { advanceLesson(8) }
+    }
     func beginLesson() {
         lesson = 0
         guards = [Guard(Point(x:6,y:15),.target,1)]
@@ -985,7 +1017,7 @@ final class Trail {
         }
         if move == .dash {
             guard dashWait <= 0 else { return }
-            sprintDash = sprinting && !following && lesson == nil
+            sprintDash = sprinting && !following
             dashHits.removeAll(keepingCapacity:true)
             reading.dashCount += 1
             let underThreat = guards.contains { g in
@@ -1088,11 +1120,11 @@ final class Trail {
                 }
             }
             if struck.contains(where:{ $0.kind.boss }) { reading.bossBlade = true }
-            attackWait = fighter == .kite ? 0.21 : 0.32
+            attackWait = fighter == .ronin ? 0.21 : 0.32
             cue("slash",hero)
             if !automatic && !struck.isEmpty { cutNumber += 1 }
             let edge = !automatic && cutNumber%3 == 0 ? level(.edge) : 0
-            let base = (fighter == .kite ? 1 : 2)+(gift == 0 ? 1 : 0)
+            let base = (fighter == .ronin ? 1 : 2)+(gift == 0 ? 1 : 0)
             for g in struck { hit(g,base+edge+Int(rank(.sharpening))+(flowing ? 2 : 0)) }
         } else {
             attackWait = 0.4*(1-0.16*rank(.rapid_throw))
@@ -1173,11 +1205,11 @@ final class Trail {
             }
             hero = stepHero(hero,step)
             if lesson == 0 && (hero-guards[0].at).length <= 2.15 { advanceLesson(1) }
-            if lesson == 1 && guards[0].hp > 0 && (hero-guards[0].at).length > 2.25 { lesson = 0 }
+            if lesson == 1 && guards[0].hp > 0 && (hero-guards[0].at).length > 2.25 { advanceLesson(0) }
         }
         if lesson != nil {
             // Keep the stationary targets in view, even after a dash away.
-            hero = Point(x:max(2,min(8.6,hero.x)),y:max(13,min(16,hero.y)))
+            hero = Point(x:max(1.5,min(10.5,hero.x)),y:max(12.5,min(17.5,hero.y)))
         }
         observeFork()
         if !map.checkpoints.isEmpty { refuge() }
@@ -1260,7 +1292,7 @@ final class Trail {
         if lesson == 5 {
             practiceTimer -= dt
             if practiceTimer <= 0 {
-                let side = hero.x > 5.3 ? -1.0 : 1.0
+                let side = hero.x > 6 ? -1.0 : 1.0
                 let start = hero+Point(x:side*3.9,y:0)
                 shots.append(Shot(at:start,velocity:Point(x:-side*3.3,y:0),life:1.6,friendly:false))
                 practiceTimer = 2
@@ -1345,7 +1377,12 @@ final class Trail {
                 guards[0] = Guard(Point(x:8,y:15),.target,1)
                 advanceLesson(2)
                 route()
-            } else if step == 2 && remaining == 0 { advanceLesson(3) }
+            } else if step == 2 && remaining == 0 {
+                advanceLesson(3)
+            } else if step == 8 && (hero-shrine).length < 1 {
+                following = false
+                advanceLesson(9)
+            }
             return
         }
         if life > 0 && objective == nil && (hero-shrine).length < 1 {
@@ -1372,8 +1409,8 @@ struct StorySave: Codable {
     }
     var road: Int { returnCount ?? 0 }
     var skills: [Trail.Skill] { dojo ?? [] }
-    var fighter: Trail.Fighter { hasKite ? (selectedFighter ?? .ink) : .ink }
-    var hasKite: Bool {
+    var fighter: Trail.Fighter { hasRonin ? (selectedFighter ?? .ink) : .ink }
+    var hasRonin: Bool {
         if lit >= 9 { return true }
         let old = recruitAt ?? 3
         return old <= 3 && (lit > old || (lit == old && (gift >= 0 || reveal >= 2)))
@@ -1390,7 +1427,7 @@ struct StorySave: Codable {
     func cost(_ skill: Trail.Skill) -> Int { 5+rank(skill)*2 }
     mutating func crack() -> Bool {
         guard pendingChest, reveal < 2 else { return false }
-        if !hasKite { recruitAt = 9 }
+        if !hasRonin { recruitAt = 9 }
         if chestSteps == nil { chestSteps = [:] }
         let next = reveal+1
         chestSteps?[lit] = next
@@ -1552,7 +1589,7 @@ struct StorySave: Codable {
             ledger.apply(row.stage+(returning ? 18 : 0),title:title,votes:row.evidence ?? [],note:note)
         }
         if row.won {
-            if advancing && !hasKite { recruitAt = 9 }
+            if advancing && !hasRonin { recruitAt = 9 }
             if !returning && row.damage == 0 && row.resumed != true { flawless.insert(row.stage) }
             if !returning && mastered && seals.insert(row.stage/3).inserted {
                 ink = row.stage/3

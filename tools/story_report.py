@@ -37,7 +37,7 @@ def read_report(path):
         for key, upper in (("stage", 18), ("pace", 3)):
             if type(row.get(key)) is not int or not 0 <= row[key] < upper:
                 raise ValueError("Invalid stage or pace")
-        if row.get("fighter") not in ("Kite", "Ink"):
+        if row.get("fighter") not in ("Kite", "Ronin", "Ink"):
             raise ValueError("Unknown fighter")
         signals = row.get("opportunities")
         if not isinstance(signals, dict) or any(k not in SIGNALS or type(v) is not int or v not in (-1, 1)
@@ -66,7 +66,8 @@ def summarize(files):
     for row in unique.values():
         sessions.add(identifier(row["sessionID"]))
         level = row["stage"] + 1 + 18 * row["dusk"]
-        group = f"{level}/{row['pace']}/{row['fighter']}/" + ("assisted" if row["assisted"] else "manual")
+        fighter = "Ronin" if row["fighter"] == "Kite" else row["fighter"]
+        group = f"{level}/{row['pace']}/{fighter}/" + ("assisted" if row["assisted"] else "manual")
         if row["expedition"]:
             group += "/expedition"
         outcomes.setdefault(group, Counter())["clears" if row["won"] else "defeats"] += 1

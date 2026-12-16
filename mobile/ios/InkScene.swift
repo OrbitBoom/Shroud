@@ -10,7 +10,7 @@ enum InkArt {
 
     // Tint the red mask and dark fabric independently on the original animation frames.
     // This work happens once in the texture cache, never on the render loop.
-    static func costume(_ image: UIImage, dyes: [Int:UIColor]) -> UIImage {
+    static func costume(_ image: UIImage, dyes: [Int:UIColor], silk: Bool = false) -> UIImage {
         guard dyes[0] != nil || dyes[1] != nil, let cg = image.cgImage else { return image }
         let w = cg.width, h = cg.height
         guard let ctx = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,
@@ -23,7 +23,9 @@ enum InkArt {
             dye.getRed(&r,green:&g,blue:&b,alpha:&a)
             for i in stride(from:0,to:w*h*4,by:4) where bytes[i+3] > 128 {
                 let red = Int(bytes[i]), green = Int(bytes[i+1]), blue = Int(bytes[i+2])
-                if slot == 1 ? (red > green*2 && red > blue*2 && red > 65) : (max(red,green,blue) < 50 && red > 2) {
+                let scarf = silk ? red > 150 && blue > green && red > green+45 : red > green*2 && red > blue*2 && red > 65
+                let cloth = silk ? blue > red+20 && blue > green+14 : max(red,green,blue) < 50 && red > 2
+                if slot == 1 ? scarf : cloth {
                     let light = min(CGFloat(bytes[i+3]),slot == 1 ? CGFloat(red) : CGFloat(red*3+24))
                     bytes[i] = UInt8(clamping:Int(r*light))
                     bytes[i+1] = UInt8(clamping:Int(g*light))
@@ -33,138 +35,54 @@ enum InkArt {
         }
         return ctx.makeImage().map { UIImage(cgImage:$0) } ?? image
     }
-    // Kite has a separate silhouette and pose set. The same renderer supplies the wardrobe preview.
-    static func kite(side: String, pose: String, frame: Int, dyes: [Int:UIColor]) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 2
-        return UIGraphicsImageRenderer(size:CGSize(width:112,height:112),format:format).image { canvas in
-            let ctx = canvas.cgContext
-            let outline = UIColor(red:0.07,green:0.10,blue:0.18,alpha:1)
-            let paper = UIColor(red:1,green:0.91,blue:0.67,alpha:1)
-            let straw = UIColor(red:0.75,green:0.49,blue:0.25,alpha:1)
-            let coat = dyes[0] ?? UIColor(red:0.22,green:0.29,blue:0.70,alpha:1)
-            let band = dyes[1] ?? UIColor(red:0.82,green:0.24,blue:0.55,alpha:1)
-            let lash = dyes[2] ?? UIColor(red:1,green:0.67,blue:0.84,alpha:1)
-            let north = side == "north"
-            let profile = side == "east" || side == "west"
-            let stride = pose == "run" ? cos(CGFloat(frame)*CGFloat.pi/3)*11 : 0
-            let bob = pose == "run" ? abs(stride)*0.23 : pose == "idle" ? CGFloat(frame % 3)*0.55 : 0
-            let attack = pose == "slash" || pose == "throw"
-            let windup = attack && frame < 2
-            let offset: CGFloat = profile ? 6 : 0
-            if side == "west" {
-                ctx.translateBy(x:112,y:0)
-                ctx.scaleBy(x:-1,y:1)
-            }
-            ctx.translateBy(x:0,y:-bob)
-            if pose == "dash" {
-                ctx.translateBy(x:profile ? 14 : 0,y:5)
-                ctx.rotate(by:profile ? 0.23 : 0)
-            }
-            func shape(_ points: [(CGFloat,CGFloat)], _ color: UIColor) {
-                ctx.beginPath()
-                ctx.addLines(between:points.map { CGPoint(x:$0.0,y:$0.1) })
-                ctx.closePath()
-                ctx.setFillColor(color.cgColor)
-                ctx.fillPath()
-            }
-            func line(_ points: [(CGFloat,CGFloat)], _ color: UIColor, width: CGFloat) {
-                ctx.beginPath()
-                ctx.addLines(between:points.map { CGPoint(x:$0.0,y:$0.1) })
-                ctx.setStrokeColor(color.cgColor)
-                ctx.setLineCap(.round)
-                ctx.setLineJoin(.round)
-                ctx.setLineWidth(width)
-                ctx.strokePath()
-            }
-            // Separate boots, two coat tails and a long asymmetric sash keep the silhouette readable.
-            line([(49,72),(47-stride,87),(40-stride,91)],outline,width:10)
-            line([(61,72),(64+stride,88),(70+stride,91)],outline,width:10)
-            line([(46-stride,86),(40-stride,90)],paper,width:3)
-            line([(64+stride,87),(70+stride,90)],paper,width:3)
-            let flutter = pose == "dash" ? -11 : stride*0.6
-            shape([(49,54),(30,67),(14,79+flutter),(30,83+flutter),(52,66)],band)
-            shape([(39,43),(66,41),(77,57),(78+stride*0.3,84),(58,77),(43-stride*0.3,86),(36,66)],outline)
-            shape([(42,46),(64,44),(73,57),(74+stride*0.3,80),(59,72),(46-stride*0.3,81),(40,65)],coat)
-            line([(44,61),(57,65),(70,59)],paper,width:3)
-            if !north { line([(54+offset,48),(48+offset,61),(52+offset,73)],band,width:3) }
-            let forearm: [(CGFloat,CGFloat)] = windup ? [(68,50),(80,40),(72,33)] :
-                attack ? [(67,51),(81,54),(90,48)] : [(65,51),(74+stride*0.3,60),(76+stride*0.3,66)]
-            line(forearm,outline,width:10)
-            line(forearm,paper,width:5)
-            if pose == "slash" && !windup {
-                let arc = [CGPoint(x:89,y:48),CGPoint(x:103,y:44),CGPoint(x:108,y:28-CGFloat(frame)*2),CGPoint(x:96,y:23)]
-                let curve = CGMutablePath()
-                curve.move(to:arc[0])
-                curve.addCurve(to:arc[3],control1:arc[1],control2:arc[2])
-                ctx.addPath(curve)
-                ctx.setStrokeColor(outline.cgColor)
-                ctx.setLineWidth(6)
-                ctx.strokePath()
-                ctx.addPath(curve)
-                ctx.setStrokeColor(lash.cgColor)
-                ctx.setLineWidth(3)
-                ctx.strokePath()
-            } else if pose != "throw" {
-                let grip = forearm[forearm.count-1]
-                line([grip,(grip.0+6,grip.1+6),(grip.0+4,grip.1+13),(grip.0-3,grip.1+11)],lash,width:2.5)
-            }
-            shape([(40+offset,28),(66+offset,28),(68+offset,42),(57+offset,49),(43+offset,43)],outline)
-            if !north {
-                shape([(43+offset,33),(65+offset,33),(64+offset,41),(56+offset,45),(45+offset,40)],band)
-                line(profile ? [(57+offset,36),(62+offset,37)] : [(48,37),(63,37)],paper,width:2.5)
-            }
-            // A broad conical hat and its lit brim identify Kite from any direction.
-            let tip: CGFloat = 54+offset
-            let brim: CGFloat = north ? 35 : 32
-            shape([(25+offset,brim),(tip-4,13),(tip+4,13),(82+offset,brim),(68+offset,brim+7),(40+offset,brim+7)],outline)
-            shape([(30+offset,brim-1),(tip,16),(77+offset,brim-1),(67+offset,brim+3),(43+offset,brim+3)],paper)
-            shape([(tip,16),(77+offset,brim-1),(67+offset,brim+3),(tip+1,brim+2)],straw)
-            line([(31+offset,brim-1),(55+offset,brim+3),(76+offset,brim-1)],band,width:2.5)
+    // Horizontal strips retain the same transparent square and floor in every cel.
+    static func frames(_ name: String) -> [UIImage] {
+        guard let sheet = image("story/"+name+".png").cgImage else { return [] }
+        let side = sheet.height
+        return (0..<sheet.width/side).compactMap { index in
+            sheet.cropping(to:CGRect(x:side*index,y:0,width:side,height:side)).map { UIImage(cgImage:$0) }
         }
     }
 
-    // Original fox courier. Stride, trailing scarf and throwing arm share a six-frame cycle.
-    static func courier(_ frame: Int) -> UIImage {
+    static func dojo() -> SKTexture {
+        func tile(_ name: String) -> UIImage { image("environments/temple/env_temple_"+name+"_01.png") }
+        let wood = tile("floor_wood"), mat = tile("floor_tatami"), wall = tile("sliding_wall")
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
-        return UIGraphicsImageRenderer(size:CGSize(width:110,height:110),format:format).image { canvas in
-            let ctx = canvas.cgContext
-            let ink = UIColor(red:0.055,green:0.09,blue:0.15,alpha:1)
-            let silk = UIColor(red:0.05,green:0.9,blue:0.79,alpha:1)
-            let ivory = UIColor(red:1,green:0.94,blue:0.78,alpha:1)
-            let phase = CGFloat(frame)*CGFloat.pi/3
-            let stride = frame < 6 ? cos(phase)*12 : 4
-            func oval(_ x: CGFloat,_ y: CGFloat,_ w: CGFloat,_ h: CGFloat,_ color: UIColor) {
-                ctx.setFillColor(color.cgColor)
-                ctx.fillEllipse(in:CGRect(x:x,y:y,width:w,height:h))
+        let art = UIGraphicsImageRenderer(size:CGSize(width:1120,height:560),format:format).image { renderer in
+            let ctx = renderer.cgContext
+            for x in stride(from:0,to:1120,by:80) {
+                for y in stride(from:0,to:560,by:80) {
+                    wood.draw(in:CGRect(x:x,y:y,width:80,height:80))
+                }
+                wall.draw(in:CGRect(x:x,y:68,width:80,height:80))
             }
-            func shape(_ points: [(CGFloat,CGFloat)],_ color: UIColor) {
-                ctx.beginPath()
-                ctx.addLines(between:points.map { CGPoint(x:$0.0,y:$0.1) })
-                ctx.closePath()
-                ctx.setFillColor(color.cgColor)
-                ctx.fillPath()
+            ctx.setFillColor(UIColor.black.withAlphaComponent(0.24).cgColor)
+            ctx.fill(CGRect(x:0,y:0,width:1120,height:560))
+            for x in stride(from:360,to:760,by:80) {
+                for y in stride(from:160,to:400,by:40) {
+                    mat.draw(in:CGRect(x:x,y:y,width:80,height:40))
+                }
             }
-            oval(38-stride,78,17,10,ink)
-            oval(56+stride,77,18,11,ink)
-            ctx.translateBy(x:0,y:frame == 6 ? 4 : -abs(stride)*0.22)
-            let tail = 39+sin(phase)*8
-            shape([(46,57),(25,55),(3,tail),(15,tail+20),(43,69)],silk)
-            shape([(48,62),(21,66),(9,79),(46,69)],.systemTeal)
-            oval(32,30,52,55,ink)
-            shape([(36,57),(30,15),(54,32),(68,34),(85,17),(83,58)],ink)
-            shape([(40,47),(35,23),(55,37),(68,39),(81,25),(80,48),(87,54),(66,65),(46,57)],ivory)
-            shape([(45,42),(62,47),(60,53),(51,52)],ink)
-            shape([(70,47),(80,41),(77,51),(69,53)],ink)
-            shape([(59,56),(71,56),(66,61)],.systemRed)
-            shape([(35,55),(62,68),(80,61),(69,74),(34,65)],silk)
-            oval(35-stride,64,15,12,.systemTeal)
-            let hand: CGFloat = frame == 6 ? 71 : frame == 7 ? 89 : 70+stride
-            let y: CGFloat = frame == 6 ? 29 : frame == 7 ? 58 : 66
-            oval(hand,y,13,13,ink)
-            oval(hand+3,y+3,7,7,.systemOrange)
+            ctx.setStrokeColor(UIColor(red:0.91,green:0.73,blue:0.41,alpha:0.78).cgColor)
+            ctx.setLineWidth(2)
+            ctx.stroke(CGRect(x:356,y:156,width:408,height:248))
+            ctx.strokeEllipse(in:CGRect(x:490,y:210,width:140,height:140))
+            ctx.strokeEllipse(in:CGRect(x:497,y:217,width:126,height:126))
+            for x in [288,832] {
+                tile("armour_stand").draw(in:CGRect(x:x-44,y:150,width:88,height:88))
+                tile("weapon_rack").draw(in:CGRect(x:x-42,y:256,width:84,height:84))
+            }
+            for x in [360,760] {
+                tile("pillar").draw(in:CGRect(x:x-15,y:68,width:30,height:90))
+                tile("banner").draw(in:CGRect(x:x-30,y:82,width:60,height:60))
+                for y in [152,408] {
+                    ink("shrine-halo").draw(in:CGRect(x:x-54,y:y-54,width:108,height:108))
+                    tile("lantern").draw(in:CGRect(x:x-18,y:y-22,width:36,height:44))
+                }
+            }
         }
+        return SKTexture(image:art)
     }
 
     // Compose only once per stage. Stone edges coincide with the navigation grid.
@@ -318,7 +236,13 @@ final class InkScene: SKScene {
     let room: Trail
     let sound = TrailAudio()
     let player = SKSpriteNode()
-    private var courier = [SKTexture]()
+    private var strips = [String:[SKTexture]]()
+    private var defeated = Set<Int>()
+    private var phaseTwo = Set<Int>()
+    private var phaseStart = [Int:Double]()
+    private var parryUntil = 0.0, hurtUntil = 0.0
+    private let lessonRing = SKShapeNode(ellipseOf:CGSize(width:56,height:22))
+    private let lantern = SKNode()
     private var lastGuard = [Point]()
     private let raised = SKShapeNode()
     let eye = SKCameraNode()
@@ -359,23 +283,83 @@ final class InkScene: SKScene {
         cache[name] = t
         return t
     }
-    private var kiteFrames = [String:UIImage]()
-    func kiteFrame(_ side: String, _ pose: String, _ frame: Int) -> UIImage {
-        let key = "kite/\(side)/\(pose)/\(frame)"
-        if let image = kiteFrames[key] { return image }
-        let image = InkArt.kite(side:side,pose:pose,frame:frame,dyes:dyes)
-        kiteFrames[key] = image
-        return image
+    private var roninFrames = [String:[UIImage]]()
+    func roninFrame(_ side: String, _ pose: String, _ frame: Int) -> UIImage {
+        let direction = side == "west" ? "east" : side
+        let key = "ronin-"+direction+"-"+(pose == "slash" ? "lash" : pose)
+        if roninFrames[key] == nil {
+            roninFrames[key] = InkArt.frames(key).map { InkArt.costume($0,dyes:dyes,silk:true) }
+        }
+        guard let images = roninFrames[key], !images.isEmpty else { return InkArt.ink("player-ink") }
+        return images[frame % images.count]
     }
     private func heroTexture(_ side: String, _ pose: String, _ frame: Int) -> SKTexture {
-        guard room.fighter == .kite else {
+        guard room.fighter == .ronin else {
             return texture("characters/player/\(side)/\(pose)/ninja_\(side)_\(pose)_0\(frame+1)")
         }
-        let key = "kite/\(side)/\(pose)/\(frame)"
+        let direction = side == "west" ? "east" : side
+        let key = "ronin/\(direction)/\(pose)/\(frame)"
         if let found = cache[key] { return found }
-        let sprite = SKTexture(image:kiteFrame(side,pose,frame))
+        let sprite = SKTexture(image:roninFrame(direction,pose,frame))
         cache[key] = sprite
         return sprite
+    }
+
+    private func actorName(_ guardNode: Trail.Guard) -> String {
+        if guardNode.runner { return "runner" }
+        if guardNode.reflects { return "mirror" }
+        return guardNode.kind.rawValue
+    }
+    private func poses(_ g: Trail.Guard) -> [String] {
+        if g.kind.boss { return ["idle","walk","windup","strike","recovery","stagger","phase_change","defeat"] }
+        if g.kind == .target { return ["idle","hit","break"] }
+        return ["idle","move","warning","hurt","recovery","defeated"] + (g.runner ? ["retreat","throw"] : ["attack"])
+    }
+    private func animate(_ g: Trail.Guard, index: Int, walking: Bool) {
+        let boss = g.kind.boss
+        let node = actors[index]
+        let name = actorName(g)
+        let t = room.elapsed
+        if boss && g.secondPhase && phaseTwo.insert(index).inserted { phaseStart[index] = t }
+        var state = "idle"
+        var progress = calm ? 0 : (t+Double(index)*0.21).truncatingRemainder(dividingBy:1)
+        if g.wind > 0 {
+            state = boss ? "windup" : "warning"
+            progress = 1-g.wind/max(0.01,g.warningLength)
+        } else if g.striking > 0 {
+            state = boss ? "strike" : g.runner ? "throw" : "attack"
+            progress = 1-g.striking/0.18
+        } else if g.flash > 0 {
+            state = boss ? "stagger" : g.kind == .target ? "hit" : "hurt"
+            progress = 1-g.flash/0.17
+        } else if let start = phaseStart[index], t-start < 0.45 {
+            state = "phase_change"
+            progress = (t-start)/0.45
+        } else if g.runner && g.retreat > 0 {
+            state = "retreat"
+            progress = 1-g.retreat/0.54
+        } else if walking && g.kind != .target {
+            state = boss ? "walk" : "move"
+            progress = (t*(g.runner ? 2.6 : 2)).truncatingRemainder(dividingBy:1)
+        } else if g.cycle > 0 && g.striking > -0.24 {
+            state = "recovery"
+            progress = -g.striking/0.24
+        }
+        if let frames = strips[name+"-"+state], !frames.isEmpty {
+            node.texture = frames[min(frames.count-1,max(0,Int(progress*Double(frames.count))))]
+        }
+    }
+    private func defeat(_ g: Trail.Guard, index: Int) {
+        guard defeated.insert(index).inserted, !calm, !actors[index].isHidden else { return }
+        let pose = g.kind.boss ? "defeat" : g.kind == .target ? "break" : "defeated"
+        guard let frames = strips[actorName(g)+"-"+pose], let first = frames.first else { return }
+        let fading = SKSpriteNode(texture:first)
+        fading.size = actors[index].size
+        fading.xScale = actors[index].xScale
+        fading.position = pos(g.at)
+        add(fading,3.9)
+        fading.run(.sequence([.animate(with:frames,timePerFrame:0.055,resize:false,restore:false),
+                              .fadeOut(withDuration:0.1),.removeFromParent()]))
     }
     private func add(_ node: SKNode,_ z: Double) {
         node.zPosition = z
@@ -392,8 +376,15 @@ final class InkScene: SKScene {
         addChild(ground)
         addChild(eye)
         camera = eye
-        let terrain = SKSpriteNode(texture:InkArt.terrain(room))
+        let terrain = SKSpriteNode(texture:room.lesson == nil ? InkArt.terrain(room) : InkArt.dojo())
         terrain.anchorPoint = CGPoint(x:0,y:1)
+        if room.lesson != nil {
+            terrain.position = CGPoint(x:-320,y:-320)
+            lessonRing.strokeColor = .systemYellow
+            lessonRing.lineWidth = 3
+            lessonRing.glowWidth = 3
+            add(lessonRing,2)
+        }
         add(terrain,0)
         for _ in 0..<9 {
             let dot = SKSpriteNode(color:.init(red:1,green:0.87,blue:0.48,alpha:1),size:CGSize(width:7,height:7))
@@ -403,10 +394,12 @@ final class InkScene: SKScene {
         }
         let glow = SKSpriteNode(texture:texture("living-ink/shrine-halo"),size:CGSize(width:102,height:102))
         glow.position = pos(room.shrine)
-        add(glow,1)
+        add(lantern,1)
+        lantern.addChild(glow)
         let shrine = SKSpriteNode(texture:texture("living-ink/lantern-ready"),size:CGSize(width:47,height:55))
         shrine.position = pos(room.shrine)
-        add(shrine,2)
+        shrine.zPosition = 1
+        lantern.addChild(shrine)
         for gate in room.map.gates {
             let rail = SKSpriteNode(color:.systemRed,size:CGSize(width:gate.w*scale,height:gate.h*scale))
             rail.position = pos(Point(x:gate.x+gate.w/2,y:gate.y+gate.h/2))
@@ -423,17 +416,18 @@ final class InkScene: SKScene {
             marker.colorBlendFactor = 0.88
             add(marker,2)
         }
-        if room.guards.contains(where:{ $0.runner }) {
-            courier = (0..<8).map { SKTexture(image:InkArt.courier($0)) }
-        }
         for g in room.guards {
             lastGuard.append(g.at)
-            let role = g.kind == .target ? "sword" : g.kind.rawValue
-            let file = g.kind == .target ? "environments/training/env_training_straw_dummy_01" :
-                (g.kind.boss ? "living-ink/"+role : "characters/enemies/enemy_"+role+"_idle")
-            let node = SKSpriteNode(texture:texture(file))
-            node.size = CGSize(width:g.kind.boss ? 100 : 106,height:g.kind.boss ? 88 : 106)
-            if g.kind == .target { node.size = CGSize(width:63,height:63) }
+            let name = actorName(g)
+            for pose in poses(g) {
+                let key = name+"-"+pose
+                if strips[key] == nil {
+                    strips[key] = InkArt.frames(key).map { SKTexture(image:$0) }
+                }
+            }
+            let node = SKSpriteNode(texture:strips[name+"-idle"]?.first)
+            let side: CGFloat = g.kind.boss ? 158 : g.kind == .target ? 112 : 104
+            node.size = CGSize(width:side,height:side)
             node.color = .white
             let bar = SKSpriteNode(color:.init(red:1,green:0.48,blue:0.32,alpha:1),size:CGSize(width:44,height:5))
             bar.anchorPoint = CGPoint(x:0,y:0.5)
@@ -565,7 +559,7 @@ final class InkScene: SKScene {
     required init?(coder: NSCoder) { fatalError("Programmatic scene") }
 
     private func runFrames(_ side: String) -> Int {
-        side == "south" || side == "west" ? 5 : 6
+        room.fighter == .ink && (side == "south" || side == "west") ? 5 : 6
     }
     private let shade = SKSpriteNode()
     private var bambooNodes = [SKSpriteNode]()
@@ -580,11 +574,18 @@ final class InkScene: SKScene {
             }
         }
         for symbol in ["dash-smoke","control-slash","sword-impact"] { _ = texture("living-ink/"+symbol) }
-        SKTexture.preload(Array(cache.values)+courier) { DispatchQueue.main.async { completion() } }
+        if room.fighter == .ronin {
+            for side in ["east","north","south"] {
+                for (state,count) in [("sprint",6),("parry",4),("charge",4),("hurt",3)] {
+                    for frame in 0..<count { _ = heroTexture(side,state,frame) }
+                }
+            }
+        }
+        SKTexture.preload(Array(cache.values)+strips.values.flatMap { $0 }) { DispatchQueue.main.async { completion() } }
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
-        eye.setScale(440/max(1,size.height))
+        eye.setScale(room.lesson == nil ? 440/max(1,size.height) : max(440/max(1,size.height),670/max(1,size.width)))
     }
     func pauseGame(_ pause: Bool) {
         frozen = pause
@@ -599,6 +600,8 @@ final class InkScene: SKScene {
     }
     private func effect(_ key: String,_ p: Point) {
         if key == "shrine" { return }
+        if key == "return" { parryUntil = room.elapsed+0.24 }
+        if key == "hurt" { hurtUntil = room.elapsed+0.18 }
         if key == "smoke" || key == "cleaveWard" {
             sound.play(key == "smoke" ? "dash" : "break_seal")
             let veil = SKSpriteNode(texture:texture("living-ink/dash-smoke"),size:CGSize(width:126,height:126))
@@ -608,7 +611,7 @@ final class InkScene: SKScene {
             veil.run(.sequence([.fadeOut(withDuration:0.55),.removeFromParent()]))
             return
         }
-        if key == "slash" && room.fighter == .kite {
+        if key == "slash" && room.fighter == .ronin {
             let lash = SKShapeNode()
             let origin = pos(p)
             let v = room.facing
@@ -685,16 +688,26 @@ final class InkScene: SKScene {
         }
         let target = pos(room.hero)
         let lag = calm ? 1.0 : 0.22
-        eye.position.x += (target.x-eye.position.x)*lag
-        eye.position.y += (target.y-eye.position.y)*lag
+        if let step = room.lesson {
+            eye.position = pos(Point(x:6,y:15))
+            lantern.isHidden = step < 7
+            lessonRing.isHidden = step > 2 && step != 8
+            lessonRing.position = pos(step == 8 ? room.shrine : room.guards[0].at)
+            lessonRing.position.y -= 23
+            lessonRing.alpha = calm ? 1 : 0.8+0.2*sin(t*5)
+        } else {
+            eye.position.x += (target.x-eye.position.x)*lag
+            eye.position.y += (target.y-eye.position.y)*lag
+        }
         player.position = target
         shade.isHidden = room.echo == nil
         if let echo = room.echo {
             shade.position = pos(echo.origin)
-            if room.fighter == .kite {
+            if room.fighter == .ronin {
                 let aim = echo.direction
                 let side = abs(aim.x) > abs(aim.y) ? (aim.x < 0 ? "west" : "east") : (aim.y < 0 ? "north" : "south")
                 shade.texture = heroTexture(side,"idle",0)
+                shade.xScale = side == "west" ? -1 : 1
             }
             shade.alpha = min(1,echo.time*4)
         }
@@ -775,7 +788,18 @@ final class InkScene: SKScene {
         case "run": frame = Int(t*(room.sprinting ? 19 : 13))%runFrames(side)
         default: frame = calm ? 0 : Int(t*4)%4
         }
-        player.texture = heroTexture(side,state,frame)
+        player.xScale = room.fighter == .ronin && side == "west" ? -1 : 1
+        if room.fighter == .ronin && room.dash <= 0 && t < parryUntil {
+            player.texture = heroTexture(side,"parry",min(3,Int((0.24+t-parryUntil)*16)))
+        } else if room.fighter == .ronin && room.dash <= 0 && t < hurtUntil {
+            player.texture = heroTexture(side,"hurt",min(2,Int((0.18+t-hurtUntil)*16)))
+        } else if room.fighter == .ronin && room.sprinting && state == "run" {
+            player.texture = heroTexture(side,"sprint",frame)
+        } else if room.fighter == .ronin && room.charged && state == "idle" {
+            player.texture = heroTexture(side,"charge",calm ? 0 : Int(t*8)%4)
+        } else {
+            player.texture = heroTexture(side,state,frame)
+        }
         let sign: CGFloat = side == "west" ? -1 : 1
         raised.isHidden = !room.sprinting || state != "run" || room.fighter != .ink
         raised.position = CGPoint(x:sign*20,y:calm ? 0 : sin(t*19)*3)
@@ -792,6 +816,7 @@ final class InkScene: SKScene {
         var boss = "", percent = 0
         for (i,g) in room.guards.enumerated() {
             let a = actors[i], w = warnings[i], b = bars[i]
+            if g.hp <= 0 { defeat(g,index:i) } else { defeated.remove(i) }
             a.isHidden = g.hp <= 0 || !room.visible(g)
             w.isHidden = g.wind <= 0
             a.alpha = room.opacity(g)
@@ -811,28 +836,11 @@ final class InkScene: SKScene {
             guard !a.isHidden else { continue }
             let walking = (lastGuard[i]-g.at).length > 0.001 || g.retreat > 0
             lastGuard[i] = g.at
-            let phase = t*(g.runner ? 16 : 11)+Double(i)
-            if g.runner {
-                let stride = walking && !calm ? Int(phase)%6 : 1
-                a.texture = courier[g.wind > 0 ? 6 : g.striking > 0 ? 7 : stride]
-            } else if !g.kind.boss && g.kind != .target {
-                let ranged = g.kind == .ranged
-                let rest = walking && (calm || sin(phase) > 0) ? "move" : "idle"
-                let attack = g.striking > 0 ? (ranged ? "fire" : "attack_01") : rest
-                let pose = g.flash > 0 ? "hurt" : g.wind > 0 ? (ranged ? "aim" : "windup") : attack
-                a.texture = texture("characters/enemies/enemy_"+g.kind.rawValue+"_"+pose)
-            }
+            animate(g,index:i,walking:walking)
             a.position = pos(g.at)
             let facing: CGFloat = room.hero.x < g.at.x ? -1 : 1
-            a.xScale = facing
-            if !calm && g.kind != .target {
-                let lunge = max(0,g.striking/0.18)
-                a.position.y += walking ? abs(sin(phase))*4 : sin(t*4+Double(i))*1.4
-                a.position.x += facing*lunge*7
-                a.zRotation = facing*(g.wind > 0 ? 0.12 : -lunge*0.22)
-                a.yScale = g.wind > 0 ? 0.93 : 1+lunge*0.07
-            } else { a.zRotation = 0; a.yScale = 1 }
-            a.colorBlendFactor = max(0,g.flash*5)
+            a.xScale = g.kind == .guardian ? -facing : facing
+            a.colorBlendFactor = max(0,g.flash*3)
             b.position = CGPoint(x:a.position.x-22,y:a.position.y+(g.kind.boss ? 50 : 32))
             b.xScale = Double(g.hp)/Double(g.maxHP)
             if g.kind.boss && (room.hero-g.at).length < 9 {

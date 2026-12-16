@@ -1,5 +1,6 @@
 {
   "groups": {
+    "story": "Original Shroud Story art pass from the supplied Figma file. Transparent frames packed in animation order.",
     "navigation": "Original Shroud line drawings for the atlas, compass, wardrobe, journal, tutorial, controls and settings. Drawn for the project in December 2026.",
     "legacy_art": "Supplied Shroud project art. Original artist and external distribution permission require owner confirmation.",
     "beta_wash": "New OpenAI image-generation output for Shroud, December 2026. Scaled to 384 by 384 JPEG. No external image input. See docs/BETA_ART_AUDIO.md.",
@@ -1978,6 +1979,406 @@
     "assets/powerups/ui_selection_border.png": {
       "group": "legacy_art",
       "sha256": "1049c09945abb0ea3f9681d05df61cf3bf4ffc5d1f755a0c76c141f8c9c4889d"
+    },
+    "assets/story/chest.png": {
+      "group": "story",
+      "sha256": "2eef66dc4209b1352a7a1ea305c307d9a8fe5985a59224f3c2e3b6b406263177"
+    },
+    "assets/story/coin.png": {
+      "group": "story",
+      "sha256": "d0d0e417b35e519286874369fe578a01678270b0618ba4de8d74e2aac9e605ca"
+    },
+    "assets/story/duelist-defeat.png": {
+      "group": "story",
+      "sha256": "9ac1ceb2c4eecca99a449c9de3fb5213900193b5fb7b26e9cecb0520cc2b6544"
+    },
+    "assets/story/duelist-idle.png": {
+      "group": "story",
+      "sha256": "2efd091d87636ee8c325ca737af7a152a0539ad0c12cbd416e95403963f9da86"
+    },
+    "assets/story/duelist-phase_change.png": {
+      "group": "story",
+      "sha256": "acb486dc4c9bd8641a4c74a847e4ba7ce5229837e610acc153d8e39867be8a41"
+    },
+    "assets/story/duelist-recovery.png": {
+      "group": "story",
+      "sha256": "5df91cf1d4771441e00d2da8119df005e7b35876baa341c8bb79636a8136343b"
+    },
+    "assets/story/duelist-stagger.png": {
+      "group": "story",
+      "sha256": "015a83e1503b364b27fd9b85dd9842eac1fe688cf16b5c8db6a1ba96c1a2b3d5"
+    },
+    "assets/story/duelist-strike.png": {
+      "group": "story",
+      "sha256": "51b0d8b5353a4a66668f077f36f71c2c17d4a8c1603cc3e3955a481117742385"
+    },
+    "assets/story/duelist-walk.png": {
+      "group": "story",
+      "sha256": "d3d5074a88513ab50befb14ad48f13ad3b289daecbc03c04c86c5328f1fc6e55"
+    },
+    "assets/story/duelist-windup.png": {
+      "group": "story",
+      "sha256": "bdce70ff621c2e2dd0b387857a9d3b1a484b1ef9b0f7f818b7229e63006e15b2"
+    },
+    "assets/story/guardian-defeat.png": {
+      "group": "story",
+      "sha256": "f7c6c4d1823ef35d6311e1487dc711569f86ae9dc41cbc6c78c52239c467a6c1"
+    },
+    "assets/story/guardian-idle.png": {
+      "group": "story",
+      "sha256": "659403b581f42d7915c5bc4dd54ea4adf71c0ec750064a2519e5786aa692f9d5"
+    },
+    "assets/story/guardian-phase_change.png": {
+      "group": "story",
+      "sha256": "5849d9582ccaf2c42163c7d231a44a7d2072b7779bdaf59f2406025caf4ba4b9"
+    },
+    "assets/story/guardian-recovery.png": {
+      "group": "story",
+      "sha256": "34968d3c637fe093adc4860951bee597145fb363d2608d8be15013e6079925a3"
+    },
+    "assets/story/guardian-stagger.png": {
+      "group": "story",
+      "sha256": "fd35327ad910e2975e70140866ca2da9aa8661c3b28a9e33b6782817e71eec95"
+    },
+    "assets/story/guardian-strike.png": {
+      "group": "story",
+      "sha256": "21950a868461cc0d89e8751abcac95cdaf1495312c5d8b12aeb52359ec2417ae"
+    },
+    "assets/story/guardian-walk.png": {
+      "group": "story",
+      "sha256": "fc5881d93cbb938174010cc2cd828dd6fdf55bd41e0523531028705fbd993d84"
+    },
+    "assets/story/guardian-windup.png": {
+      "group": "story",
+      "sha256": "fed5e97e2a8c98a4214885d33e0d0f45fe2cbaf1a6c9543f70247c070cf0292a"
+    },
+    "assets/story/heavy-attack.png": {
+      "group": "story",
+      "sha256": "377992e5cc4b2fdcf4993a406716dcf17410974627f55c721ec120a5a28109ef"
+    },
+    "assets/story/heavy-defeated.png": {
+      "group": "story",
+      "sha256": "942757462118e8b61f006e8235d12174be2f45efb7973ca95a5d26427966410c"
+    },
+    "assets/story/heavy-hurt.png": {
+      "group": "story",
+      "sha256": "ffe5a261f62e605d26cd4826929e14ea2bb1bceccd048beaa8aa659223b89030"
+    },
+    "assets/story/heavy-idle.png": {
+      "group": "story",
+      "sha256": "8f159f4d6e14528df56a187985ddb5e698ab711e9ec7794a92d1c78ab471e7b3"
+    },
+    "assets/story/heavy-move.png": {
+      "group": "story",
+      "sha256": "9893d7a39f671da55a6baaed45fbc6b2378a0454466848c88ce0c80454de844f"
+    },
+    "assets/story/heavy-recovery.png": {
+      "group": "story",
+      "sha256": "c1ad92da3f89904a0d25c5d472b160da16c18bf49eca0a464255047789e3d4c0"
+    },
+    "assets/story/heavy-warning.png": {
+      "group": "story",
+      "sha256": "b05649a207276c49d9ecddf2a08a3949849103e8b3f74f1967994c9affc01a4e"
+    },
+    "assets/story/keeper-defeat.png": {
+      "group": "story",
+      "sha256": "d1827b1faa9bd23010ddf7c906783b7793d1822a83d129e93047cb150e4b4ed8"
+    },
+    "assets/story/keeper-idle.png": {
+      "group": "story",
+      "sha256": "5e724a1cc5709472a6039d2dd675e08d18fd992089f21ff28eab201bd982ebc7"
+    },
+    "assets/story/keeper-phase_change.png": {
+      "group": "story",
+      "sha256": "c265e91dbb3a768e92e8c4fb9db572f1760a6d3c815fa86718532b6934d0922c"
+    },
+    "assets/story/keeper-recovery.png": {
+      "group": "story",
+      "sha256": "ace4eb4a9825a33daabe8efe445c6b940d10db75bea6ea382ca9f4f477a08732"
+    },
+    "assets/story/keeper-stagger.png": {
+      "group": "story",
+      "sha256": "5ed9e1029ef1103936fe29e5bc712beddaed322f81f95c9e354f3d3d3563603b"
+    },
+    "assets/story/keeper-strike.png": {
+      "group": "story",
+      "sha256": "35b6ecc762353a1eb2dabb81625246327eaddb64370f19d78eb35d112cd6eae6"
+    },
+    "assets/story/keeper-walk.png": {
+      "group": "story",
+      "sha256": "243c223c00ad561881fb9e1862aec084b607b33e6d6baff4cf701afd776b4c67"
+    },
+    "assets/story/keeper-windup.png": {
+      "group": "story",
+      "sha256": "79ef7eaf95ed18b4ea86f3669e31282f3c048b4429072484c60186f0facb1ba3"
+    },
+    "assets/story/mirror-attack.png": {
+      "group": "story",
+      "sha256": "3499b78c8d1b45f4e5c4e08049bf9e4b65603a3305b9915b67c4d5a804ffc2ca"
+    },
+    "assets/story/mirror-defeated.png": {
+      "group": "story",
+      "sha256": "409a69042c5660dccf7807f0249bab8ad03eb852d129a3e41d7a9a0bf006230a"
+    },
+    "assets/story/mirror-hurt.png": {
+      "group": "story",
+      "sha256": "530a0ef94c5a864a7c5f68fae9b4ea7fa9dda2fc0810066e7a6d6f0f4fa63081"
+    },
+    "assets/story/mirror-idle.png": {
+      "group": "story",
+      "sha256": "4dfbfbb9c32df4b8ea7b3471a14a749273f74cf4df6cc2787dfe7cf2bc1c7061"
+    },
+    "assets/story/mirror-move.png": {
+      "group": "story",
+      "sha256": "90fa61b86ec1f931bebf5a6ea41c94fcce398a8a1c10cb56f3e8475fc847ca41"
+    },
+    "assets/story/mirror-recovery.png": {
+      "group": "story",
+      "sha256": "e836af7d13d0e01d05a84cdb957ac5321e7ff1fbb64579dd617a28b9a71eab12"
+    },
+    "assets/story/mirror-warning.png": {
+      "group": "story",
+      "sha256": "1e1dccddf7dd654cfed084d4bbd241f6db2aaf0345dcea6dd72f8b3514e677d2"
+    },
+    "assets/story/ranged-attack.png": {
+      "group": "story",
+      "sha256": "5f61f6d0b825624943910104c8f309a55524c89c7a4301fc08448fa4988cd1e6"
+    },
+    "assets/story/ranged-defeated.png": {
+      "group": "story",
+      "sha256": "2347e4cecc2f359425cfaf1309b7741e16697e433720b3d90a6bfc70e96a9d01"
+    },
+    "assets/story/ranged-hurt.png": {
+      "group": "story",
+      "sha256": "c186438aa8cc3e3b66f1e311b40b098212974f67c19874122f893598d2adc0b6"
+    },
+    "assets/story/ranged-idle.png": {
+      "group": "story",
+      "sha256": "77b4ff63377abaa5467ef8cadc4730b50548619a456a75fb486045d305a14a92"
+    },
+    "assets/story/ranged-move.png": {
+      "group": "story",
+      "sha256": "324eb79fdcee3675e3d75f4098abef178b701079a551ee2215f9d605202a4b56"
+    },
+    "assets/story/ranged-recovery.png": {
+      "group": "story",
+      "sha256": "c03ad2e82b658774caf649dc8d1b95b600f2722f7a2d6a06b55b8c39163740f6"
+    },
+    "assets/story/ranged-warning.png": {
+      "group": "story",
+      "sha256": "d8f68456c920a77784988c315890c968e247e2209d57aece6beb4397fc7f6091"
+    },
+    "assets/story/ronin-east-charge.png": {
+      "group": "story",
+      "sha256": "d3e59690b958509013bda139089f07c2b14b2073ba47af3411f2f51d91de61ac"
+    },
+    "assets/story/ronin-east-dash.png": {
+      "group": "story",
+      "sha256": "c8961f622d8dc666928bee6d72e2b51f5476877f2277ab1c529ba32ca327b49f"
+    },
+    "assets/story/ronin-east-hurt.png": {
+      "group": "story",
+      "sha256": "d73a03fb71c35e0fb5a8ec6dbc967d61b50c79825e3641307ce3f63d8146c755"
+    },
+    "assets/story/ronin-east-idle.png": {
+      "group": "story",
+      "sha256": "6880d368845081f79086bc46c22689c189067ac8af216d74ad0c43b2c051fd39"
+    },
+    "assets/story/ronin-east-lash.png": {
+      "group": "story",
+      "sha256": "f1ae258f74d96fd010b0e5b2ace1d8302433b68e4353f00cf817352df824fe8e"
+    },
+    "assets/story/ronin-east-parry.png": {
+      "group": "story",
+      "sha256": "d3e59690b958509013bda139089f07c2b14b2073ba47af3411f2f51d91de61ac"
+    },
+    "assets/story/ronin-east-run.png": {
+      "group": "story",
+      "sha256": "a8efe58bf32464761efd91b19917fdd8819ca2629ee6e5fc11015fd1e073b64f"
+    },
+    "assets/story/ronin-east-sprint.png": {
+      "group": "story",
+      "sha256": "5df132a858935e19980c1689014fa0f4d19e1001d49db7f45a19077a9caae2e5"
+    },
+    "assets/story/ronin-east-throw.png": {
+      "group": "story",
+      "sha256": "89748a0094c156be7886da4a6e8e4a73896f2f0d695ea7500edcf4dc9d03e4f1"
+    },
+    "assets/story/ronin-north-charge.png": {
+      "group": "story",
+      "sha256": "66262c579b0f47e4dc6928fe8fd8f8a601bfb46cc4f9a1a6fc60541a167158f3"
+    },
+    "assets/story/ronin-north-dash.png": {
+      "group": "story",
+      "sha256": "8662d192096431783124c4747f2d4970b5b0716c6b2f66cb415f9e714891ddc7"
+    },
+    "assets/story/ronin-north-hurt.png": {
+      "group": "story",
+      "sha256": "c1db65ffb80bc934a0739561ec1612683bceafe0489164c7fce3654bffd5d48d"
+    },
+    "assets/story/ronin-north-idle.png": {
+      "group": "story",
+      "sha256": "66262c579b0f47e4dc6928fe8fd8f8a601bfb46cc4f9a1a6fc60541a167158f3"
+    },
+    "assets/story/ronin-north-lash.png": {
+      "group": "story",
+      "sha256": "c43e1008b1857671acb29fa09ad4cb8e57acaedb277132b5dac1d9db2a5401b8"
+    },
+    "assets/story/ronin-north-parry.png": {
+      "group": "story",
+      "sha256": "66262c579b0f47e4dc6928fe8fd8f8a601bfb46cc4f9a1a6fc60541a167158f3"
+    },
+    "assets/story/ronin-north-run.png": {
+      "group": "story",
+      "sha256": "bb5c7b76bdeb13caaa1e2c611c999f95786974cca21962c807a6309d954d7000"
+    },
+    "assets/story/ronin-north-sprint.png": {
+      "group": "story",
+      "sha256": "ae423ca80e6f4821a33023575f77c8fa4fa916854d2737f2596db218611cba19"
+    },
+    "assets/story/ronin-north-throw.png": {
+      "group": "story",
+      "sha256": "c43e1008b1857671acb29fa09ad4cb8e57acaedb277132b5dac1d9db2a5401b8"
+    },
+    "assets/story/ronin-south-charge.png": {
+      "group": "story",
+      "sha256": "55bb6693d645858e6c34f1c7bd85d09bff1393794d94bc8e008b40fc860ccd20"
+    },
+    "assets/story/ronin-south-dash.png": {
+      "group": "story",
+      "sha256": "e56a602d17e4eb144441ac51de6445f45064f40288991aacd490d6525df8d1d5"
+    },
+    "assets/story/ronin-south-hurt.png": {
+      "group": "story",
+      "sha256": "ef7462c4cf46a228b115b71d55781d9ee6f0896b7a43e80a3dca5e7b9baf0738"
+    },
+    "assets/story/ronin-south-idle.png": {
+      "group": "story",
+      "sha256": "55bb6693d645858e6c34f1c7bd85d09bff1393794d94bc8e008b40fc860ccd20"
+    },
+    "assets/story/ronin-south-lash.png": {
+      "group": "story",
+      "sha256": "42876f941d946ca80597d57d43155990610e5e9eb00b1c0e558e50c46873c9ed"
+    },
+    "assets/story/ronin-south-parry.png": {
+      "group": "story",
+      "sha256": "55bb6693d645858e6c34f1c7bd85d09bff1393794d94bc8e008b40fc860ccd20"
+    },
+    "assets/story/ronin-south-run.png": {
+      "group": "story",
+      "sha256": "ae44d695784e22bc731d31b66b0f3d2987d7161fb62c51488da28a9a59280f4f"
+    },
+    "assets/story/ronin-south-sprint.png": {
+      "group": "story",
+      "sha256": "a25dd83528ec7708845db96598220fd88ad46234434e2295c698bf3a88b88cff"
+    },
+    "assets/story/ronin-south-throw.png": {
+      "group": "story",
+      "sha256": "42876f941d946ca80597d57d43155990610e5e9eb00b1c0e558e50c46873c9ed"
+    },
+    "assets/story/runner-defeated.png": {
+      "group": "story",
+      "sha256": "6d4be1ac6c1467cd73d524a33c5e080b6203ba5d447e26bade6357b11b84d0b0"
+    },
+    "assets/story/runner-hurt.png": {
+      "group": "story",
+      "sha256": "35dd3f87ea2414b31032e66c3111630511bd721b87cc51243cf4c7eb2a79a52d"
+    },
+    "assets/story/runner-idle.png": {
+      "group": "story",
+      "sha256": "64742aa3aa396968b6ed5c407c6d4d78c90d1fa8d5e43e96311fd6751d433eed"
+    },
+    "assets/story/runner-move.png": {
+      "group": "story",
+      "sha256": "a70d0aa0361a46860d5ec689927b334a2c70620b55d7c52c22d1f9bb911aacaf"
+    },
+    "assets/story/runner-recovery.png": {
+      "group": "story",
+      "sha256": "76ab8413059b90b774466767b8a836f0b7125b115f00469682cd09ed33ae9651"
+    },
+    "assets/story/runner-retreat.png": {
+      "group": "story",
+      "sha256": "5368a8bca8c6a5d33b4e4d41e6e19c28b8760dc780fad5f56bd4e2faf50f1b10"
+    },
+    "assets/story/runner-throw.png": {
+      "group": "story",
+      "sha256": "85681d6347b312e895f5d0da416fa2cdd7ef4c2d3a9f65d38ab9d9bb55e7141c"
+    },
+    "assets/story/runner-warning.png": {
+      "group": "story",
+      "sha256": "0b753e7fe7316242a30e6a02e33c69df6dab5657333b1d9c17f3da98229f1d77"
+    },
+    "assets/story/sword-attack.png": {
+      "group": "story",
+      "sha256": "7e7179c6f434e47962a096a91b6d5453812b5a5d377b368173bdb6fe567c8205"
+    },
+    "assets/story/sword-defeated.png": {
+      "group": "story",
+      "sha256": "1320aa5f9d4da5c848bd2ae05fbfd62c2f0dcfb135764c5425f27654eb9d2b27"
+    },
+    "assets/story/sword-hurt.png": {
+      "group": "story",
+      "sha256": "7f08e3405e01744c1b056681ff68d992b588f81ea0e8584684c66c1a3d51dfc2"
+    },
+    "assets/story/sword-idle.png": {
+      "group": "story",
+      "sha256": "c5046dbf73973aa29e3c45e2129ebafd7a3395bf75fbd95bafb8e2a75300e0fb"
+    },
+    "assets/story/sword-move.png": {
+      "group": "story",
+      "sha256": "1369cb32da244557acead23474b48007726cac913a3520bb7dd618084af6ce1b"
+    },
+    "assets/story/sword-recovery.png": {
+      "group": "story",
+      "sha256": "8d060c9fd8abf96d1e3502b2e8f3213635fc750c27a80434fa29006cf19a3e95"
+    },
+    "assets/story/sword-warning.png": {
+      "group": "story",
+      "sha256": "3514e3ef90e3b5c19d48232b30da51d7ca401845f37a048aaffc11e2c187692e"
+    },
+    "assets/story/target-break.png": {
+      "group": "story",
+      "sha256": "8ec0943bed91c6ac39c5421c36fa33053705a1803b3d5cd07db832f2fe3896a7"
+    },
+    "assets/story/target-hit.png": {
+      "group": "story",
+      "sha256": "7a30d5aa7787b31537d6c5af0cc5311d4c1db065ce9e538c19e922b1fbc04093"
+    },
+    "assets/story/target-idle.png": {
+      "group": "story",
+      "sha256": "5bf2c69cdbac20adfa3f48f4057b9e7936497a4874863197886e68583b077fe7"
+    },
+    "assets/story/warden-defeat.png": {
+      "group": "story",
+      "sha256": "e053b87002b4d690bb103299a434152f49b2643004bb815547a630b2b336f147"
+    },
+    "assets/story/warden-idle.png": {
+      "group": "story",
+      "sha256": "205db01bcfa87a11f0a23b08255e348475726cab09a0960fbbccc42faabb3354"
+    },
+    "assets/story/warden-phase_change.png": {
+      "group": "story",
+      "sha256": "207d1cdefe951a1f3881b67078212c7673d5d0b013ba6fa90780bae385b7bf58"
+    },
+    "assets/story/warden-recovery.png": {
+      "group": "story",
+      "sha256": "bb6299bb50a1992e73defd9961d356f011f028ee51d9acd8668bf16d9ed1cc54"
+    },
+    "assets/story/warden-stagger.png": {
+      "group": "story",
+      "sha256": "1918fc58fe9d99a01ed56f1ccb13d70a9d6d3544b159df24a793918d4dc6a707"
+    },
+    "assets/story/warden-strike.png": {
+      "group": "story",
+      "sha256": "2a966c9606038380a01e8cc7fd2c98e516933f38c4aa0c90e83744797b656baa"
+    },
+    "assets/story/warden-walk.png": {
+      "group": "story",
+      "sha256": "d5f184baea0748f6a005eee1764e9866732f9c3052f870a7c88126ae710cc161"
+    },
+    "assets/story/warden-windup.png": {
+      "group": "story",
+      "sha256": "58b71d9d024312d8e11516369b9612b6d1ebfe32eb5484944d051d5b03af2f90"
     },
     "mobile/web/icon-192.png": {
       "group": "app_icons",

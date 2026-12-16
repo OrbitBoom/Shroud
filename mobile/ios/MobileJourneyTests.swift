@@ -95,6 +95,10 @@ final class MobileJourneyTests: XCTestCase {
         app.buttons["Throw"].tap()
         waitForHint("until it glows")
         app.buttons["Slash"].press(forDuration:0.55)
+        let echo = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+        echo.name = "Echo timing"
+        echo.lifetime = .keepAlways
+        add(echo)
         waitForHint("shadow will copy")
         app.buttons["Throw"].tap()
         waitForHint("Echo mastered")
@@ -159,7 +163,7 @@ final class MobileJourneyTests: XCTestCase {
             add(shot)
         }
         tap("Customize")
-        tap("Kite")
+        tap("Ronin")
         tap("Home")
         tap("Upgrades")
         tap("Health · 0 / 2")
