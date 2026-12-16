@@ -502,14 +502,26 @@ final class InkScene: SKScene {
             })
             weather.position.y = 260
             weather.particlePositionRange = CGVector(dx:1300,dy:50)
-            weather.particleBirthRate = room.biome == .marsh ? 3 : 24
+            weather.particleBirthRate = room.biome == .marsh ? 5 : 44
             weather.particleLifetime = 7
             weather.particleSpeed = room.biome == .wind ? 250 : 85
             weather.emissionAngle = room.biome == .snow ? -1.9 : -.pi/2
-            weather.particleAlpha = room.biome == .marsh ? 0.07 : 0.45
+            weather.particleAlpha = room.biome == .marsh ? 0.1 : 0.55
             weather.particleScale = room.biome == .marsh ? 28 : 0.32
             weather.particleBlendMode = .alpha
             weather.zPosition = 2
+            if room.biome == .wind {
+                let direction = room.climate.unit
+                weather.emissionAngle = atan2(-direction.y,direction.x)
+                weather.position = CGPoint(x:-direction.x*520,y:direction.y*260)
+                weather.particlePositionRange = CGVector(dx:abs(direction.y)*1400,dy:abs(direction.x)*550)
+                weather.particleRotation = weather.emissionAngle
+                weather.particleTexture = SKTexture(image:UIGraphicsImageRenderer(size:CGSize(width:78,height:5)).image { ctx in
+                    UIColor.white.setFill()
+                    ctx.cgContext.fillEllipse(in:CGRect(x:0,y:0,width:78,height:5))
+                })
+                weather.particleBirthRate = 0
+            }
             eye.addChild(weather)
         }
         sightEdge.strokeColor = UIColor.black.withAlphaComponent(0.78)
@@ -666,6 +678,11 @@ final class InkScene: SKScene {
     }
     private func paint() {
         let t = room.elapsed
+        if room.biome == .wind, let gusts = eye.childNode(withName:"weather") as? SKEmitterNode {
+            let active = room.wind != .zero && !calm
+            if !active && gusts.particleBirthRate > 0 { gusts.resetSimulation() }
+            gusts.particleBirthRate = active ? 42 : 0
+        }
         let target = pos(room.hero)
         let lag = calm ? 1.0 : 0.22
         eye.position.x += (target.x-eye.position.x)*lag

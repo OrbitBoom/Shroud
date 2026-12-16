@@ -105,6 +105,15 @@ final class Trail {
             case .target: return "Dummy"
             }
         }
+        var power: String {
+            switch self {
+            case .guardian: return "Shielded slam"
+            case .duelist: return "Marked leap · Double strike at half health"
+            case .keeper: return "Snaring roots"
+            case .warden: return "Shock rings and solid blasts"
+            default: return ""
+            }
+        }
         var advice: String {
             switch self {
             case .ranged: return "Tap Slash as a star reaches you to send it back."
@@ -116,6 +125,11 @@ final class Trail {
             default: return "Back out of the circle and strike during recovery."
             }
         }
+    }
+    static func boss(at stage: Int) -> Role? {
+        guard (0..<18).contains(stage), stage%3 == 2 else { return nil }
+        let order: [Role] = [.guardian,.duelist,.keeper,.guardian,.duelist,.warden]
+        return order[stage/3]
     }
     final class Guard {
         let kind: Role, maxHP: Int
@@ -359,6 +373,8 @@ final class Trail {
     let plan: Plan
     let fighter: Fighter, skills: [Skill], dusk: Bool
     var sprinting = false
+    private var sprintDash = false
+    private var dashHits = Set<ObjectIdentifier>()
     var bladeSeconds = 0.0
     private var lastEngagement = -10.0
     private var cutNumber = 0
@@ -574,10 +590,10 @@ final class Trail {
         var tip: String {
             ["Clear the guards and light the lantern.",
              "Watch the arrow. Gusts bend throws after a warning.",
-             "Mist conceals distant guards. Close the gap to reveal them.",
+             "Deep mud slows walking. Sprint to close the gap in fog.",
              "Cut bamboo to stun nearby guards. It also shields you from shots.",
-             "Ice carries you forward. Brake early or dash to turn.",
-             "The bells sustain your shadow for five seconds."][rawValue]
+             "Slide on ice. Dash to brake or change direction.",
+             "Your shadow lasts 5 seconds and deals +1 damage."][rawValue]
         }
     }
     let biome: Biome
@@ -602,7 +618,7 @@ final class Trail {
     }
     func opacity(_ g: Guard) -> Double {
         if biome != .marsh || g.wind > 0 || g.flash > 0 { return 1 }
-        return min(1,max(0,(7.5-(hero-g.at).length)/2.5))
+        return min(1,max(0,(5.6-(hero-g.at).length)/1.9))
     }
     private var glide = Point.zero
     var bamboo = [Point]()
@@ -661,6 +677,8 @@ final class Trail {
     }
     var charged = false
     private var practiceTimer = 0.8
+    private var lessonStart = 0.0
+    var lessonSeconds: Double { elapsed-lessonStart }
     var lesson: Int?
     static let lessons = ["Drag the pad to move toward the dummy", "In reach! Tap Slash to hit the dummy",
                           "Tap Throw or drag and release to hit the far dummy",
@@ -675,6 +693,7 @@ final class Trail {
     }
     private func advanceLesson(_ step: Int) {
         lesson = step
+        lessonStart = elapsed
         cue("kindle",hero)
     }
     private func breakReed(_ index: Int, cut: Bool = false) {
@@ -682,10 +701,10 @@ final class Trail {
         cue(cut ? "cleave" : "impact",stem)
         guard cut else { return }
         reading.cuts = (reading.cuts ?? 0)+1
-        for g in guards where !g.kind.boss && g.hp > 0 && (g.at-stem).length < 3.2 && clear(stem,g.at) {
+        for g in guards where !g.kind.boss && g.hp > 0 && (g.at-stem).length < (biome == .bamboo ? 4.5 : 3.2) && clear(stem,g.at) {
             g.wind = 0
             g.retreat = 0
-            g.rest = max(1.4,g.rest)
+            g.rest = max(biome == .bamboo ? 2.2 : 1.4,g.rest)
             g.flash = 0.17
         }
     }
@@ -698,14 +717,14 @@ final class Trail {
         if shadow.time > 0 { echo = shadow; return }
         echo = nil
         guard let move = shadow.attack else {
-            if lesson == 4 { advanceLesson(3) }
+            if lesson == 4 { advanceLesson(3); announce("Dash again, then tap Throw") }
             return
         }
         if move == .star {
-            shots.append(Shot(echo:true,at:shadow.origin,velocity:shadow.direction*15,life:range/15,friendly:true))
+            shots.append(Shot(power:biome == .temple ? 2 : 1,echo:true,at:shadow.origin,velocity:shadow.direction*15,life:range/15,friendly:true))
         } else {
             for g in guards where g.hp > 0 && inArc(g.at-shadow.origin,shadow.direction) && clear(shadow.origin,g.at) {
-                hit(g,2)
+                hit(g,biome == .temple ? 3 : 2)
             }
         }
         cue(move == .star ? "echoStar" : "echoSlash",shadow.origin)
@@ -792,7 +811,7 @@ final class Trail {
         self.ranks = ranks
         self.plan = plan
         let gust = map.biome_settings.wind
-        climate = Point(x:gust.wind_direction[0],y:gust.wind_direction[1]).unit*(gust.wind_acceleration/80)
+        climate = Point(x:gust.wind_direction[0],y:gust.wind_direction[1]).unit*(gust.wind_acceleration/44)
         reading.plan = plan
         reading.expedition = expedition
         fork = map.choices.first
@@ -818,7 +837,6 @@ final class Trail {
             }
         }
         // Place the chapter guardian on the last approach, keeping the authored routes.
-        let bosses: [Role] = [.guardian,.duelist,.keeper,.guardian,.duelist,.warden]
         for (i,spawn) in map.enemies.enumerated() {
             var kind: Role = [.sword,.ranged,.sword,.heavy][(i+stage)%4]
             let order = dusk ? map.enemies.count-1-i : i
@@ -834,7 +852,7 @@ final class Trail {
                 }
             }
             if !opening && order%3 == 1 { kind = .ranged }
-            if stage%3 == 2 && order == map.enemies.count-1 { kind = bosses[stage/3] }
+            if order == map.enemies.count-1, let boss = Self.boss(at:stage) { kind = boss }
             let health = kind.boss ? 10+stage/2+pace*3+(dusk ? 6 : 0) :
                 (kind == .heavy ? 5 : (kind == .target ? 1 : 2+pace))+(dusk ? 1 : 0)
             let guardNode = Guard(spawn.point,kind,health)
@@ -967,6 +985,8 @@ final class Trail {
         }
         if move == .dash {
             guard dashWait <= 0 else { return }
+            sprintDash = sprinting && !following && lesson == nil
+            dashHits.removeAll(keepingCapacity:true)
             reading.dashCount += 1
             let underThreat = guards.contains { g in
                 let gap = (hero-g.aim).length
@@ -1108,7 +1128,7 @@ final class Trail {
         guard !victory, life > 0 else { return }
         elapsed += dt
         duration = max(0,duration-dt)
-        if swordHeld && lesson == nil {
+        if swordHeld && (lesson == nil || lesson == 3) {
             bladeSeconds += dt
             sprinting = bladeSeconds >= 0.65 && (aiming != nil || movement.length > 0)
             if sprinting { reading.sprinted = true }
@@ -1130,16 +1150,24 @@ final class Trail {
         moving = direction.length > 0
         if dash > 0 {
             hero = stepHero(hero,facing*(19*dt))
+            if sprintDash {
+                for enemy in guards where enemy.hp > 0 && enemy.kind != .target {
+                    guard (enemy.at-hero).length <= 0.8, clear(hero,enemy.at),
+                          dashHits.insert(ObjectIdentifier(enemy)).inserted else { continue }
+                    hit(enemy,1)
+                }
+            }
             dash -= dt
         } else {
             if moving && animation <= 0 { facing = direction.unit }
             if biome == .snow && !following {
-                glide = glide + (direction-glide)*min(1,dt*(moving ? 10 : 5))
+                glide = glide + (direction-glide)*min(1,dt*(moving ? 5.5 : 2.2))
                 direction = glide
             }
             let speed = 5.6*(1+0.08*rank(.footwork))*(burst == .haste && duration > 0 ? 1.5 : 1.0)
             let stride = sprinting && !following ? 1.48+0.12*Double(level(.step)) : 1
-            let step = direction*(speed*stride*dt)
+            let footing: Double = biome == .marsh && !sprinting && !following ? 0.72 : 1
+            let step = direction*(speed*stride*footing*dt)
             if following && biome == .bamboo, let i = bamboo.firstIndex(where:{ ($0-hero-step).length < 0.49 }) {
                 breakReed(i,cut:true)
             }
@@ -1333,7 +1361,9 @@ struct StorySave: Codable {
     var lit = 0, gift = -1, ink = -1
     var recording = true
     // Optional additions decode old checkpoints without inventing past behavior.
-    var returnCount: Int?, chestSteps: [Int:Int]?, dojo: [Trail.Skill]?, recruitAt: Int?
+    var returnCount: Int?, chestSteps: [Int:Int]?, dojo: [Trail.Skill]?
+    // Old saves have a random chest index, or no index if they predate the draw.
+    var recruitAt: Int? = 9
     var selectedFighter: Trail.Fighter?
     var forecast: Trail.Biome?
     func terrain(_ stage: Int, dusk: Bool) -> Trail.Biome {
@@ -1343,21 +1373,25 @@ struct StorySave: Codable {
     var road: Int { returnCount ?? 0 }
     var skills: [Trail.Skill] { dojo ?? [] }
     var fighter: Trail.Fighter { hasKite ? (selectedFighter ?? .ink) : .ink }
-    var hasKite: Bool { lit > (recruitAt ?? 3) || (lit == 3 && gift >= 0) || (chestSteps?[recruitAt ?? 3] ?? 0) >= 2 }
+    var hasKite: Bool {
+        if lit >= 9 { return true }
+        let old = recruitAt ?? 3
+        return old <= 3 && (lit > old || (lit == old && (gift >= 0 || reveal >= 2)))
+    }
     var nextLevel: Int { lit < 18 ? lit : min(17,road) }
     var storyComplete: Bool { lit == 18 && road == 18 }
     var pendingChest: Bool { (1..<18).contains(lit) && gift == -1 }
     var reveal: Int { chestSteps?[lit] ?? 0 }
     var trainingPoints: Int {
         let extra = (1..<18).filter { $0%3 == 0 && ($0 < lit || ($0 == lit && (gift >= 0 || reveal >= 2))) }.count
-        return lit+road+extra-skills.count*5-Trail.Skill.allCases.filter { rank($0) == 2 }.count*2
+        return lit+road+extra+(matchCoins ?? 0)-skills.count*5-Trail.Skill.allCases.filter { rank($0) == 2 }.count*2
     }
     func rank(_ skill: Trail.Skill) -> Int { skills.filter { $0 == skill }.count }
     func cost(_ skill: Trail.Skill) -> Int { 5+rank(skill)*2 }
     mutating func crack() -> Bool {
         guard pendingChest, reveal < 2 else { return false }
+        if !hasKite { recruitAt = 9 }
         if chestSteps == nil { chestSteps = [:] }
-        if recruitAt == nil { recruitAt = Int.random(in:1...3) }
         let next = reveal+1
         chestSteps?[lit] = next
         return true
@@ -1407,17 +1441,53 @@ struct StorySave: Codable {
     static func name(_ index: Int) -> String { pigments[index/5]+" "+slots[index%5] }
     var chapters: Int { lit/3 }
     var perfectBosses: Int { flawless.filter { $0%3 == 2 }.count }
-    var credits: Int { min(15,chapters+perfectBosses+voyages/3) }
+    var matchCoins: Int?
+    var coinPieces: Int?
+    var rareFinds: Int?
+    var credits: Int { min(15,chapters+perfectBosses+voyages/3+(rareFinds ?? 0)) }
+
+    struct MatchPrize {
+        let coin: Bool
+        let rare: Int?
+    }
+
+    // Award before showing the summary. Closing or revisiting the screen never rolls twice.
+    mutating func finishMatch(_ row: Trail.Reading, mastered: Bool, session: UUID,
+                              roll: Int = Int.random(in:0..<100)) -> MatchPrize? {
+        guard row.rules == 6, (0..<18).contains(row.stage) else { return nil }
+        let before = lit+road
+        record(row,mastered:mastered,session:session)
+        // The match chest already opened. Continue directly to the persistent power choice.
+        if lit+road > before && pendingChest {
+            if chestSteps == nil { chestSteps = [:] }
+            chestSteps?[lit] = 2
+        }
+        if !row.won { coinPieces = (coinPieces ?? 0)+1 }
+        let earned = row.won || coinPieces == 3
+        if earned && before == lit+road { matchCoins = min(1_000_000,(matchCoins ?? 0)+1) }
+        if coinPieces == 3 { coinPieces = 0 }
+        let chance = row.won ? 12 : 3
+        if roll < chance, let item = (10..<15).filter({ !collection.contains($0) }).randomElement() {
+            rareFinds = (rareFinds ?? 0)+1
+            drops = collection+[item]
+            opened += 1
+            return MatchPrize(coin:earned,rare:item)
+        }
+        return MatchPrize(coin:earned,rare:nil)
+    }
     var pending: Int { credits-opened }
     var nextCache: String {
-        if opened < chapters { return "Wanderer" }
-        if opened < chapters+perfectBosses { return "Shrine" }
+        let used = opened-(rareFinds ?? 0)
+        if used < chapters { return "Wanderer" }
+        if used < chapters+perfectBosses { return "Shrine" }
         return "Spirit"
     }
     mutating func open() -> Int? {
         guard pending > 0, (0..<15).contains(opened) else { return nil }
         let owned = collection
-        guard let item = (0..<15).filter({ !owned.contains($0) }).randomElement() else { return nil }
+        let available = (0..<15).filter { !owned.contains($0) }
+        let standard = available.filter { $0 < 10 }
+        guard let item = (standard.isEmpty ? available : standard).randomElement() else { return nil }
         drops = owned+[item]
         opened += 1
         return item
@@ -1482,6 +1552,7 @@ struct StorySave: Codable {
             ledger.apply(row.stage+(returning ? 18 : 0),title:title,votes:row.evidence ?? [],note:note)
         }
         if row.won {
+            if advancing && !hasKite { recruitAt = 9 }
             if !returning && row.damage == 0 && row.resumed != true { flawless.insert(row.stage) }
             if !returning && mastered && seals.insert(row.stage/3).inserted {
                 ink = row.stage/3
@@ -1534,10 +1605,12 @@ struct StorySave: Codable {
         guard let s = try? JSONDecoder().decode(Self.self,from:data),
               (0...18).contains(s.road), s.road == 0 || s.lit == 18,
               s.skills.count <= 6, Trail.Skill.allCases.allSatisfy({ s.rank($0) <= 2 }),
-              (1...3).contains(s.recruitAt ?? 3), (0...2).contains(s.reveal),
+              (s.recruitAt == 9 || (1...3).contains(s.recruitAt ?? 3)), (0...2).contains(s.reveal),
               (0...18).contains(s.lit), s.gift == -1 || Trail.Boost(rawValue:s.gift) != nil,
               s.ink == -1 || s.seals.contains(s.ink), s.seals.allSatisfy({ (0..<6).contains($0) }),
               s.flawless.allSatisfy({ (0..<18).contains($0) }), (0...1_000_000).contains(s.voyages),
+              (0...5).contains(s.rareFinds ?? 0), (0...2).contains(s.coinPieces ?? 0),
+              (0...1_000_000).contains(s.matchCoins ?? 0),
               (0...s.credits).contains(s.opened), s.collection.count == s.opened,
               Set(s.collection).count == s.opened, s.collection.allSatisfy({ (0..<15).contains($0) }),
               s.wear.allSatisfy({ s.collection.contains($1) && $0 == $1%5 }),
@@ -1556,6 +1629,7 @@ struct StorySave: Codable {
         guard slot == 0 else { return s }
         s.recording = defaults.object(forKey:"story.record") as? Bool ?? true
         s.lit = min(18,max(0,defaults.integer(forKey:"trail1.lit")))
+        if s.lit >= 3 { s.recruitAt = 3 }
         let id = defaults.integer(forKey:"trail1.gift")
         if (1...5).contains(id) && (1..<18).contains(s.lit) { s.gift = id-1 }
         s.seals = Set((defaults.array(forKey:"story.seals") as? [Int] ?? []).filter { (0..<6).contains($0) })

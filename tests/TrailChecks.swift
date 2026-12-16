@@ -20,6 +20,44 @@ import Foundation
         ledger.claim(.blessing,for:1)
         ledger.claim(.blade,for:1)
         precondition(ledger.score(.risk) == 38 && ledger.history.count == 1)
+        let sprint = duel()
+        let victim = sprint.guards[0]
+        let initialHP = victim.hp
+        sprint.sprinting = true
+        sprint.act(.dash,aim:east)
+        sprint.clearAim()
+        advance(sprint,10)
+        precondition(victim.hp == initialHP-1)
+        let ordinary = duel()
+        ordinary.act(.dash,aim:east)
+        advance(ordinary,10)
+        precondition(ordinary.guards[0].hp == initialHP)
+        precondition((0..<18).compactMap { Trail.boss(at:$0) } == [.guardian,.duelist,.keeper,.guardian,.duelist,.warden])
+        var legacyKite = StorySave()
+        legacyKite.lit = 2
+        legacyKite.recruitAt = 2
+        legacyKite.chestSteps = [2:2]
+        precondition(legacyKite.hasKite)
+        var prizes = StorySave()
+        var loss = Trail.Reading()
+        loss.rules = 6
+        let session = UUID()
+        precondition(prizes.finishMatch(loss,mastered:false,session:session,roll:3)?.rare == nil)
+        let rare = prizes.finishMatch(loss,mastered:false,session:session,roll:2)?.rare
+        precondition(rare != nil && prizes.collection == [rare!] && rare! >= 10)
+        precondition(prizes.finishMatch(loss,mastered:false,session:session,roll:99)?.coin == true)
+        precondition(prizes.trainingPoints == 1 && prizes.coinPieces == 0)
+        var victory = loss
+        victory.won = true
+        precondition(prizes.finishMatch(victory,mastered:false,session:session,roll:12)?.rare == nil)
+        precondition(prizes.trainingPoints == 2)
+        for _ in 0..<4 {
+            precondition(prizes.finishMatch(victory,mastered:false,session:session,roll:11)?.rare != nil)
+        }
+        precondition(Set(prizes.collection) == Set(10..<15))
+        precondition(prizes.finishMatch(victory,mastered:false,session:session,roll:0)?.rare == nil)
+        let encodedPrizes = try JSONEncoder().encode(prizes)
+        precondition(StorySave.decode(encodedPrizes)?.trainingPoints == 7)
         let danger = duel()
         danger.life = 2
         danger.act(.slash)
@@ -387,7 +425,7 @@ import Foundation
             precondition(save.crack() && !save.crack())
             let after = save.trainingPoints
             precondition(save.claim(Trail.Boost.pair(for:i)[0]) && save.trainingPoints == after)
-            if i >= 3 { precondition(save.hasKite) }
+            precondition(save.hasKite == (i >= 9))
             row.stage = i
             save.record(row,mastered:false)
         }
