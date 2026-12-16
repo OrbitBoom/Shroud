@@ -1,9 +1,257 @@
 import Foundation
 
 @main struct TrailChecks {
+    static func storyProgress(_ levels: [TrailMap]) throws {
+        let east = Point(x:1,y:0)
+        func advance(_ room: Trail,_ ticks: Int) {
+            for _ in 0..<ticks { room.tick(1/60,assist:false) }
+        }
+        func duel(_ plan: Trail.Plan = .pursuit,_ item: Trail.Boost? = nil) -> Trail {
+            let r = Trail(levels[0],stage:1,pace:1,gift:item?.rawValue ?? -1,plan:plan)
+            r.guards = [r.guards[0]]
+            r.guards[0].at = r.hero+east*1.45
+            r.guards[0].rest = 100
+            r.bamboo = []
+            r.route()
+            return r
+        }
+        var ledger = Trail.Ledger()
+        precondition(ledger.score(.risk) == 50 && ledger.marks(.risk).isEmpty)
+        ledger.claim(.blessing,for:1)
+        ledger.claim(.blade,for:1)
+        precondition(ledger.score(.risk) == 42 && ledger.history.count == 1)
+        let hit = Trail.Vote(.fortitude,true,"Return")
+        let lost = Trail.Vote(.fortitude,false,"Overcommit")
+        ledger.apply(1,title:"Test",votes:[hit],note:"")
+        precondition(ledger.score(.fortitude) == 58)
+        for _ in 1...70 { ledger.apply(1,title:"Test",votes:[lost],note:"") }
+        precondition(ledger.score(.fortitude) == 42 && ledger.history.count == 60)
+        ledger.apply(1,title:"No evidence",votes:[],note:"")
+        precondition(ledger.score(.fortitude) == 42)
+        ledger.apply(1,title:"Mixed",votes:[hit,hit,lost,lost],note:"")
+        precondition(ledger.score(.fortitude) == 50 && ledger.marks(.fortitude)[0].weight == 15)
+        let grove = Trail(levels[9],stage:9,pace:1,gift:-1)
+        grove.bamboo = [grove.hero+east]
+        let end = grove.dashPath(east).last!
+        let origin = grove.hero
+        grove.act(.dash,aim:east)
+        advance(grove,10)
+        precondition(end == grove.hero && (end-origin).length < 0.6)
+        grove.act(.slash,aim:east)
+        precondition(grove.bamboo.isEmpty)
+        let thorn = duel()
+        let keeper = Trail.Guard(thorn.hero+east,.keeper,20)
+        thorn.guards = [keeper]
+        keeper.wind = 0.3
+        thorn.act(.slash)
+        precondition(keeper.wind == 0 && keeper.rest == 1.1 && keeper.hp == 18)
+        let chain = Trail.Guard(thorn.hero+east,.duelist,16)
+        chain.aim = thorn.hero+east*3
+        chain.hp = 8
+        thorn.strike(chain)
+        precondition(chain.rest == 0.32 && chain.at == chain.aim)
+        thorn.strike(chain)
+        precondition(chain.rest > 0.6)
+        let empty = duel()
+        for _ in 1...3 { empty.act(.star,aim:east * -1); advance(empty,28) }
+        precondition(empty.reading.combatThrows == 0 && empty.reading.aimed == 3)
+        let shelter = duel()
+        shelter.bamboo = [shelter.hero+east]
+        shelter.shots = [Trail.Shot(marked:shelter.hero+east*2,at:shelter.hero+east*1.5,velocity:east * -7,life:1,friendly:false)]
+        advance(shelter,1)
+        precondition(shelter.result.evidence!.contains { $0.trait == .fortitude && $0.positive })
+        let r = duel(.iron)
+        r.act(.star)
+        advance(r,30)
+        precondition(r.guards[0].mistakes == 1 && r.result.evidence?.isEmpty == true)
+        r.act(.slash)
+        precondition(r.result.evidence!.contains { $0.trait == .adaptability && $0.positive })
+        r.reading.assisted = true
+        precondition(r.result.evidence!.isEmpty)
+        let spam = duel(.silk)
+        for _ in 1...4 { spam.act(.slash); advance(spam,22) }
+        precondition(spam.guards[0].mistakes == 1 && spam.result.evidence!.isEmpty)
+        for _ in 1...2 { advance(spam,60); spam.act(.slash) }
+        precondition(spam.result.evidence!.contains { $0.trait == .adaptability && !$0.positive })
+        let reckless = duel()
+        let attacker = reckless.guards[0]
+        attacker.hp = 30
+        attacker.at = reckless.hero+east
+        for i in 1...2 {
+            attacker.rest = 0
+            reckless.immunity = 0
+            advance(reckless,12)
+            reckless.act(.slash)
+            advance(reckless,36)
+            precondition(reckless.damageTaken == i)
+            let negative = reckless.result.evidence!.contains { !$0.positive && $0.trait == .fortitude }
+            precondition(negative == (i == 2))
+        }
+        let calm = duel()
+        calm.guards[0].at = calm.hero+east
+        calm.guards[0].rest = 0
+        advance(calm,34)
+        calm.movement = east * -1
+        advance(calm,9)
+        calm.movement = .zero
+        advance(calm,4)
+        calm.act(.slash)
+        precondition(calm.reading.escapes == 1 && calm.result.evidence!.contains { $0.positive && $0.trait == .fortitude })
+        let smoke = duel(.standard,.smoke_veil)
+        smoke.guards[0].rest = 0
+        smoke.guards[0].at = smoke.hero+east
+        smoke.activate()
+        smoke.shots = [Trail.Shot(at:smoke.hero,velocity:.zero,life:1,friendly:false)]
+        advance(smoke,550)
+        smoke.activate()
+        precondition(smoke.damageTaken == 1 && smoke.guards[0].wind == 0 && smoke.duration < 1)
+        advance(smoke,60)
+        precondition(!smoke.veiled && smoke.guards[0].wind > 0)
+        for item in [Trail.Boost.flow,.frenzy,.haste] {
+            let test = duel(.standard,item)
+            test.guards[0].hp = 20
+            test.activate()
+            if item == .haste {
+                test.movement = east
+                advance(test,10)
+                precondition(test.hero.x > 4.3)
+            } else {
+                test.act(.slash)
+                if item == .frenzy { precondition(test.attackWait == 0.16) }
+                advance(test,22)
+                test.act(.star)
+                advance(test,8)
+                precondition(test.guards[0].hp == (item == .flow ? 15 : 17))
+            }
+        }
+        let suite = "io.orbitboom.story.checks."+UUID().uuidString
+        let defaults = UserDefaults(suiteName:suite)!
+        defer { defaults.removePersistentDomain(forName:suite) }
+        defaults.set(true,forKey:"story.record")
+        defaults.set(1,forKey:"trail1.lit")
+        var legacy = Trail.Reading()
+        legacy.rules = 4
+        legacy.won = true
+        defaults.set(try JSONEncoder().encode([legacy]),forKey:"story.journal1")
+        var saved = StorySave.load(defaults)
+        precondition(saved.lit == 1 && saved.rows.count == 1 && saved.recording && saved.ledger.history.isEmpty)
+        precondition(saved.claim(.blessing) && !saved.claim(.blade))
+        var won = Trail.Reading()
+        won.stage = 1
+        won.rules = 5
+        won.won = true
+        won.damage = 0
+        won.aimed = 3
+        saved.record(won,mastered:false)
+        precondition(saved.plan == .iron && saved.lit == 2 && saved.gift == -1)
+        precondition(saved.claim(.smoke_veil))
+        saved.write(defaults)
+        var fail = won
+        fail.stage = 2
+        fail.won = false
+        saved.record(fail,mastered:false)
+        saved.record(fail,mastered:false)
+        precondition(saved.plan == .respite && saved.gift == Trail.Boost.smoke_veil.rawValue)
+        saved.write(defaults)
+        precondition(StorySave.load(defaults).plan == .respite)
+        defaults.set(Data("invalid".utf8),forKey:StorySave.key)
+        saved = StorySave.load(defaults)
+        precondition(saved.plan == .iron && saved.gift == Trail.Boost.smoke_veil.rawValue)
+        won.stage = 2
+        won.aimed = 0
+        won.slashes = 6
+        saved.record(won,mastered:true)
+        saved.record(won,mastered:true)
+        precondition(saved.plan == .silk && saved.credits == 2 && saved.seals == [0])
+        precondition(saved.claim(.footwork) && !saved.claim(.footwork))
+        precondition(saved.ranks[Trail.Boost.footwork.rawValue] == 1)
+        for _ in 0..<3 {
+            saved.beginRoute()
+            let maps = saved.route
+            precondition(Set(maps).count == 3)
+            for stage in maps {
+                saved.write(defaults)
+                saved = StorySave.load(defaults)
+                precondition(saved.route[saved.leg] == stage)
+                saved.finishLeg(stage)
+            }
+        }
+        precondition(saved.voyages == 3 && saved.credits == 3 && saved.lit == 3 && saved.plan == .silk)
+        for i in 0..<3 { precondition(saved.open() == i); saved.toggle(i) }
+        precondition(saved.open() == nil && saved.wear.count == 3)
+        saved.erase()
+        saved.write(defaults,purge:true)
+        for key in [StorySave.key,StorySave.backup] {
+            let clean = StorySave.decode(defaults.data(forKey:key)!)!
+            precondition(clean.lit == 3 && clean.rows.isEmpty && clean.ledger.history.isEmpty && clean.picks.isEmpty && clean.opened == 3)
+        }
+        precondition(defaults.data(forKey:"story.journal1") == nil)
+        // Every active patrol must be navigable, including branches with a quota.
+        for i in levels.indices where i > 0 {
+            for plan in Trail.Plan.allCases {
+                let patrol = Trail(levels[i],stage:i,pace:0,gift:-1,plan:plan)
+                patrol.following = true
+                for _ in 0..<5400 {
+                    patrol.tick(1/60,assist:true)
+                    if patrol.victory || patrol.life <= 0 { break }
+                }
+                precondition(patrol.victory,"\(plan) could not complete \(levels[i].name)")
+                precondition(patrol.guards.allSatisfy { !$0.kind.boss || $0.hp == 0 })
+            }
+            for (index,refuge) in levels[i].checkpoints.enumerated() {
+                let test = Trail(levels[i],stage:i,pace:0,gift:-1)
+                test.hero = refuge.point
+                test.tick(1/60,assist:false)
+                precondition(test.checkpoint == nil)
+                let quota = refuge.requires.compactMap { levels[i].route_quotas?[$0] }.max()!
+                for g in test.guards.prefix(quota) { test.hit(g,100) }
+                test.tick(1/60,assist:false)
+                precondition(test.checkpoint?.index == index)
+                let retry = Trail(levels[i],stage:i,pace:0,gift:-1,resume:test.checkpoint)
+                precondition(retry.reading.resumed == true && retry.hero == refuge.point && retry.down == quota)
+                retry.following = true
+                for _ in 0..<5400 where !retry.victory { retry.tick(1/60,assist:true) }
+                precondition(retry.victory && !retry.mastered)
+            }
+        }
+        var trial = StorySave()
+        var fresh = Trail.Reading()
+        fresh.rules = 5
+        fresh.won = true
+        fresh.taps = 4
+        fresh.evidence = [hit]
+        trial.record(fresh,mastered:false)
+        precondition(trial.plan == .iron && trial.reason.isEmpty && trial.rows.isEmpty && trial.ledger.history.isEmpty)
+        precondition(trial.claim(.blade) && trial.picks.isEmpty)
+        let techniques = Trail.Boost.allCases.filter(\.technique)
+        let ranks = Dictionary(uniqueKeysWithValues:techniques.map { ($0.rawValue,2) })
+        let trained = Trail(levels[1],stage:1,pace:1,gift:-1,ranks:ranks)
+        precondition(trained.reach == 3.05 && abs(trained.range-14.7) < 0.001)
+        trained.act(.dash)
+        precondition(trained.echo?.time == 5 && abs(trained.dashWait-0.64) < 0.001)
+        advance(trained,12)
+        trained.act(.star)
+        precondition(trained.attackWait < 0.28 && trained.shots.first!.life > 0.95)
+        var completed = StorySave()
+        completed.lit = 18
+        completed.flawless = Set(0..<18)
+        completed.voyages = 9
+        for item in 0..<15 { precondition(completed.open() == item) }
+        precondition(completed.pending == 0 && completed.open() == nil)
+        print("Cleared all 119 patrol variants, six refuge retries and 15 unique relics")
+        let all = Set((1..<18).flatMap { Trail.Boost.pair(for:$0) })
+        precondition(Trail.Boost.allCases.allSatisfy { $0 == .swift || all.contains($0) })
+        for i in 3...5 {
+            let roof = Trail(levels[i],stage:i,pace:0,gift:-1)
+            precondition(roof.gust(3.9) == .zero && roof.gust(12) == .zero)
+            precondition(roof.gust(4).unit == [Point(x:0,y:1),east,Point(x:0,y:-1)][i-3])
+        }
+        print("Passed native profile, adaptation, protection, rewards, migration and checkpoint checks")
+    }
     static func main() throws {
         let levels = try TrailMap.load(URL(fileURLWithPath:"data/levels"))
         precondition(levels.count == 18)
+        try storyProgress(levels)
         for (i,map) in levels.enumerated() {
             let room = Trail(map,stage:i,pace:0,gift:-1)
             precondition(room.open(room.hero) && room.open(room.shrine))
@@ -193,6 +441,8 @@ import Foundation
         advance(shadow,24)
         precondition(shadow.guards[0].hp == 0 && shadow.reading.contacts == 0)
         let roof = Trail(levels[3],stage:3,pace:0,gift:-1)
+        precondition(roof.wind == .zero)
+        roof.elapsed = 4
         roof.act(.star,aim:east)
         advance(roof,8)
         precondition(roof.shots.first!.velocity.y > 0)
@@ -218,7 +468,7 @@ import Foundation
         precondition(buffered.reading.aimed == 1 && buffered.reading.slashes == 0)
         precondition(buffered.echo?.direction == west && buffered.followUp == nil)
         let old = try JSONDecoder().decode(Trail.Reading.self,from:JSONEncoder().encode(Trail.Reading()))
-        precondition(old.rules == nil && buffered.reading.rules == 4)
+        precondition(old.rules == nil && buffered.reading.rules == 5)
         let manual = Trail(levels[0],stage:0,pace:0,gift:-1)
         manual.act(.star,aim:Point(x:0,y:-3))
         precondition(manual.shots[0].velocity == Point(x:0,y:-15))

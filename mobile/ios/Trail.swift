@@ -1,6 +1,6 @@
 import Foundation
 
-// Native story rules 4. Coordinates are level tiles with y increasing south.
+// Native story rules 5. Coordinates are level tiles with y increasing south.
 struct Point: Equatable {
     var x: Double, y: Double
     static let zero = Point(x: 0, y: 0)
@@ -24,10 +24,11 @@ struct TrailMap: Decodable {
         }
     }
     struct Spawn: Decodable {
+        let group: String
         let point: Point
         init(from decoder: Decoder) throws {
             var row = try decoder.unkeyedContainer()
-            _ = try row.decode(String.self)
+            group = try row.decode(String.self)
             _ = try row.decode(String.self)
             point = Point(x: try row.decode(Double.self), y: try row.decode(Double.self))
         }
@@ -43,6 +44,37 @@ struct TrailMap: Decodable {
         }
     }
     struct Wall: Decodable { let start, end: [Double] }
+    struct Gate: Decodable {
+        let key: String, x: Double, y: Double, w: Double, h: Double
+        init(from decoder: Decoder) throws {
+            var row = try decoder.unkeyedContainer()
+            key = try row.decode(String.self)
+            let r = try row.decode([Double].self)
+            x = r[0]; y = r[1]; w = r[2]; h = r[3]
+        }
+        func blocks(_ a: Point,_ b: Point) -> Bool {
+            if w < h {
+                let cut = x+w/2
+                guard (a.x < cut) != (b.x < cut) else { return false }
+                let t = a.y+(b.y-a.y)*(cut-a.x)/(b.x-a.x)
+                return t >= y && t < y+h
+            }
+            let cut = y+h/2
+            guard (a.y < cut) != (b.y < cut) else { return false }
+            let t = a.x+(b.x-a.x)*(cut-a.y)/(b.y-a.y)
+            return t >= x && t < x+w
+        }
+    }
+    struct Refuge: Decodable {
+        let name: String, spawn: [Double], requires: [String]
+        var point: Point { Point(x:spawn[0],y:spawn[1]) }
+    }
+    let gates: [Gate], checkpoints: [Refuge], route_quotas: [String:Int]?
+    struct Climate: Decodable {
+        struct Gust: Decodable { let wind_direction: [Double], wind_acceleration: Double }
+        let wind: Gust
+    }
+    let biome_settings: Climate
     let choices: [Fork]
     let bamboo_walls: [Wall]
     let name: String
@@ -79,7 +111,7 @@ final class Trail {
             case .heavy: return "Step outside the wide circle, then close in after the slam."
             case .guardian: return "Dodge the slam. His shield drops during recovery."
             case .duelist: return "Move after she marks your position. Cut when she lands."
-            case .keeper: return "Keep moving sideways until the roots strike, then throw."
+            case .keeper: return "Slash to interrupt roots, or leave the mark and throw."
             case .warden: return "Stand in the hollow center of a ring. Leave solid circles."
             default: return "Back out of the circle and strike during recovery."
             }
@@ -88,16 +120,21 @@ final class Trail {
     final class Guard {
         let kind: Role, maxHP: Int
         var retreat = 0.0, retreatWait = 0.0
+        var isolated = false, committed = false, leftMark = false
+        var withdrawal = 0.0, lastMistake = "", recoveryUntil = -1.0
+        var chased = false, blockedHits = 0, ironMiss = false
+        var blocked: Move?, lastBlock = -10.0, mistakes = 0
         var exposed = false
         var at: Point, aim = Point.zero
         var hp: Int, cycle = 0
-        var rest = 0.35, wind = 0.0, flash = 0.0
+        var warningLength = 0.0, rest = 0.35, wind = 0.0, flash = 0.0
         init(_ p: Point, _ role: Role, _ life: Int) {
             at = p
             kind = role
             maxHP = life
             hp = life
         }
+        var secondPhase: Bool { kind.boss && hp*2 <= maxHP }
         var ring: Bool { kind == .warden && cycle % 2 == 0 }
         var radius: Double {
             if ring { return 4.4 }
@@ -111,6 +148,10 @@ final class Trail {
         }
     }
     struct Reading: Codable {
+        var combatThrows: Int?, combatCuts: Int?
+        var resumed: Bool?
+        var evidence: [Vote]?
+        var plan: Plan?, burstUsed: Bool?, expedition: Bool?, damage: Int?
         var rules: Int?  // A missing version denotes the original campaign.
         var pace = 0, stage = 0
         var won = false, assisted = false
@@ -127,7 +168,7 @@ final class Trail {
         let picks: [Int:Bool]
         init(_ rows: [Reading], picks: [Int:Bool]) {
             var byMap = [Int:Bool]()
-            for row in rows where (row.rules == 3 || row.rules == 4) && (0..<18).contains(row.stage) {
+            for row in rows where (row.rules == 3 || row.rules == 4 || row.rules == 5) && (0..<18).contains(row.stage) {
                 if let alert = row.alertRoute { byMap[row.stage] = alert }
             }
             routes = byMap
@@ -139,16 +180,253 @@ final class Trail {
     }
     static func losses(to role: Role, in rows: [Reading]) -> Int {
         guard let last = rows.last else { return 0 }
-        return rows.filter { $0.rules == last.rules && $0.stage == last.stage && $0.pace == last.pace && $0.assisted == last.assisted }
+        return rows.filter { $0.expedition == last.expedition && $0.rules == last.rules && $0.stage == last.stage && $0.pace == last.pace && $0.assisted == last.assisted }
             .suffix(5).filter { !$0.won && $0.endedBy == role }.count
     }
-    enum Boost: Int {
-        case blade, hearts, swift, volley, ward
-        static func pair(for stage: Int) -> [Boost] { stage.isMultiple(of:2) ? [.ward,.volley] : [.hearts,.blade] }
-        var aggressive: Bool { self == .blade || self == .volley }
-        var title: String { ["Keen blade","Extra hearts","Swift dash","Twin spark","Spirit ward"][rawValue] }
-        var detail: String { ["+1 slash damage","+2 hearts","Faster dash","+1 star damage","Block the first hit"][rawValue] }
-        var icon: String { ["flame.fill","heart.fill","wind","sparkles","shield.fill"][rawValue] }
+    // Never reorder the original five IDs. Existing saves contain their integers.
+    enum Boost: Int, Codable, CaseIterable {
+        case blade, blessing, swift, volley, ward
+        case sharpening, reach, quick_charge, footwork, rapid_throw, long_throw, lingering_echo, parry
+        case smoke_veil, haste, frenzy, flow
+        static func pair(for stage: Int) -> [Boost] {
+            let offers: [[Boost]] = [
+                [.blessing,.blade], [.smoke_veil,.volley], [.footwork,.rapid_throw],
+                [.parry,.long_throw], [.ward,.sharpening], [.haste,.reach],
+                [.lingering_echo,.flow], [.smoke_veil,.frenzy], [.quick_charge,.sharpening],
+                [.footwork,.reach], [.parry,.rapid_throw], [.haste,.long_throw],
+                [.lingering_echo,.frenzy], [.smoke_veil,.flow], [.quick_charge,.volley],
+                [.blessing,.blade], [.ward,.flow]
+            ]
+            return offers[max(0,stage-1)%offers.count]
+        }
+        var technique: Bool { (5...12).contains(rawValue) }
+        var burst: Bool { rawValue >= 13 }
+        var aggressive: Bool { [.blade,.volley,.sharpening,.reach,.rapid_throw,.long_throw,.frenzy,.flow].contains(self) }
+        var title: String {
+            ["Keen Blade","Lantern’s Blessing","Swift Dash","Twin Spark","Spirit Ward",
+             "Honed Edge","Crescent Reach","Quick Charge","Reed Step","Rapid Throw","Far Star",
+             "Lingering Echo","Silk Parry","Smoke Veil","Gale Step","Frenzy","River Flow"][rawValue]
+        }
+        var detail: String {
+            ["+1 slash damage","+2 max health","Faster dash","+1 star damage","Block the first hit",
+             "+1 slash damage","+0.4 tiles of slash reach","Dash recharges 18% sooner","Move 8% faster",
+             "Throw 16% sooner","+2.4 tiles of throw range","+1 second to copy an attack",
+             "+0.1 s to deflect","Stop new attacks. Dodge shots already in flight.","Move 50% faster",
+             "Attack twice as fast","Alternate slash and throw for +2 damage"][rawValue]
+        }
+        var icon: String { ["flame.fill","sun.max.fill","wind","sparkles","shield.fill"][min(4,rawValue)] }
+    }
+    enum Trait: String, Codable, CaseIterable {
+        case fortitude = "Fortitude", adaptability = "Adaptability", risk = "Risk taking"
+        var meaning: String {
+            switch self {
+            case .fortitude: return "Deflect or step clear and counter. Repeating the same exposed mistake lowers this."
+            case .adaptability: return "Change attacks to break a ward. Repeatedly attacking its protected side lowers this."
+            case .risk: return "Alert routes, offensive scrolls and fighting inside a warning raise this. Quiet routes and protection lower it."
+            }
+        }
+    }
+    struct Vote: Codable, Equatable {
+        let trait: Trait
+        let positive: Bool
+        let why: String
+        init(_ trait: Trait, _ positive: Bool, _ why: String) {
+            self.trait = trait
+            self.positive = positive
+            self.why = why
+        }
+    }
+    struct Mark: Codable {
+        var plus = 0, minus = 0
+        var count: Int { plus+minus }
+        var weight: Int { min(15,5*count) }
+        var signed: Double { Double(plus-minus)*Double(weight)/Double(max(1,count)) }
+        mutating func add(_ vote: Vote) {
+            if vote.positive { plus += 1 } else { minus += 1 }
+        }
+    }
+    struct Change: Codable {
+        let level: Int, title: String, votes: [Vote]
+        let before, after: [String:Int]
+        let note: String
+        func line(_ trait: Trait) -> String {
+            let a = before[trait.rawValue] ?? 50, b = after[trait.rawValue] ?? 50
+            return "\(trait.rawValue)  \(a) → \(b)"
+        }
+    }
+    struct Ledger: Codable {
+        // Keep the latest informative attempt per map and trait. An empty run cannot erase a reading.
+        var combat = [Int:[String:Mark]]()
+        var chests = [Int:Boost]()
+        var history = [Change]()
+        func marks(_ trait: Trait) -> [Mark] {
+            (0..<18).compactMap { i in
+                var m = combat[i]?[trait.rawValue] ?? Mark()
+                if trait == .risk, let item = chests[i] { m.add(Vote(.risk,item.aggressive,item.title)) }
+                return m.count == 0 ? nil : m
+            }
+        }
+        func score(_ trait: Trait) -> Int {
+            let samples = marks(trait)
+            let weight = max(30,samples.reduce(0) { $0+$1.weight })
+            let sum = samples.reduce(0.0) { $0+$1.signed }
+            return Int((50+50*sum/Double(weight)).rounded())
+        }
+        var scores: [String:Int] { Dictionary(uniqueKeysWithValues:Trait.allCases.map { ($0.rawValue,score($0)) }) }
+        mutating func apply(_ level: Int, title: String, votes: [Vote], note: String, chest: Boost? = nil) {
+            guard (0..<18).contains(level) else { return }
+            let before = scores
+            var explanation = note
+            if let chest {
+                guard chests[level] == nil else { return }
+                chests[level] = chest
+            } else {
+                var marks = [String:Mark]()
+                for v in votes { marks[v.trait.rawValue,default:Mark()].add(v) }
+                let replaced = Trait.allCases.filter { marks[$0.rawValue] != nil && combat[level]?[$0.rawValue] != nil }
+                if !replaced.isEmpty { explanation += " · Replaced this map’s prior \(replaced.map(\.rawValue).joined(separator:", ")) evidence." }
+                combat[level,default:[:]].merge(marks) { _,new in new }
+            }
+            history = Array((history+[Change(level:level,title:title,votes:votes,before:before,after:scores,note:explanation)]).suffix(60))
+        }
+        mutating func claim(_ item: Boost, for destination: Int) {
+            let reason = item.title+(item.aggressive ? " favors attack." : " favors safety.")
+            apply(destination,title:"Chest · "+item.title,votes:[Vote(.risk,item.aggressive,reason)],
+                  note:"Only the choice affects risk. How you respond in combat counts separately.",chest:item)
+        }
+    }
+    enum Plan: String, Codable, CaseIterable {
+        case standard, iron, silk, pursuit, patience, respite, duel
+        var hint: String {
+            switch self {
+            case .standard: return "Watch for white circles. Counter after the strike."
+            case .iron: return "Star ward · Slash the marked guard to break it."
+            case .silk: return "Blade ward · Throw at the marked guard to break it."
+            case .pursuit: return "A swordsman closes in faster. Deflect or sidestep."
+            case .patience: return "A heavy patrol guards the path. Wait out the slam."
+            case .respite: return "Longer warnings give you time to counter."
+            case .duel: return "An archer watches the path. Deflect with Slash."
+            }
+        }
+        static func choose(_ row: Reading, ledger: Ledger) -> (Plan,String) {
+            if row.assisted { return (.standard,"Guide or auto-slash was used. Standard patrol.") }
+            let stars = row.combatThrows ?? (row.taps+row.aimed)
+            let cuts = row.combatCuts ?? row.slashes
+            let attacks = stars+cuts
+            if row.caught >= 2 && row.escapes == 0 { return (.respite,"Two or more marks caught you.") }
+            if attacks >= 3 && stars*3 >= attacks*2 { return (.iron,"You threw \(stars) of \(attacks) attacks.") }
+            if attacks >= 3 && cuts*3 >= attacks*2 { return (.silk,"You slashed \(cuts) of \(attacks) times.") }
+            if ledger.marks(.fortitude).count >= 2 && ledger.score(.fortitude) < 40 { return (.respite,"Recent warnings have been difficult.") }
+            if ledger.marks(.adaptability).count >= 2 && ledger.score(.adaptability) >= 65 { return (.duel,"You’ve been switching tactics.") }
+            if ledger.marks(.risk).count >= 2 && ledger.score(.risk) >= 65 { return (.patience,"You’ve favored aggressive choices.") }
+            if row.alertRoute == false || ledger.score(.risk) <= 35 { return (.pursuit,"You’ve favored safer approaches.") }
+            if row.alertRoute == true { return (.patience,"You took the alert route.") }
+            return (.duel,"A new test for mixed attacks.")
+        }
+    }
+    let plan: Plan
+    let ranks: [Int:Int]
+    let climate: Point
+    var burst: Boost? { Boost(rawValue:gift).flatMap { $0.burst ? $0 : nil } }
+    var duration = 0.0
+    var veiled: Bool { burst == .smoke_veil && duration > 0 }
+    var cueText = "", cueUntil = 0.0
+    private var previousMove: Move?
+    func rank(_ item: Boost) -> Double { Double(max(0,min(2,ranks[item.rawValue] ?? 0))) }
+    var range: Double { 9.9 + rank(.long_throw)*2.4 }
+    var reach: Double { 2.25 + rank(.reach)*0.4 }
+    func activate() {
+        guard let burst, reading.burstUsed != true, life > 0, !victory, lesson == nil else { return }
+        reading.burstUsed = true
+        duration = 10
+        previousMove = nil
+        cue(veiled ? "smoke" : "kindle",hero)
+        announce(burst.title)
+    }
+    private func announce(_ text: String) {
+        cueText = text
+        cueUntil = elapsed+2
+    }
+    private var votes = [Vote]()
+    private func vote(_ trait: Trait, _ sign: Bool, _ why: String) {
+        guard lesson == nil, !reading.assisted else { return }
+        let v = Vote(trait,sign,why)
+        if !votes.contains(v) { votes.append(v) }
+    }
+    var result: Reading {
+        var row = reading
+        var events = row.assisted ? [] : votes
+        if let alert = row.alertRoute {
+            events.append(Vote(.risk,alert,alert ? "Entered the alert lane with guards alive." : "Took the quiet lane with guards alive."))
+        }
+        row.evidence = events
+        row.damage = damageTaken
+        return row
+    }
+    private func response(_ g: Guard, _ move: Move, manual: Bool, launched: Double) -> Bool {
+        guard manual else { return true }
+        if g.kind == .keeper && g.wind > 0 && move == .slash {
+            g.wind = 0
+            g.rest = 1.1
+            cue("cleaveWard",g.at)
+            announce("Roots interrupted")
+        }
+        if g.blocked == move {
+            g.blockedHits += 1
+            let separate = elapsed-g.lastBlock >= 0.85
+            g.lastBlock = elapsed
+            if separate {
+                g.mistakes += 1
+                announce(move == .star ? "Star ward  ·  Try Slash" : "Blade ward  ·  Try Throw")
+                cue("parry",g.at)
+                if g.mistakes == 3 {
+                    vote(.adaptability,false,"Repeated a blocked attack after two hints.")
+                }
+            }
+            // A brittle ward falls back to ordinary combat even with one control.
+            if g.mistakes >= 3 || g.blockedHits >= 6 { g.blocked = nil; announce("Ward shattered") }
+            return false
+        }
+        if g.blocked != nil {
+            if g.mistakes > 0 && launched > g.lastBlock {
+                vote(.adaptability,true,"Switched to \(move == .star ? "Throw" : "Slash") after a ward stopped you.")
+            }
+            if g.mistakes == 0 && reading.expedition != true {
+                vote(.adaptability,true,"Used the counter to a patrol prepared for your previous tactics.")
+            }
+            g.blocked = nil
+            announce("Ward broken")
+            cue("cleaveWard",g.at)
+        }
+        if g.ironMiss && (move == .slash || (g.rest > 0.4 && g.cycle > 0)) {
+            vote(.adaptability,true,"Got past the Iron Guardian’s shield after a blocked throw.")
+            g.ironMiss = false
+        }
+        if g.kind == .ranged && g.retreat > 0 && move == .slash { g.chased = true }
+        if g.chased && move == .star && g.retreatWait > 0 {
+            vote(.adaptability,true,"Switched to a throw as an archer retreated from your blade.")
+            g.chased = false
+        }
+        if g.recoveryUntil >= elapsed && launched >= g.recoveryUntil-1.6 &&
+            !(g.kind == .guardian && move == .star && g.rest <= 0.4) {
+            vote(.fortitude,true,"Stepped clear and countered the \(g.kind.title) during recovery.")
+            g.recoveryUntil = -1
+        }
+        return true
+    }
+    private func pressureResult(_ g: Guard, inside: Bool) {
+        guard g.isolated, g.exposed, immunity <= 0, dash <= 0 else { return }
+        if !inside {
+            g.recoveryUntil = elapsed+1.6
+            g.lastMistake = ""
+            if g.withdrawal >= 0.3 && !g.committed { vote(.risk,false,"Backed out of an isolated warning before impact.") }
+        } else if !ward {
+            let mistake = g.leftMark ? "returned to the warning" : g.committed ? "attacked inside the warning" : g.withdrawal >= 0.4 ? "retreated too late" : ""
+            if !mistake.isEmpty && g.lastMistake == mistake {
+                vote(.fortitude,false,"Twice \(mistake) and took a hit from the same \(g.kind.title).")
+                g.lastMistake = ""
+            } else { g.lastMistake = mistake }
+        }
     }
     var reading = Reading()
     let fork: TrailMap.Fork?
@@ -174,17 +452,17 @@ final class Trail {
         var best = Double.infinity, result = (raw,Optional<Point>.none)
         for g in guards where g.hp > 0 && visible(g) {
             let delta = g.at-hero, d = delta.length
-            guard d < 9.9, d > 0.01 else { continue }
+            guard d < range, d > 0.01 else { continue }
             let cosine = raw.x*delta.x/d + raw.y*delta.y/d
             guard aim == nil || cosine >= 0.90 else { continue }
             let rank = aim == nil ? d : (1-cosine)*50+d*0.12
             guard rank < best && clear(hero,g.at) else { continue }
             let t = d/15
-            let v = (delta-wind*(0.5*t*t)).unit
+            let v = (delta-drift(t)).unit
             // A blocked throw should point at cover, never promise a hit behind it.
             if bamboo.contains(where:{ stem in
                 let u = stem-hero, along = u.x*v.x+u.y*v.y
-                return along >= 0 && along < d && (u-v*along-wind*(0.5*along*along/225)).length < 0.54
+                return along >= 0 && along < d && (u-v*along-drift(along/15)).length < 0.54
             }) {
                 if aim == nil && d < (cover?.distance ?? .infinity) { cover = (d,v) }
                 continue
@@ -197,10 +475,10 @@ final class Trail {
     }
     enum Biome: Int, CaseIterable {
         case garden, wind, marsh, bamboo, snow, temple
-        var name: String { ["Courtyard","Crosswind","Reed mist","Bamboo grove","Glacial pass","Echo temple"][rawValue] }
+        var name: String { ["Courtyard","Crosswind","Reed Marsh","Bamboo grove","Glacial pass","Echo temple"][rawValue] }
         var tip: String {
             ["Clear the guards and light the lantern.",
-             "The rooftop wind bends every throw south.",
+             "Watch the arrow. Gusts bend throws after a warning.",
              "Mist conceals distant guards. Close the gap to reveal them.",
              "Cut bamboo to stun nearby guards. It also shields you from shots.",
              "Ice carries you forward. Brake early or dash to turn.",
@@ -208,11 +486,33 @@ final class Trail {
         }
     }
     var biome: Biome { Biome(rawValue:stage/3) ?? .garden }
-    var wind: Point { biome == .wind ? Point(x:0,y:5) : .zero }
+    func gust(_ time: Double) -> Point {
+        biome == .wind && time.truncatingRemainder(dividingBy:12) >= 4 ? climate : .zero
+    }
+    var wind: Point { gust(elapsed) }
+    var weather: String {
+        guard biome == .wind else { return biome.name }
+        let arrow = climate.x > 0 ? "→" : climate.x < 0 ? "←" : climate.y > 0 ? "↓" : "↑"
+        let phase = elapsed.truncatingRemainder(dividingBy:12)
+        return phase < 3 ? "Crosswind · calm" : phase < 4 ? "Gust soon "+arrow : "Crosswind "+arrow
+    }
+    private func drift(_ t: Double) -> Point {
+        guard biome == .wind else { return .zero }
+        var result = Point.zero
+        for i in 1...max(1,Int(t*60)) {
+            let time = Double(i)/60
+            result = result + gust(elapsed+time)*(max(0,t-time+1/60)/60)
+        }
+        return result
+    }
+    func opacity(_ g: Guard) -> Double {
+        if biome != .marsh || g.wind > 0 || g.flash > 0 { return 1 }
+        return min(1,max(0,(7.5-(hero-g.at).length)/2.5))
+    }
     private var glide = Point.zero
     var bamboo = [Point]()
     func visible(_ g: Guard) -> Bool {
-        biome != .marsh || (hero-g.at).length <= 7.5 || g.wind > 0 || g.flash > 0
+        opacity(g) > 0.2
     }
     struct Echo {
         let origin: Point
@@ -257,7 +557,7 @@ final class Trail {
     func dashPath(_ direction: Point) -> [Point] {
         var end = hero, points = [Point]()
         for _ in 0..<10 {
-            end = slide(end,direction.unit*(19.0/60))
+            end = stepHero(end,direction.unit*(19.0/60))
             points.append(end)
         }
         return points
@@ -293,7 +593,7 @@ final class Trail {
         }
     }
     private func inArc(_ delta: Point, _ direction: Point) -> Bool {
-        delta.length <= 2.25 && (delta.length < 0.35 || delta.x*direction.x + delta.y*direction.y >= delta.length*0.34)
+        delta.length <= reach && (delta.length < 0.35 || delta.x*direction.x + delta.y*direction.y >= delta.length*0.34)
     }
     private func tickEcho(_ dt: Double) {
         guard var shadow = echo else { return }
@@ -305,7 +605,7 @@ final class Trail {
             return
         }
         if move == .star {
-            shots.append(Shot(echo:true,at:shadow.origin,velocity:shadow.direction*15,life:0.66,friendly:true))
+            shots.append(Shot(echo:true,at:shadow.origin,velocity:shadow.direction*15,life:range/15,friendly:true))
         } else {
             for g in guards where g.hp > 0 && inArc(g.at-shadow.origin,shadow.direction) && clear(shadow.origin,g.at) {
                 hit(g,2)
@@ -318,7 +618,7 @@ final class Trail {
     static let goals = ["Land a dragged throw", "Clear without taking damage", "Land a slash and a dragged throw",
                         "Clear using only close attacks", "Dodge a marked area", "Hit the Warden with blade and star"]
     var mastered: Bool {
-        guard victory, stage%3 == 2 else { return false }
+        guard victory, reading.resumed != true, stage%3 == 2 else { return false }
         switch stage/3 {
         case 0: return reading.aimedHits > 0
         case 1: return damageTaken == 0
@@ -328,7 +628,7 @@ final class Trail {
         default: return reading.bossStar && reading.bossBlade
         }
     }
-    struct Shot { var manual = false, echo = false, returned = false; var source: Guard? = nil; var at, velocity: Point; var life: Double; let friendly: Bool }
+    struct Shot { var power = 1, launched = 0.0; var marked: Point?; var manual = false, echo = false, returned = false; var source: Guard? = nil; var at, velocity: Point; var life: Double; let friendly: Bool }
     enum Move { case slash, star, dash }
     let stage: Int, pace: Int, gift: Int
     let shrine: Point, maxLife: Int
@@ -346,12 +646,53 @@ final class Trail {
     private var parent = [Int](repeating:-1,count:4096)
     var path = [Point]()
     var objective: Guard?
-    var remaining: Int { guards.reduce(0) { $0 + ($1.hp > 0 ? 1 : 0) } }
+    struct Checkpoint: Codable {
+        let stage, index: Int
+        let defeated: [Int]
+    }
+    let map: TrailMap
+    var closed = [TrailMap.Gate]()
+    var checkpoint: Checkpoint?
+    var checkpointChanged: (Checkpoint) -> Void = { _ in }
+    var down: Int { guards.reduce(0) { $0 + ($1.hp == 0 ? 1 : 0) } }
+    var quota: Int { map.route_quotas?.values.max() ?? guards.count }
+    var remaining: Int { max(quota-down,guards.contains { $0.hp > 0 && $0.kind.boss } ? 1 : 0) }
+    private func barriers() {
+        guard lesson == nil && guards.count == map.enemies.count else { closed = []; return }
+        let kills = down
+        closed = map.gates.filter { gate in
+            if let limit = map.route_quotas?[gate.key] { return kills < limit }
+            return guards.indices.contains { guards[$0].hp > 0 && map.enemies[$0].group == gate.key }
+        }
+    }
+    private func crosses(_ from: Point,_ to: Point) -> Bool {
+        closed.contains { $0.blocks(from,to) }
+    }
+    private func refuge() {
+        for (i,site) in map.checkpoints.enumerated() where i > (checkpoint?.index ?? -1) {
+            guard (hero-site.point).length < 1.55 && !closed.contains(where:{ site.requires.contains($0.key) }) else { continue }
+            let here = Checkpoint(stage:stage,index:i,defeated:guards.indices.filter { guards[$0].hp == 0 })
+            checkpoint = here
+            checkpointChanged(here)
+            cue("kindle",hero)
+            announce(site.name+" · Checkpoint")
+        }
+    }
 
-    init(_ map: TrailMap, stage: Int, pace: Int, gift: Int) {
+    init(_ map: TrailMap, stage: Int, pace: Int, gift: Int, plan: Plan = .standard,
+         ranks: [Int:Int] = [:], expedition: Bool = false, resume: Checkpoint? = nil) {
+        self.map = map
+        self.ranks = ranks
+        self.plan = plan
+        let gust = map.biome_settings.wind
+        climate = Point(x:gust.wind_direction[0],y:gust.wind_direction[1]).unit*(gust.wind_acceleration/80)
+        reading.plan = plan
+        reading.expedition = expedition
         fork = map.choices.first
         ward = gift == Boost.ward.rawValue
-        reading.rules = 4
+        reading.rules = 5
+        reading.combatThrows = 0
+        reading.combatCuts = 0
         reading.boost = gift >= 0 ? gift : nil
         reading.stage = stage
         reading.pace = pace
@@ -372,9 +713,22 @@ final class Trail {
         for (i,spawn) in map.enemies.enumerated() {
             var kind: Role = [.sword,.ranged,.sword,.heavy][(i+stage)%4]
             if stage == 0 { kind = i == 1 ? .sword : .target }
+            if i == 0 && stage > 0 {
+                switch plan {
+                case .iron,.pursuit: kind = .sword
+                case .silk,.duel: kind = .ranged
+                case .patience: kind = .heavy
+                default: break
+                }
+            }
             if stage%3 == 2 && i == map.enemies.count-1 { kind = bosses[stage/3] }
             let health = kind.boss ? 10+stage/2+pace*3 : (kind == .heavy ? 5 : (kind == .target ? 1 : 2+pace))
-            guards.append(Guard(spawn.point,kind,health))
+            let guardNode = Guard(spawn.point,kind,health)
+            if i == 0 && stage > 0 {
+                if plan == .iron { guardNode.blocked = .star }
+                if plan == .silk { guardNode.blocked = .slash }
+            }
+            guards.append(guardNode)
         }
         if stage > 0 {
             for wall in map.bamboo_walls.prefix(biome == .bamboo ? map.bamboo_walls.count : 1) {
@@ -387,6 +741,14 @@ final class Trail {
                 }
             }
         }
+        if let resume, resume.stage == stage, map.checkpoints.indices.contains(resume.index),
+           resume.defeated.allSatisfy({ guards.indices.contains($0) }) {
+            hero = map.checkpoints[resume.index].point
+            for i in resume.defeated { guards[i].hp = 0 }
+            checkpoint = resume
+            reading.resumed = true
+            announce("Resumed at "+map.checkpoints[resume.index].name)
+        }
         route()
     }
 
@@ -396,18 +758,30 @@ final class Trail {
         p.x >= 0 && p.y >= 0 && p.x < 64 && p.y < 64 && floor[cell(p)]
     }
     func clear(_ a: Point,_ b: Point) -> Bool {
+        if crosses(a,b) { return false }
         let n = max(1,Int(ceil((b-a).length*4)))
         for i in 1...n where !open(a+(b-a)*(Double(i)/Double(n))) { return false }
         return true
     }
+    private func stepHero(_ at: Point, _ delta: Point) -> Point {
+        let next = slide(at,delta)
+        guard biome == .bamboo else { return next }
+        for stem in bamboo where (stem-next).length < 0.49 && (stem-next).length < (stem-at).length {
+            return at
+        }
+        return next
+    }
     func slide(_ at: Point,_ delta: Point) -> Point {
         var p = at
-        if open(Point(x:p.x+delta.x,y:p.y)) { p.x += delta.x }
-        if open(Point(x:p.x,y:p.y+delta.y)) { p.y += delta.y }
+        let horizontal = Point(x:p.x+delta.x,y:p.y)
+        if open(horizontal) && !crosses(p,horizontal) { p = horizontal }
+        let vertical = Point(x:p.x,y:p.y+delta.y)
+        if open(vertical) && !crosses(p,vertical) { p = vertical }
         return p
     }
     // Rebuild only on crossing a tile. One flood serves both the guide and every pursuer.
     func route() {
+        barriers()
         source = cell(hero)
         distance = [Int](repeating:9999,count:4096)
         distance[source] = 0
@@ -415,13 +789,14 @@ final class Trail {
         while cursor < queue.count {
             let i = queue[cursor]
             cursor += 1
-            for j in [i-1,i+1,i-64,i+64] where floor[j] && distance[j] == 9999 {
+            for j in [i-1,i+1,i-64,i+64] where floor[j] && distance[j] == 9999 && !crosses(center(i),center(j)) {
                 distance[j] = distance[i]+1
                 parent[j] = i
                 queue.append(j)
             }
         }
-        objective = guards.filter{$0.hp > 0}.min{distance[cell($0.at)] < distance[cell($1.at)]}
+        let enough = down >= quota
+        objective = guards.filter{$0.hp > 0 && (!enough || $0.kind.boss)}.min{distance[cell($0.at)] < distance[cell($1.at)]}
         let goal = objective?.at ?? shrine
         path = [goal]
         var i = cell(goal)
@@ -436,7 +811,18 @@ final class Trail {
         return center(source)
     }
     func hit(_ g: Guard, _ power: Int) {
+        let transition = g.kind.boss && !g.secondPhase
         g.hp = max(0,g.hp-power)
+        if transition && g.secondPhase && g.hp > 0 {
+            switch g.kind {
+            case .guardian: announce("Iron guard · Dodge then slash")
+            case .duelist: announce("Double step · Move twice")
+            case .keeper: announce("Roots · Slash to interrupt")
+            case .warden: announce("Bells · Watch the hollow center")
+            default: break
+            }
+            cue("kindle",g.at)
+        }
         g.flash = 0.14
         cue(g.hp == 0 ? "impact" : "hit",g.at)
         if g.hp == 0 {
@@ -468,13 +854,13 @@ final class Trail {
             guard dashWait <= 0 else { return }
             reading.dashCount += 1
             dash = 0.16
-            dashWait = gift == 2 ? 0.56 : 1
+            dashWait = gift == 2 ? 0.56 : 1-0.18*rank(.quick_charge)
             immunity = max(immunity,0.29)
             if let aim, aim.length > 0 { facing = aim.unit }
             else if movement.length > 0 { facing = movement.unit }
             animation = 0
             glide = .zero
-            echo = Echo(origin:hero,time:biome == .temple ? 5 : 3)
+            echo = Echo(origin:hero,time:(biome == .temple ? 5 : 3)+rank(.lingering_echo))
             if lesson == 3 { advanceLesson(4) }
             cue("dash",hero)
             return
@@ -485,7 +871,7 @@ final class Trail {
             return
         }
         guard attackWait <= 0, dash <= 0 else { return }
-        let near = guards.filter { $0.hp > 0 && visible($0) && ($0.at-hero).length < 10 && clear(hero,$0.at) }
+        let near = guards.filter { $0.hp > 0 && visible($0) && ($0.at-hero).length < range && clear(hero,$0.at) }
         if move == .star {
             let solution = target(aim)
             facing = solution.direction
@@ -503,14 +889,34 @@ final class Trail {
             echo?.direction = facing
             echo?.time = 0.35
         }
+        // Do not infer a preferred range from empty swings, target practice or throwing after the exit opens.
+        if !automatic && near.contains(where:{ g in
+            if g.kind == .target { return false }
+            let v = g.at-hero
+            return move == .slash ? inArc(v,facing) : v.length <= range && (v.x*facing.x+v.y*facing.y) > 0.85*v.length
+        }) {
+            if move == .slash { reading.combatCuts? += 1 }
+            else { reading.combatThrows? += 1 }
+        }
+        let flowing = burst == .flow && duration > 0 && previousMove != nil && previousMove != move && !automatic
+        previousMove = move
+        if !automatic {
+            for g in near where g.wind > 0 && g.exposed && g.isolated && g.wind < g.warningLength-0.12 {
+                let gap = (hero-g.aim).length
+                if gap <= g.radius && (!g.ring || gap >= 1.7) && immunity <= 0 {
+                    g.committed = true
+                    vote(.risk,true,"Attacked inside a live \(g.kind.title) warning.")
+                }
+            }
+        }
         swing = move
         animation = 0.24
         if move == .slash {
-            let struck = near.filter { inArc($0.at-hero,facing) }
+            let struck = near.filter { inArc($0.at-hero,facing) && response($0,.slash,manual:!automatic,launched:elapsed) }
             for index in bamboo.indices.reversed() where inArc(bamboo[index]-hero,facing) && clear(hero,bamboo[index]) { breakReed(index,cut:true) }
             if automatic { reading.assisted = true }
             else {
-                deflect = 0.25
+                deflect = 0.25+rank(.parry)*0.1
                 pressure = min(3,pressure+1)
                 reading.slashes += 1
                 if !struck.isEmpty { reading.contacts += 1 }
@@ -518,22 +924,24 @@ final class Trail {
             if struck.contains(where:{ $0.kind.boss }) { reading.bossBlade = true }
             attackWait = 0.32
             cue("slash",hero)
-            for g in struck { hit(g,gift == 0 ? 3 : 2) }
+            for g in struck { hit(g,(gift == 0 ? 3 : 2)+Int(rank(.sharpening))+(flowing ? 2 : 0)) }
         } else {
-            attackWait = 0.4
+            attackWait = 0.4*(1-0.16*rank(.rapid_throw))
             if aim == nil { reading.taps += 1 } else { reading.aimed += 1 }
-            shots.append(Shot(manual:aim != nil,at:hero,velocity:facing*15,life:0.66,friendly:true))
+            shots.append(Shot(power:(gift == Boost.volley.rawValue ? 2 : 1)+(flowing ? 2 : 0),launched:elapsed,manual:aim != nil,at:hero,velocity:facing*15,life:range/15,friendly:true))
             cue("throw",hero)
         }
+        if burst == .frenzy && duration > 0 { attackWait *= 0.5 }
     }
     func strike(_ g: Guard) {
         if g.kind == .ranged {
-            shots.append(Shot(source:g,at:g.at,velocity:(g.aim-g.at).unit*7,life:1.4,friendly:false))
+            shots.append(Shot(marked:g.isolated ? g.aim : nil,source:g,at:g.at,velocity:(g.aim-g.at).unit*7,life:1.4,friendly:false))
         } else {
             if g.kind == .duelist { g.at = g.aim }
             let d = (hero-g.aim).length
             let inside = d <= g.radius && (!g.ring || d >= 1.7)
-            if g.exposed && immunity <= 0 && dash <= 0 {
+            pressureResult(g,inside:inside)
+            if g.exposed && immunity <= 0 && dash <= 0 && !(inside && ward) {
                 if inside { reading.caught += 1 } else { reading.escapes += 1 }
             }
             if inside { hurt(by:g.kind) }
@@ -541,11 +949,15 @@ final class Trail {
         }
         g.cycle += 1
         g.rest = [1.55,1.05,0.74][pace] * (g.kind.boss && g.hp*2 <= g.maxHP ? 0.64 : 1)
+        if g.secondPhase && g.kind == .duelist && g.cycle%2 == 1 {
+            g.rest = pace == 0 ? 0.68 : 0.32
+        }
         if !g.kind.boss, let alert { g.rest *= alert ? 0.85 : 1.15 }
     }
     func tick(_ dt: Double, assist: Bool) {
         guard !victory, life > 0 else { return }
         elapsed += dt
+        duration = max(0,duration-dt)
         tickEcho(dt)
         immunity -= dt
         deflect -= dt
@@ -561,7 +973,7 @@ final class Trail {
         }
         moving = direction.length > 0
         if dash > 0 {
-            hero = slide(hero,facing*(19*dt))
+            hero = stepHero(hero,facing*(19*dt))
             dash -= dt
         } else {
             if moving && animation <= 0 { facing = direction.unit }
@@ -569,7 +981,12 @@ final class Trail {
                 glide = glide + (direction-glide)*min(1,dt*(moving ? 10 : 5))
                 direction = glide
             }
-            hero = slide(hero,direction*(5.6*dt))
+            let speed = 5.6*(1+0.08*rank(.footwork))*(burst == .haste && duration > 0 ? 1.5 : 1.0)
+            let step = direction*(speed*dt)
+            if following && biome == .bamboo, let i = bamboo.firstIndex(where:{ ($0-hero-step).length < 0.49 }) {
+                breakReed(i,cut:true)
+            }
+            hero = stepHero(hero,step)
             if lesson == 0 && (hero-guards[0].at).length <= 2.15 { advanceLesson(1) }
             if lesson == 1 && guards[0].hp > 0 && (hero-guards[0].at).length > 2.25 { lesson = 0 }
         }
@@ -578,6 +995,7 @@ final class Trail {
             hero = Point(x:max(2,min(8.6,hero.x)),y:max(13,min(16,hero.y)))
         }
         observeFork()
+        if !map.checkpoints.isEmpty { refuge() }
         if cell(hero) != source { route() }
         if let action = followUp, dash <= 0, attackWait <= 0 {
             followUp = nil
@@ -588,15 +1006,23 @@ final class Trail {
             g.flash -= dt
             guard g.kind != .target else { continue }
             if g.wind > 0 {
+                if g.isolated && g.exposed {
+                    let offset = hero-g.aim
+                    if offset.length > g.radius || (g.ring && offset.length < 1.7) { g.leftMark = true }
+                    let away = offset.unit.x*direction.x+offset.unit.y*direction.y
+                    if (g.ring ? -away : away) > 0.35 { g.withdrawal += dt }
+                }
                 g.wind -= dt
                 if g.wind <= 0 { strike(g) }
                 continue
             }
+            if veiled { continue }
             g.rest -= dt
             let d = (hero-g.at).length
             guard d < 10, distance[cell(g.at)] <= 12 else { continue }
             // Commit to warnings. Only reposition during a free movement window.
             g.retreatWait -= dt
+            if g.retreatWait <= 0 { g.chased = false }
             if g.kind == .ranged && pressure > 0 && !following && d < 3.5 && g.rest <= 0.35 && g.retreatWait <= 0 {
                 g.retreat = 0.44
                 g.retreatWait = 3
@@ -616,12 +1042,28 @@ final class Trail {
                     let gap = (hero-g.aim).length
                     g.exposed = gap <= g.radius && (!g.ring || gap >= 1.7) && immunity <= 0
                     g.wind = [0.97,0.73,0.54][pace] + (g.kind.boss ? 0.18 : 0)
+                    if g.secondPhase && g.kind == .guardian {
+                        g.aim = hero
+                        g.exposed = immunity <= 0
+                        g.wind += 0.14
+                    }
+                    if plan == .respite { g.wind += 0.32 }
+                    g.warningLength = g.wind
+                    g.leftMark = false
+                    g.committed = false
+                    g.withdrawal = 0
+                    g.recoveryUntil = -1
+                    g.isolated = g.kind != .ranged && !shots.contains { !$0.friendly }
+                    for other in guards where other !== g && other.wind > 0 {
+                        other.isolated = false
+                        g.isolated = false
+                    }
                     cue("warning",g.aim)
                 }
             } else if g.rest <= 0.4 {
                 let next = parent[cell(g.at)]
                 let goal = clear(g.at,hero) || next < 0 ? hero : center(next)
-                let speed = [1.38,1.85,2.35][pace] + (g.kind == .sword && pressure <= -2 ? 0.55 : 0) + (g.kind.boss ? 0.65 : 0)
+                let speed = [1.38,1.85,2.35][pace] + (g.kind == .sword && (pressure <= -2 || plan == .pursuit) ? 0.55 : 0) + (g.kind.boss ? 0.65 : 0)
                 let old = cell(g.at)
                 g.at = slide(g.at,(goal-g.at).unit*(dt*speed))
                 if g === objective && old != cell(g.at) { route() }
@@ -641,28 +1083,45 @@ final class Trail {
             shots[j].at = shots[j].at + shots[j].velocity*dt
             shots[j].life -= dt
             let s = shots[j]
-            if !open(s.at) || s.life <= 0 { shots.remove(at:j); continue }
+            if !open(s.at) || crosses(s.at-s.velocity*dt,s.at) || s.life <= 0 { shots.remove(at:j); continue }
             if let index = bamboo.firstIndex(where:{ ($0-s.at).length < 0.54 }) {
+                if let mark = s.marked, !s.friendly, (hero-mark).length > 0.7 && (hero-s.at).length < 2.5 {
+                    let behind = hero-bamboo[index]
+                    let v = s.velocity.unit
+                    let along = behind.x*v.x+behind.y*v.y
+                    let initial = mark-bamboo[index]
+                    if along > 0 && (behind-v*along).length < 0.55 && initial.x*v.x+initial.y*v.y < -0.4 {
+                        vote(.fortitude,true,"Moved behind bamboo as an archer fired.")
+                    }
+                }
                 breakReed(index)
                 shots.remove(at:j)
                 continue
             }
             if s.friendly {
                 if let g = guards.first(where:{$0.hp > 0 && ($0.at-s.at).length < 0.78}) {
+                    if !response(g,.star,manual:!s.echo && !s.returned,launched:s.launched) {
+                        shots.remove(at:j)
+                        continue
+                    }
                     if g.kind != .guardian || (g.rest > 0.4 && g.cycle > 0) {
                         if !s.echo && !s.returned {
                             if s.manual { reading.aimedHits += 1 } else { reading.tapHits += 1 }
                             if g.kind.boss { reading.bossStar = true }
                         }
-                        hit(g,s.returned || (!s.echo && gift == Boost.volley.rawValue) ? 2 : 1)
+                        hit(g,s.returned ? 2 : s.power)
                     }
-                    else { cue("parry",g.at) }
+                    else {
+                        if !s.echo && !s.returned { g.ironMiss = true; announce("Shield · Slash or wait for the slam") }
+                        cue("parry",g.at)
+                    }
                     shots.remove(at:j)
                 }
             } else if deflect > 0 && (hero-s.at).length < 1.65 && clear(hero,s.at) {
                 let back = s.source.map { ($0.at-s.at).unit } ?? s.velocity.unit * -1
                 shots[j] = Shot(returned:true,at:s.at,velocity:back*15,life:0.8,friendly:true)
                 reading.deflections = (reading.deflections ?? 0)+1
+                vote(.fortitude,true,"Deflected an incoming star with Slash.")
                 cue("return",s.at)
                 if lesson == 5 { advanceLesson(6) }
             } else if (hero-s.at).length < 0.55 {
@@ -683,5 +1142,169 @@ final class Trail {
             reading.won = true
             cue("shrine",shrine)
         }
+    }
+}
+
+// One checkpoint for progression, the pending chest and the optional journal.
+struct StorySave: Codable {
+    var lit = 0, gift = -1, ink = -1
+    var recording = false
+    var seals = Set<Int>(), flawless = Set<Int>()
+    var ranks = [Int:Int]()
+    var picks = [Int:Bool]()
+    var rows = [Trail.Reading]()
+    var ledger = Trail.Ledger()
+    var plan = Trail.Plan.standard, reason = "", losses = 0
+    var checkpoint: Trail.Checkpoint?
+    var voyages = 0, leg = 0, route = [Int]()
+    var opened = 0, wear = [Int:Int]()
+    static let slots = ["Outfit","Mask","Blade","Star","Trail"]
+    static let pigments = ["Jade","Iris","Dawn"]
+    static func name(_ index: Int) -> String { pigments[index/5]+" "+slots[index%5] }
+    var chapters: Int { lit/3 }
+    var perfectBosses: Int { flawless.filter { $0%3 == 2 }.count }
+    var credits: Int { min(15,chapters+perfectBosses+voyages/3) }
+    var pending: Int { credits-opened }
+    var nextCache: String {
+        if opened < chapters { return "Wanderer" }
+        if opened < chapters+perfectBosses { return "Shrine" }
+        return "Spirit"
+    }
+    mutating func open() -> Int? {
+        guard pending > 0, (0..<15).contains(opened) else { return nil }
+        let item = opened
+        opened += 1
+        return item
+    }
+    mutating func toggle(_ item: Int) {
+        guard (0..<opened).contains(item) else { return }
+        let slot = item%5
+        wear[slot] = wear[slot] == item ? nil : item
+        if slot == 4 { ink = -1 }
+    }
+    mutating func beginRoute() {
+        guard lit >= 3, route.isEmpty else { return }
+        // Freeze a seeded set of distinct, already lit maps until all three are complete.
+        var pool = Array(0..<lit)
+        var seed = UInt64(voyages+1)
+        for _ in 0..<3 {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            route.append(pool.remove(at:Int((seed >> 32)%UInt64(pool.count))))
+        }
+        leg = 0
+    }
+    var routePlan: Trail.Plan { [.iron,.silk,.patience,.pursuit,.duel][(voyages+leg)%5] }
+    var routeGift: Trail.Boost { [.smoke_veil,.haste,.flow,.frenzy][(voyages+leg)%4] }
+    mutating func finishLeg(_ level: Int) {
+        guard route.indices.contains(leg), route[leg] == level else { return }
+        leg += 1
+        if leg == 3 {
+            leg = 0
+            voyages += 1
+            route = []
+        }
+    }
+    mutating func claim(_ item: Trail.Boost) -> Bool {
+        guard (1..<18).contains(lit), gift == -1, Trail.Boost.pair(for:lit).contains(item) else { return false }
+        gift = item.rawValue
+        if item.technique { ranks[gift] = min(2,(ranks[gift] ?? 0)+1) }
+        if recording {
+            picks[lit] = item.aggressive
+            ledger.claim(item,for:lit)
+        }
+        return true
+    }
+    mutating func record(_ row: Trail.Reading, mastered: Bool) {
+        guard (0..<18).contains(row.stage), row.rules == 5 else { return }
+        let expedition = row.expedition == true
+        let advancing = !expedition && row.stage == lit
+        let title = (expedition ? "Expedition" : advancing ? "Story" : "Replay") + (row.won ? " · Clear" : " · Defeat")
+        if recording {
+            rows = Array((rows+[row]).suffix(60))
+            let pace = ["Gentle","Balanced","Demanding"][row.pace]
+            var note = pace + (row.assisted ? " · Assisted combat excluded." : " · Manual")
+            if let item = row.boost.flatMap(Trail.Boost.init(rawValue:)) {
+                note += " · "+item.title+(item.burst && row.burstUsed == true ? " activated" : "")
+            }
+            if row.resumed == true { note += " · From refuge" }
+            if let end = row.endedBy { note += " · "+end.title }
+            if let active = row.plan, active != .standard { note += " · "+active.hint }
+            ledger.apply(row.stage,title:title,votes:row.evidence ?? [],note:note)
+        }
+        if row.won {
+            if row.damage == 0 && row.resumed != true { flawless.insert(row.stage) }
+            if mastered && seals.insert(row.stage/3).inserted {
+                ink = row.stage/3
+                wear[4] = nil
+            }
+            if expedition { finishLeg(row.stage) }
+            if advancing {
+                checkpoint = nil
+                lit += 1
+                gift = -1
+                losses = 0
+                (plan,reason) = Trail.Plan.choose(row,ledger:recording ? ledger : Trail.Ledger())
+                if !recording { reason = "" }
+                if lit == 18 { ranks = [:]; plan = .standard; reason = "" }
+            }
+        } else if advancing {
+            losses = min(2,losses+1)
+            if losses == 2 {
+                plan = .respite
+                reason = "Regroup after two defeats."
+            }
+        }
+    }
+    mutating func erase() {
+        rows = []
+        picks = [:]
+        ledger = Trail.Ledger()
+        plan = .standard
+        reason = ""
+        losses = 0
+    }
+    static let key = "story.checkpoint5"
+    static let backup = "story.previous5"
+    static let legacy = ["story.journal1","story.picks","story.record","story.ink","story.seals","trail1.lit","trail1.gift"]
+    func write(_ defaults: UserDefaults, purge: Bool = false) {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        if !purge, let old = defaults.data(forKey:Self.key), Self.decode(old) != nil {
+            defaults.set(old,forKey:Self.backup)
+        } else { defaults.set(data,forKey:Self.backup) }
+        defaults.set(data,forKey:Self.key)
+        for key in Self.legacy { defaults.removeObject(forKey:key) }
+    }
+    static func decode(_ data: Data) -> StorySave? {
+        guard let s = try? JSONDecoder().decode(Self.self,from:data),
+              (0...18).contains(s.lit), s.gift == -1 || Trail.Boost(rawValue:s.gift) != nil,
+              s.ink == -1 || s.seals.contains(s.ink), s.seals.allSatisfy({ (0..<6).contains($0) }),
+              s.flawless.allSatisfy({ (0..<18).contains($0) }), (0...1_000_000).contains(s.voyages),
+              (0...s.credits).contains(s.opened), s.wear.allSatisfy({ (0..<s.opened).contains($1) && $0 == $1%5 }),
+              s.route.isEmpty ? s.leg == 0 : s.route.count == 3 && s.route.indices.contains(s.leg) && s.route.allSatisfy({ (0..<s.lit).contains($0) }),
+              s.ranks.allSatisfy({ Trail.Boost(rawValue:$0)?.technique == true && (1...2).contains($1) }),
+              s.ledger.combat.values.allSatisfy({ $0.values.allSatisfy { (0...100).contains($0.plus) && (0...100).contains($0.minus) } }),
+              s.rows.allSatisfy({ (0..<18).contains($0.stage) && (0...2).contains($0.pace) }),
+              s.rows.count <= 60, s.ledger.history.count <= 60 else { return nil }
+        return s
+    }
+    static func load(_ defaults: UserDefaults) -> StorySave {
+        for key in [key,backup] {
+            if let data = defaults.data(forKey:key), let save = decode(data) { return save }
+        }
+        var s = StorySave()
+        s.recording = defaults.bool(forKey:"story.record")
+        s.lit = min(18,max(0,defaults.integer(forKey:"trail1.lit")))
+        let id = defaults.integer(forKey:"trail1.gift")
+        if (1...5).contains(id) && (1..<18).contains(s.lit) { s.gift = id-1 }
+        s.seals = Set((defaults.array(forKey:"story.seals") as? [Int] ?? []).filter { (0..<6).contains($0) })
+        let ink = defaults.integer(forKey:"story.ink")
+        if (1...6).contains(ink), s.seals.contains(ink-1) { s.ink = ink-1 }
+        if let data = defaults.data(forKey:"story.journal1"), let rows = try? JSONDecoder().decode([Trail.Reading].self,from:data) {
+            s.rows = Array(rows.filter { (0..<18).contains($0.stage) && (0...2).contains($0.pace) }.suffix(60))
+        }
+        if let data = defaults.data(forKey:"story.picks"), let old = try? JSONDecoder().decode([Int:Bool].self,from:data) {
+            s.picks = old.filter { (1..<18).contains($0.key) }
+        }
+        return s
     }
 }

@@ -153,6 +153,34 @@ final class TrailAudio {
 }
 
 final class InkScene: SKScene {
+    let dyes: [Int:UIColor]
+    private var gates = [SKSpriteNode]()
+    private var wardLabels = [Int:SKLabelNode]()
+    // Tint the red mask and dark fabric independently on the original animation frames.
+    // This work happens once in the texture cache, never on the render loop.
+    private func costume(_ image: UIImage) -> UIImage {
+        guard dyes[0] != nil || dyes[1] != nil, let cg = image.cgImage else { return image }
+        let w = cg.width, h = cg.height
+        guard let ctx = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,
+            space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
+              let bytes = ctx.data?.assumingMemoryBound(to:UInt8.self) else { return image }
+        ctx.draw(cg,in:CGRect(x:0,y:0,width:w,height:h))
+        for slot in 0...1 {
+            guard let dye = dyes[slot] else { continue }
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            dye.getRed(&r,green:&g,blue:&b,alpha:&a)
+            for i in stride(from:0,to:w*h*4,by:4) where bytes[i+3] > 128 {
+                let red = Int(bytes[i]), green = Int(bytes[i+1]), blue = Int(bytes[i+2])
+                if slot == 1 ? (red > green*2 && red > blue*2 && red > 65) : (max(red,green,blue) < 50 && red > 2) {
+                    let light = min(CGFloat(bytes[i+3]),slot == 1 ? CGFloat(red) : CGFloat(red*3+24))
+                    bytes[i] = UInt8(clamping:Int(r*light))
+                    bytes[i+1] = UInt8(clamping:Int(g*light))
+                    bytes[i+2] = UInt8(clamping:Int(b*light))
+                }
+            }
+        }
+        return ctx.makeImage().map { UIImage(cgImage:$0) } ?? image
+    }
     let room: Trail
     let sound = TrailAudio()
     let player = SKSpriteNode()
@@ -189,7 +217,7 @@ final class InkScene: SKScene {
                 renderer.cgContext.clip(to:CGRect(x:4,y:4,width:cg.width-4,height:cg.height-4))
                 raw.draw(at:.zero)
             }
-            t = SKTexture(image:clean)
+            t = SKTexture(image:name.contains("ninja_shuriken") ? clean : costume(clean))
         } else { t = SKTexture(image:raw) }
         cache[name] = t
         return t
@@ -199,7 +227,9 @@ final class InkScene: SKScene {
         ground.addChild(node)
     }
 
-    init(room: Trail) {
+    init(room: Trail,dyes: [Int:UIColor] = [:]) {
+        self.dyes = dyes
+        trailColor = dyes[4]
         self.room = room
         super.init(size:CGSize(width:920,height:440))
         scaleMode = .resizeFill
@@ -222,6 +252,22 @@ final class InkScene: SKScene {
         let shrine = SKSpriteNode(texture:texture("living-ink/lantern-ready"),size:CGSize(width:47,height:55))
         shrine.position = pos(room.shrine)
         add(shrine,2)
+        for gate in room.map.gates {
+            let rail = SKSpriteNode(color:.systemRed,size:CGSize(width:gate.w*scale,height:gate.h*scale))
+            rail.position = pos(Point(x:gate.x+gate.w/2,y:gate.y+gate.h/2))
+            let seal = SKSpriteNode(texture:texture("living-ink/shrine-seal"),size:CGSize(width:35,height:35))
+            seal.zPosition = 0.1
+            rail.addChild(seal)
+            gates.append(rail)
+            add(rail,2.8)
+        }
+        for site in room.map.checkpoints {
+            let marker = SKSpriteNode(texture:texture("living-ink/lantern-ready"),size:CGSize(width:46,height:54))
+            marker.position = pos(site.point)
+            marker.color = .cyan
+            marker.colorBlendFactor = 0.88
+            add(marker,2)
+        }
         for g in room.guards {
             let role = g.kind == .target ? "sword" : g.kind.rawValue
             let file = g.kind == .target ? "environments/training/env_training_straw_dummy_01" :
@@ -233,6 +279,20 @@ final class InkScene: SKScene {
             let bar = SKSpriteNode(color:.init(red:1,green:0.48,blue:0.32,alpha:1),size:CGSize(width:44,height:5))
             bar.anchorPoint = CGPoint(x:0,y:0.5)
             bars.append(bar)
+            if let blocked = g.blocked {
+                let label = SKLabelNode(fontNamed:"AvenirNext-Bold")
+                label.text = blocked == .star ? "WARD · SLASH" : "WARD · THROW"
+                label.fontSize = 14
+                label.fontColor = .white
+                let plate = SKShapeNode(rectOf:CGSize(width:128,height:23),cornerRadius:10)
+                plate.fillColor = UIColor.black.withAlphaComponent(0.85)
+                plate.strokeColor = .systemMint
+                plate.position.y = 5
+                plate.zPosition = -0.1
+                label.addChild(plate)
+                wardLabels[actors.count] = label
+                add(label,7)
+            }
             actors.append(node)
             let warning = SKShapeNode()
             warning.fillColor = UIColor.red.withAlphaComponent(0.32)
@@ -355,6 +415,15 @@ final class InkScene: SKScene {
     }
     private func effect(_ key: String,_ p: Point) {
         if key == "shrine" { return }
+        if key == "smoke" || key == "cleaveWard" {
+            sound.play(key == "smoke" ? "dash" : "break_seal")
+            let veil = SKSpriteNode(texture:texture("living-ink/dash-smoke"),size:CGSize(width:126,height:126))
+            veil.position = pos(p)
+            add(veil,5)
+            if !calm { veil.run(.scale(to:1.6,duration:0.4)) }
+            veil.run(.sequence([.fadeOut(withDuration:0.55),.removeFromParent()]))
+            return
+        }
         if key == "return" || key == "cleave" {
             let reflected = key == "return"
             sound.play(reflected ? "parry" : "break_seal")
@@ -391,6 +460,7 @@ final class InkScene: SKScene {
         guard ["hit","hurt","impact","dash","slash","parry"].contains(key) else { return }
         let symbol = key == "dash" ? "dash-smoke" : (key == "slash" ? "control-slash" : "sword-impact")
         let sprite = SKSpriteNode(texture:texture("living-ink/"+symbol),size:CGSize(width:62,height:62))
+        if key == "slash", let dye = dyes[2] { sprite.color = dye; sprite.colorBlendFactor = 0.8 }
         sprite.position = pos(key == "slash" ? p+room.facing*1.2 : p)
         add(sprite,8)
         if !calm { sprite.run(.scale(to:1.6,duration:0.2)) }
@@ -407,6 +477,10 @@ final class InkScene: SKScene {
         if let echo = room.echo {
             shade.position = pos(echo.origin)
             shade.alpha = min(1,echo.time*4)
+        }
+        for (i,node) in gates.enumerated() {
+            let key = room.map.gates[i].key
+            node.isHidden = !room.closed.contains { $0.key == key }
         }
         for (i,node) in bambooNodes.enumerated() {
             node.isHidden = i >= room.bamboo.count
@@ -434,14 +508,14 @@ final class InkScene: SKScene {
                 path.addEllipse(in:CGRect(x:end.x-15,y:end.y-15,width:30,height:30))
             } else if room.swordHeld {
                 let angle = atan2(-aim.y,aim.x)
-                path.addArc(center:target,radius:90,startAngle:angle-1.22,endAngle:angle+1.22,clockwise:false)
+                path.addArc(center:target,radius:room.reach*scale,startAngle:angle-1.22,endAngle:angle+1.22,clockwise:false)
             } else {
                 var end = room.hero, velocity = aim*15
                 let lock = solution?.lock
-                for step in 1...39 {
-                    velocity = velocity + room.wind*(1.0/60)
+                for step in 1...Int(room.range*4) {
+                    velocity = velocity + room.gust(room.elapsed+Double(step)/60)*(1.0/60)
                     let next = end + velocity*(1.0/60)
-                    if !room.open(next) { break }
+                    if !room.clear(end,next) { break }
                     end = next
                     if let lock, (lock-end).length < 0.85 { break }
                     if room.bamboo.contains(where:{ ($0-end).length < 0.54 }) { break }
@@ -470,7 +544,7 @@ final class InkScene: SKScene {
             history.removeAll(keepingCapacity:true)
             ribbon.run(.fadeOut(withDuration:0.14))
         }
-        player.alpha = room.immunity > 0 ? 0.68 : 1
+        player.alpha = room.veiled ? 0.57 : room.immunity > 0 ? 0.68 : 1
         let f = preview ?? room.facing
         let side = abs(f.x) > abs(f.y) ? (f.x < 0 ? "west" : "east") : (f.y < 0 ? "north" : "south")
         let state = room.dash > 0 ? "dash" : room.animation > 0 ? (room.swing == .slash ? "slash" : "throw") : room.moving ? "run" : "idle"
@@ -495,6 +569,16 @@ final class InkScene: SKScene {
             let a = actors[i], w = warnings[i], b = bars[i]
             a.isHidden = g.hp <= 0 || !room.visible(g)
             w.isHidden = g.wind <= 0
+            a.alpha = room.opacity(g)
+            if let label = wardLabels[i] {
+                label.isHidden = a.isHidden || g.blocked == nil
+                let halfWidth = size.width*eye.xScale*0.5
+                let point = pos(g.at)
+                if abs(point.x-eye.position.x) > halfWidth || abs(point.y-eye.position.y) > 215 { label.isHidden = true }
+                let inset = max(0,halfWidth-122)
+                label.position.x = min(eye.position.x+inset,max(eye.position.x-inset,point.x))
+                label.position.y = point.y-eye.position.y > 54 ? point.y-51 : point.y+48
+            }
             b.isHidden = a.isHidden
             guard !a.isHidden else { continue }
             if !g.kind.boss && g.kind != .target {
@@ -532,7 +616,7 @@ final class InkScene: SKScene {
                 let shot = room.shots[i]
                 s.position = pos(shot.at)
                 s.zRotation = t*9
-                s.color = shot.returned || shot.echo ? .systemMint : shot.friendly ? .white : .orange
+                s.color = shot.returned || shot.echo ? .systemMint : shot.friendly ? (dyes[3] ?? .white) : .orange
                 s.colorBlendFactor = 0.87
             }
         }
