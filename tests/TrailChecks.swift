@@ -55,6 +55,37 @@ import Foundation
         let empty = duel()
         for _ in 1...3 { empty.act(.star,aim:east * -1); advance(empty,28) }
         precondition(empty.reading.combatThrows == 0 && empty.reading.aimed == 3)
+        let early = duel()
+        let source = early.guards[0]
+        source.at = early.hero+east*4
+        for i in 1...2 {
+            early.immunity = 0
+            early.act(.slash)
+            advance(early,24)
+            early.shots = [Trail.Shot(marked:early.hero,source:source,at:early.hero,velocity:east * -7,life:1,friendly:false)]
+            advance(early,1)
+            precondition((early.result.opportunities?["parry"] == -1) == (i == 2))
+        }
+        early.immunity = 0
+        early.shots = [Trail.Shot(marked:early.hero,source:source,at:early.hero+east,velocity:east * -7,life:1,friendly:false)]
+        early.act(.slash)
+        advance(early,1)
+        precondition(early.result.opportunities?["parry"] == 1)
+        let reentry = duel()
+        let guardNode = reentry.guards[0]
+        guardNode.at = reentry.hero+east
+        for _ in 0..<2 {
+            reentry.immunity = 0
+            guardNode.rest = 0
+            advance(reentry,5)
+            reentry.movement = east * -1
+            advance(reentry,9)
+            reentry.movement = east
+            advance(reentry,9)
+            reentry.movement = .zero
+            advance(reentry,25)
+        }
+        precondition(reentry.result.opportunities?["cover"] == -1)
         let shelter = duel()
         shelter.bamboo = [shelter.hero+east]
         shelter.shots = [Trail.Shot(marked:shelter.hero+east*2,at:shelter.hero+east*1.5,velocity:east * -7,life:1,friendly:false)]
@@ -69,9 +100,9 @@ import Foundation
         r.reading.assisted = true
         precondition(r.result.evidence!.isEmpty)
         let spam = duel(.silk)
-        for _ in 1...4 { spam.act(.slash); advance(spam,22) }
+        for _ in 1...4 { spam.guards[0].at = spam.hero+east; spam.act(.slash); advance(spam,22) }
         precondition(spam.guards[0].mistakes == 1 && spam.result.evidence!.isEmpty)
-        for _ in 1...2 { advance(spam,60); spam.act(.slash) }
+        for _ in 1...2 { advance(spam,60); spam.guards[0].at = spam.hero+east; spam.act(.slash) }
         precondition(spam.result.evidence!.contains { $0.trait == .adaptability && !$0.positive })
         let reckless = duel()
         let attacker = reckless.guards[0]
@@ -135,15 +166,17 @@ import Foundation
         defaults.set(try JSONEncoder().encode([legacy]),forKey:"story.journal1")
         var saved = StorySave.load(defaults)
         precondition(saved.lit == 1 && saved.rows.count == 1 && saved.recording && saved.ledger.history.isEmpty)
+        precondition(saved.crack() && saved.crack() && !saved.crack())
         precondition(saved.claim(.blessing) && !saved.claim(.blade))
         var won = Trail.Reading()
         won.stage = 1
-        won.rules = 5
+        won.rules = 6
         won.won = true
         won.damage = 0
         won.aimed = 3
         saved.record(won,mastered:false)
         precondition(saved.plan == .iron && saved.lit == 2 && saved.gift == -1)
+        precondition(saved.crack() && saved.crack() && !saved.crack())
         precondition(saved.claim(.smoke_veil))
         saved.write(defaults)
         var fail = won
@@ -163,6 +196,7 @@ import Foundation
         saved.record(won,mastered:true)
         saved.record(won,mastered:true)
         precondition(saved.plan == .silk && saved.credits == 2 && saved.seals == [0])
+        precondition(saved.crack() && saved.crack() && !saved.crack())
         precondition(saved.claim(.footwork) && !saved.claim(.footwork))
         precondition(saved.ranks[Trail.Boost.footwork.rawValue] == 1)
         for _ in 0..<3 {
@@ -215,13 +249,15 @@ import Foundation
             }
         }
         var trial = StorySave()
+        trial.recording = false
         var fresh = Trail.Reading()
-        fresh.rules = 5
+        fresh.rules = 6
         fresh.won = true
         fresh.taps = 4
         fresh.evidence = [hit]
         trial.record(fresh,mastered:false)
         precondition(trial.plan == .iron && trial.reason.isEmpty && trial.rows.isEmpty && trial.ledger.history.isEmpty)
+        precondition(trial.crack() && trial.crack() && !trial.crack())
         precondition(trial.claim(.blade) && trial.picks.isEmpty)
         let techniques = Trail.Boost.allCases.filter(\.technique)
         let ranks = Dictionary(uniqueKeysWithValues:techniques.map { ($0.rawValue,2) })
@@ -248,10 +284,93 @@ import Foundation
         }
         print("Passed native profile, adaptation, protection, rewards, migration and checkpoint checks")
     }
+    static func nightfall(_ levels: [TrailMap]) throws {
+        for fighter in Trail.Fighter.allCases {
+            for (i,map) in levels.enumerated() {
+                let room = Trail(map,stage:i,pace:0,gift:-1,plan:i%2 == 0 ? .iron : .silk,dusk:true,fighter:fighter)
+                precondition(room.hero.x == map.exit[0]+map.exit[2]/2 && room.open(room.shrine) && room.closed.isEmpty)
+                precondition(room.biome.rawValue != i/3 && room.remaining == room.guards.count)
+                precondition(room.guards.contains { $0.kind == .ranged })
+                room.following = true
+                for _ in 0..<7200 {
+                    room.tick(1/60,assist:true)
+                    if room.victory || room.life == 0 { break }
+                }
+                precondition(room.victory && !room.mastered,"Nightfall \(i) · \(fighter) hp \(room.life) left \(room.remaining)")
+            }
+        }
+        var save = StorySave()
+        precondition(save.recording && save.skills.isEmpty && !save.hasKite && !save.learn(.edge))
+        var row = Trail.Reading()
+        row.won = true
+        row.rules = 6
+        row.combatCuts = 0
+        row.combatThrows = 4
+        save.record(row,mastered:false)
+        precondition(save.trainingPoints == 1 && save.plan == .iron)
+        precondition(save.rows[0].attemptID != nil)
+        let mirrors = Trail(levels[1],stage:1,pace:1,gift:-1,plan:save.plan)
+        precondition(mirrors.guards.filter(\.reflects).count >= 2)
+        let runners = Trail(levels[1],stage:1,pace:1,gift:-1,plan:.silk)
+        precondition(runners.guards.filter(\.runner).count >= 2)
+        for i in 1..<18 {
+            precondition(!save.claim(.blade))
+            precondition(save.crack())
+            let resumed = try JSONDecoder().decode(StorySave.self,from:JSONEncoder().encode(save))
+            precondition(resumed.reveal == 1 && resumed.recruitAt == save.recruitAt)
+            precondition(save.crack() && !save.crack())
+            let after = save.trainingPoints
+            precondition(save.claim(Trail.Boost.pair(for:i)[0]) && save.trainingPoints == after)
+            if i >= 3 { precondition(save.hasKite) }
+            row.stage = i
+            save.record(row,mastered:false)
+        }
+        precondition(save.lit == 18 && save.nextLevel == 0 && save.trainingPoints == 23)
+        row.dusk = true
+        for i in 0..<18 {
+            row.stage = i
+            save.record(row,mastered:false)
+            save.record(row,mastered:false)
+        }
+        precondition(save.storyComplete && save.trainingPoints == 41 && save.ledger.history.count <= 60)
+        for skill in Trail.Skill.allCases {
+            precondition(save.learn(skill) && save.learn(skill) && !save.learn(skill))
+        }
+        precondition(save.trainingPoints == 5 && save.ledger.training?[35]?.count == 6)
+        let shared = try JSONSerialization.jsonObject(with:save.report()) as! [String:Any]
+        precondition(Set(shared.keys) == ["format","consent","report","rows","history","decisions","training"])
+        let swift = Trail(levels[0],stage:0,pace:1,gift:-1)
+        swift.held = .slash
+        swift.aiming = Point(x:1,y:0)
+        for _ in 0..<45 { swift.tick(1/60,assist:false) }
+        precondition(swift.sprinting && swift.hero.x > 3.5 && swift.reading.sprinted == true)
+        swift.act(.dash,aim:swift.aiming)
+        swift.clearAim()
+        precondition(!swift.sprinting && swift.dash > 0)
+        let mirror = Trail(levels[1],stage:1,pace:1,gift:-1,plan:.iron)
+        mirror.bamboo = []
+        mirror.guards = [mirror.guards.first!]
+        mirror.guards[0].at = mirror.hero+Point(x:4,y:0)
+        mirror.guards[0].rest = 5
+        mirror.act(.star)
+        for _ in 0..<16 { mirror.tick(1/60,assist:false) }
+        precondition(mirror.shots.contains { !$0.friendly } && mirror.reading.countered == 1)
+        mirror.act(.slash)
+        for _ in 0..<25 { mirror.tick(1/60,assist:false) }
+        precondition(mirror.reading.deflections == 1 && mirror.life == mirror.maxLife)
+        // Exercise the same JSON that a consenting player can inspect in Profile.
+        if let output = ProcessInfo.processInfo.environment["SHROUD_SYNTHETIC_STORY"] {
+            var demo = StorySave()
+            demo.record(mirror.result,mastered:false,session:UUID())
+            try demo.report().write(to:URL(fileURLWithPath:output),options:.atomic)
+        }
+        print("Nightfall cleared with both fighters. Sprint, return parry, career, chest and export checks passed.")
+    }
     static func main() throws {
         let levels = try TrailMap.load(URL(fileURLWithPath:"data/levels"))
         precondition(levels.count == 18)
         try storyProgress(levels)
+        try nightfall(levels)
         for (i,map) in levels.enumerated() {
             let room = Trail(map,stage:i,pace:0,gift:-1)
             precondition(room.open(room.hero) && room.open(room.shrine))
@@ -468,7 +587,7 @@ import Foundation
         precondition(buffered.reading.aimed == 1 && buffered.reading.slashes == 0)
         precondition(buffered.echo?.direction == west && buffered.followUp == nil)
         let old = try JSONDecoder().decode(Trail.Reading.self,from:JSONEncoder().encode(Trail.Reading()))
-        precondition(old.rules == nil && buffered.reading.rules == 5)
+        precondition(old.rules == nil && buffered.reading.rules == 6)
         let manual = Trail(levels[0],stage:0,pace:0,gift:-1)
         manual.act(.star,aim:Point(x:0,y:-3))
         precondition(manual.shots[0].velocity == Point(x:0,y:-15))

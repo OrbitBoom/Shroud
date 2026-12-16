@@ -4,7 +4,7 @@ final class MobileJourneyTests: XCTestCase {
     func testAimedPads() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-story-test"]
+        app.launchArguments = ["-story-test","-story.intro","YES"]
         app.launch()
         func tap(_ label: String) {
             let control = app.buttons[label]
@@ -17,7 +17,6 @@ final class MobileJourneyTests: XCTestCase {
             let center = control.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5))
             center.press(forDuration:0.3,thenDragTo:center.withOffset(CGVector(dx:dx,dy:dy)),withVelocity:.fast,thenHoldForDuration:1.6)
         }
-        tap("Skip practice")
         tap("Start journey")
         drag("Throw",dx:44,dy:12)
         let second = app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Drag Throw to aim'")).firstMatch
@@ -41,6 +40,7 @@ final class MobileJourneyTests: XCTestCase {
             XCTAssertTrue(hint.waitForExistence(timeout:12), text)
         }
         waitForHint("Drag the pad")
+        XCTAssertFalse(app.buttons["Skip practice"].exists)
         let pad = app.descendants(matching:.any)["Movement pad"].firstMatch
         XCTAssertTrue(pad.waitForExistence(timeout:5))
         let center = pad.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5))
@@ -85,7 +85,7 @@ final class MobileJourneyTests: XCTestCase {
         }
         tap("Relics · 1")
         tap("Open Wanderer cache")
-        tap("Jade Outfit")
+        tap("Crimson Outfit")
         capture("Dye")
         tap("Start expedition")
         tap("Smoke Veil")
@@ -95,14 +95,52 @@ final class MobileJourneyTests: XCTestCase {
         tap("Pause")
         tap("Home")
         tap("Continue journey")
+        tap("Break the seal")
+        tap("Reveal the scrolls")
         XCTAssertTrue(app.buttons["Reed Step"].waitForExistence(timeout:8))
         capture("Journey techniques")
+    }
+
+    func testNightfallAndDojo() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-story-test","-trail1.lit","18","-trail1.mute","YES"]
+        app.launch()
+        func tap(_ name: String) {
+            let button = app.buttons[name].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout:18),name)
+            button.tap()
+        }
+        func capture(_ name: String) {
+            Thread.sleep(forTimeInterval:0.4)
+            let shot = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        tap("Dojo")
+        tap("Kite")
+        tap("Learn · 5")
+        tap("Spend 5 embers")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Ember Core' AND label CONTAINS '1 / 2'")).firstMatch.waitForExistence(timeout:7))
+        capture("Dojo")
+        tap("Home")
+        tap("Your path")
+        capture("Night path")
+        tap("Home")
+        tap("Play Nightfall")
+        XCTAssertTrue(app.buttons["Map"].waitForExistence(timeout:15))
+        capture("Night combat")
+        tap("Pause")
+        tap("Home")
+        tap("Dojo")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Ember Core' AND label CONTAINS '1 / 2'")).firstMatch.waitForExistence(timeout:7))
     }
 
     func testNativeStory() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-story-test", "-trail1.assist", "YES", "-trail1.meter", "YES", "-trail1.pace", "0"]
+        app.launchArguments = ["-story-test", "-story.intro","YES", "-trail1.assist", "YES", "-trail1.meter", "YES", "-trail1.pace", "0"]
         app.launch()
         func tap(_ name: String) {
             let button = app.buttons[name].firstMatch
@@ -116,13 +154,11 @@ final class MobileJourneyTests: XCTestCase {
             image.lifetime = .keepAlways
             add(image)
         }
-        tap("Skip practice")
         capture("Home")
         tap("Profile")
         tap("Guardian seals")
         capture("Guardian seals")
         tap("Play style")
-        tap("Track my play style on this device")
         let enabled = app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Private to this phone'")).firstMatch
         XCTAssertTrue(enabled.waitForExistence(timeout:8))
         tap("Home")
@@ -150,10 +186,14 @@ final class MobileJourneyTests: XCTestCase {
         capture("Movement")
         XCTAssertTrue(app.staticTexts["Shrine lit"].waitForExistence(timeout:35))
         capture("Reward")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Fortitude'")).firstMatch.exists)
         tap("Open chest")
         capture("Chest")
+        tap("Break the seal")
         tap("Later")
         tap("Continue journey")
+        tap("Reveal the scrolls")
+        capture("Scrolls")
         tap("Lantern’s Blessing")
         capture("Unlocked")
         XCTAssertFalse(app.buttons["Open chest"].exists)
@@ -179,6 +219,14 @@ final class MobileJourneyTests: XCTestCase {
         app.swipeUp()
         capture("Assisted journal")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Aimed hits' AND label CONTAINS '0 / 1'")).firstMatch.exists)
+        let share = app.buttons["Review and share play data"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout:6))
+        if !share.isHittable { app.swipeDown() }
+        share.tap()
+        XCTAssertTrue(app.switches["I am 18 or older"].firstMatch.waitForExistence(timeout:10))
+        XCTAssertFalse(app.buttons["Choose where to share"].firstMatch.isEnabled)
+        capture("Privacy")
+        tap("Back")
         tap("Home")
         tap("Continue journey")
         tap("Pause")

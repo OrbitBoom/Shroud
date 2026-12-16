@@ -10,7 +10,7 @@ enum InkArt {
 
     // Compose only once per stage. Stone edges coincide with the navigation grid.
     static func terrain(_ room: Trail) -> SKTexture {
-        let chapter = room.stage/3
+        let chapter = room.biome.rawValue
         let tile = image("environments/"+["training/env_training_floor_earth_01","rooftops/env_roof_tile_01",
             "misty/env_marsh_floor_damp_01","autumn/env_autumn_floor_earth_01",
             "snow/env_snow_floor_packed_01","temple/env_temple_floor_stone_01"][chapter]+".png")
@@ -261,7 +261,7 @@ final class InkScene: SKScene {
             gates.append(rail)
             add(rail,2.8)
         }
-        for site in room.map.checkpoints {
+        for site in room.map.checkpoints where !room.dusk {
             let marker = SKSpriteNode(texture:texture("living-ink/lantern-ready"),size:CGSize(width:46,height:54))
             marker.position = pos(site.point)
             marker.color = .cyan
@@ -279,9 +279,9 @@ final class InkScene: SKScene {
             let bar = SKSpriteNode(color:.init(red:1,green:0.48,blue:0.32,alpha:1),size:CGSize(width:44,height:5))
             bar.anchorPoint = CGPoint(x:0,y:0.5)
             bars.append(bar)
-            if let blocked = g.blocked {
+            if g.runner || g.reflects {
                 let label = SKLabelNode(fontNamed:"AvenirNext-Bold")
-                label.text = blocked == .star ? "WARD · SLASH" : "WARD · THROW"
+                label.text = g.reflects ? "MIRROR" : "RUNNER"
                 label.fontSize = 14
                 label.fontColor = .white
                 let plate = SKShapeNode(rectOf:CGSize(width:128,height:23),cornerRadius:10)
@@ -424,10 +424,36 @@ final class InkScene: SKScene {
             veil.run(.sequence([.fadeOut(withDuration:0.55),.removeFromParent()]))
             return
         }
+        if key == "slash" && room.fighter == .kite {
+            let lash = SKShapeNode()
+            let origin = pos(p)
+            let v = room.facing
+            let tip = pos(p+v*room.reach)
+            let path = CGMutablePath()
+            path.move(to:origin)
+            path.addQuadCurve(to:tip,control:pos(p+v*(room.reach*0.6)+Point(x:v.y,y:-v.x)*1.1))
+            lash.path = path
+            lash.lineWidth = 4
+            lash.lineCap = .round
+            lash.strokeColor = dyes[2] ?? .systemMint
+            lash.glowWidth = 2
+            add(lash,6)
+            lash.run(.sequence([.fadeOut(withDuration:0.18),.removeFromParent()]))
+        }
         if key == "return" || key == "cleave" {
             let reflected = key == "return"
             sound.play(reflected ? "parry" : "break_seal")
-            if buzz && reflected { pulse.impactOccurred() }
+            if buzz && reflected { pulse.impactOccurred(intensity:1) }
+            if reflected && !calm {
+                for i in 0..<7 {
+                    let spark = SKSpriteNode(color:i%2 == 0 ? .white : .systemMint,size:CGSize(width:13,height:3))
+                    spark.zRotation = Double(i)*2*Double.pi/7
+                    spark.position = pos(p)
+                    add(spark,8)
+                    let flight = SKAction.moveBy(x:cos(spark.zRotation)*48,y:sin(spark.zRotation)*48,duration:0.17)
+                    spark.run(.sequence([.group([flight,.fadeOut(withDuration:0.18)]),.removeFromParent()]))
+                }
+            }
             let pulseRing = SKShapeNode(circleOfRadius:reflected ? 28 : 128)
             pulseRing.strokeColor = reflected ? .systemCyan : .systemGreen
             pulseRing.lineWidth = 3
@@ -532,14 +558,14 @@ final class InkScene: SKScene {
             sight.path = path
             sightEdge.path = path
         }
-        if room.dash > 0 && !calm {
+        if (room.dash > 0 || room.sprinting) && !calm {
             history.append(target)
             if history.count > 9 { history.removeFirst() }
             let path = CGMutablePath()
             path.addLines(between:history)
             ribbon.strokeColor = trailColor ?? .systemMint
             ribbon.path = path
-            ribbon.alpha = 0.58
+            ribbon.alpha = room.dash > 0 ? 0.58 : 0.24
         } else if !history.isEmpty {
             history.removeAll(keepingCapacity:true)
             ribbon.run(.fadeOut(withDuration:0.14))
@@ -571,7 +597,10 @@ final class InkScene: SKScene {
             w.isHidden = g.wind <= 0
             a.alpha = room.opacity(g)
             if let label = wardLabels[i] {
-                label.isHidden = a.isHidden || g.blocked == nil
+                label.isHidden = a.isHidden
+                let title = g.reflects ? (g.shieldWait > 0 || g.wind > 0 ? "OPEN" : "MIRROR") : "RUNNER"
+                if label.text != title { label.text = title }
+                label.fontColor = title == "OPEN" ? .systemYellow : .white
                 let halfWidth = size.width*eye.xScale*0.5
                 let point = pos(g.at)
                 if abs(point.x-eye.position.x) > halfWidth || abs(point.y-eye.position.y) > 215 { label.isHidden = true }
@@ -615,8 +644,10 @@ final class InkScene: SKScene {
             if !s.isHidden {
                 let shot = room.shots[i]
                 s.position = pos(shot.at)
+                let parry = !shot.friendly && (shot.at-room.hero).length < 2.65
+                s.setScale(parry || shot.returned ? 1.26 : 1)
                 s.zRotation = t*9
-                s.color = shot.returned || shot.echo ? .systemMint : shot.friendly ? (dyes[3] ?? .white) : .orange
+                s.color = shot.returned || shot.echo ? .systemMint : shot.friendly ? (dyes[3] ?? .white) : parry ? .systemYellow : .orange
                 s.colorBlendFactor = 0.87
             }
         }
