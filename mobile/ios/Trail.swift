@@ -1,6 +1,6 @@
 import Foundation
 
-// Native story rules 2. Coordinates are level tiles with y increasing south.
+// Native story rules 3. Coordinates are level tiles with y increasing south.
 struct Point: Equatable {
     var x: Double, y: Double
     static let zero = Point(x: 0, y: 0)
@@ -32,6 +32,19 @@ struct TrailMap: Decodable {
             point = Point(x: try row.decode(Double.self), y: try row.decode(Double.self))
         }
     }
+    struct Fork: Decodable {
+        let name: String
+        let branches: [[Double]]
+        let exposed_branch: Int
+        func branch(at point: Point) -> Int? {
+            branches.firstIndex { r in
+                r.count == 4 && point.x >= r[0] && point.x < r[0]+r[2] && point.y >= r[1] && point.y < r[1]+r[3]
+            }
+        }
+    }
+    struct Wall: Decodable { let start, end: [Double] }
+    let choices: [Fork]
+    let bamboo_walls: [Wall]
     let name: String
     let spawn, exit: [Double]
     let floors: [Floor]
@@ -45,7 +58,7 @@ struct TrailMap: Decodable {
 }
 
 final class Trail {
-    enum Role: String {
+    enum Role: String, Codable {
         case target, sword, ranged, heavy, guardian, duelist, keeper, warden
         var boss: Bool { [.guardian,.duelist,.keeper,.warden].contains(self) }
         var title: String {
@@ -54,12 +67,27 @@ final class Trail {
             case .duelist: return "Chain Duelist"
             case .keeper: return "Thorn Keeper"
             case .warden: return "Bell Warden"
-            default: return ""
+            case .sword: return "Swordsman"
+            case .heavy: return "Heavy"
+            case .ranged: return "Archer"
+            case .target: return "Dummy"
+            }
+        }
+        var advice: String {
+            switch self {
+            case .ranged: return "Tap Slash as a star reaches you to send it back."
+            case .heavy: return "Step outside the wide circle, then close in after the slam."
+            case .guardian: return "Dodge the slam. His shield drops during recovery."
+            case .duelist: return "Move after she marks your position. Cut when she lands."
+            case .keeper: return "Keep moving sideways until the roots strike, then throw."
+            case .warden: return "Stand in the hollow center of a ring. Leave solid circles."
+            default: return "Back out of the circle and strike during recovery."
             }
         }
     }
     final class Guard {
         let kind: Role, maxHP: Int
+        var retreat = 0.0, retreatWait = 0.0
         var exposed = false
         var at: Point, aim = Point.zero
         var hp: Int, cycle = 0
@@ -89,8 +117,84 @@ final class Trail {
         var slashes = 0, contacts = 0, aimed = 0, aimedHits = 0, taps = 0, tapHits = 0
         var escapes = 0, caught = 0, dashCount = 0
         var bossBlade = false, bossStar = false
+        var alertRoute: Bool?, endedBy: Role?
+        var snaps: Int?, deflections: Int?, cuts: Int?
+        var magnet: Bool?, boost: Int?
+    }
+    // Latest deliberate approach on each map gets one vote, even after repeated retries.
+    struct Style {
+        let routes: [Int:Bool]
+        let picks: [Int:Bool]
+        init(_ rows: [Reading], picks: [Int:Bool]) {
+            var byMap = [Int:Bool]()
+            for row in rows where row.rules == 3 && (0..<18).contains(row.stage) {
+                if let alert = row.alertRoute { byMap[row.stage] = alert }
+            }
+            routes = byMap
+            self.picks = picks.filter { (1..<18).contains($0.key) }
+        }
+        var total: Int { routes.count + picks.count }
+        var aggressive: Int { routes.values.filter{$0}.count + picks.values.filter{$0}.count }
+        var percent: Int? { total == 0 ? nil : Int((100*Double(aggressive)/Double(total)).rounded()) }
+    }
+    static func losses(to role: Role, in rows: [Reading]) -> Int {
+        guard let last = rows.last else { return 0 }
+        return rows.filter { $0.rules == 3 && $0.stage == last.stage && $0.pace == last.pace && $0.assisted == last.assisted }
+            .suffix(5).filter { !$0.won && $0.endedBy == role }.count
+    }
+    enum Boost: Int {
+        case blade, hearts, swift, volley, ward
+        static func pair(for stage: Int) -> [Boost] { stage.isMultiple(of:2) ? [.ward,.volley] : [.hearts,.blade] }
+        var aggressive: Bool { self == .blade || self == .volley }
+        var title: String { ["Keen blade","Extra hearts","Swift dash","Twin spark","Spirit ward"][rawValue] }
+        var detail: String { ["+1 slash damage","+2 hearts","Faster dash","+1 star damage","Block the first hit"][rawValue] }
+        var icon: String { ["flame.fill","heart.fill","wind","sparkles","shield.fill"][rawValue] }
     }
     var reading = Reading()
+    let fork: TrailMap.Fork?
+    var branch: Int?
+    var ward = false
+    var aimHelp = true
+    private var deflect = 0.0
+    private var pressure = 0
+    var alert: Bool? { branch.map { $0 == fork?.exposed_branch } }
+    private func observeFork() {
+        guard lesson == nil, branch == nil, let fork, let i = fork.branch(at:hero) else { return }
+        branch = i
+        if !usedGuide && guards.contains(where: { $0.hp > 0 && $0.kind != .target }) {
+            reading.alertRoute = i == fork.exposed_branch
+        }
+    }
+    private var usedGuide = false
+    // Same solver drives the reticle and the throw. Predict drop, never steer in flight.
+    func target(_ aim: Point?) -> (direction: Point, lock: Point?) {
+        let raw = aim?.unit ?? facing
+        guard aim == nil || aimHelp else { return (raw,nil) }
+        var cover: (distance:Double, direction:Point)?
+        var best = Double.infinity, result = (raw,Optional<Point>.none)
+        for g in guards where g.hp > 0 && visible(g) {
+            let delta = g.at-hero, d = delta.length
+            guard d < 9.9, d > 0.01 else { continue }
+            let cosine = raw.x*delta.x/d + raw.y*delta.y/d
+            guard aim == nil || cosine >= 0.927 else { continue }
+            let rank = aim == nil ? d : (1-cosine)*50+d*0.12
+            guard rank < best && clear(hero,g.at) else { continue }
+            let t = d/15
+            let v = (delta-wind*(0.5*t*t)).unit
+            // A blocked throw should point at cover, never promise a hit behind it.
+            if bamboo.contains(where:{ stem in
+                let u = stem-hero, along = u.x*v.x+u.y*v.y
+                return along >= 0 && along < d && (u-v*along-wind*(0.5*along*along/225)).length < 0.54
+            }) {
+                if aim == nil && d < (cover?.distance ?? .infinity) { cover = (d,v) }
+                continue
+            }
+            best = rank
+            result = (v,g.at)
+        }
+        if result.1 == nil, let cover { return (cover.direction,nil) }
+        return result
+    }
     enum Biome: Int, CaseIterable {
         case garden, wind, marsh, bamboo, snow, temple
         var name: String { ["Courtyard","Crosswind","Reed mist","Bamboo grove","Glacial pass","Echo temple"][rawValue] }
@@ -98,7 +202,7 @@ final class Trail {
             ["Clear the guards and light the lantern.",
              "The rooftop wind bends every throw south.",
              "Mist conceals distant guards. Close the gap to reveal them.",
-             "Bamboo catches a shot. Slash or throw to clear it.",
+             "Cut bamboo to stun nearby guards. It also shields you from shots.",
              "Ice carries you forward. Brake early or dash to turn.",
              "The bells sustain your shadow for five seconds."][rawValue]
         }
@@ -121,12 +225,14 @@ final class Trail {
     var aiming: Point?
     var swordHeld = false
     var charged = false
+    private var practiceTimer = 0.8
     var lesson: Int?
     static let lessons = ["Drag the pad to move toward the dummy", "Move close and tap Slash to hit the dummy",
                           "Tap Throw or drag and release to hit the far dummy",
                           "Hold Slash until it glows, then release to dash",
                           "Tap Throw now. Your shadow will copy you.",
-                          "Echo mastered. Take the flame to First Lantern."]
+                          "Echo mastered! Bonus · Tap Slash as the orange star reaches you.",
+                          "Deflected! You can send an archer’s star back."]
     func beginLesson() {
         lesson = 0
         guards = [Guard(Point(x:6,y:15),.target,1)]
@@ -136,8 +242,17 @@ final class Trail {
         lesson = step
         cue("kindle",hero)
     }
-    private func breakReed(_ index: Int) {
-        cue("impact",bamboo.remove(at:index))
+    private func breakReed(_ index: Int, cut: Bool = false) {
+        let stem = bamboo.remove(at:index)
+        cue(cut ? "cleave" : "impact",stem)
+        guard cut else { return }
+        reading.cuts = (reading.cuts ?? 0)+1
+        for g in guards where !g.kind.boss && g.hp > 0 && (g.at-stem).length < 3.2 && clear(stem,g.at) {
+            g.wind = 0
+            g.retreat = 0
+            g.rest = max(1.4,g.rest)
+            g.flash = 0.17
+        }
     }
     private func inArc(_ delta: Point, _ direction: Point) -> Bool {
         delta.length <= 2.25 && (delta.length < 0.35 || delta.x*direction.x + delta.y*direction.y >= delta.length*0.34)
@@ -175,7 +290,7 @@ final class Trail {
         default: return reading.bossStar && reading.bossBlade
         }
     }
-    struct Shot { var manual = false, echo = false; var at, velocity: Point; var life: Double; let friendly: Bool }
+    struct Shot { var manual = false, echo = false, returned = false; var source: Guard? = nil; var at, velocity: Point; var life: Double; let friendly: Bool }
     enum Move { case slash, star, dash }
     let stage: Int, pace: Int, gift: Int
     let shrine: Point, maxLife: Int
@@ -196,7 +311,10 @@ final class Trail {
     var remaining: Int { guards.reduce(0) { $0 + ($1.hp > 0 ? 1 : 0) } }
 
     init(_ map: TrailMap, stage: Int, pace: Int, gift: Int) {
-        reading.rules = 2
+        fork = map.choices.first
+        ward = gift == Boost.ward.rawValue
+        reading.rules = 3
+        reading.boost = gift >= 0 ? gift : nil
         reading.stage = stage
         reading.pace = pace
         self.stage = stage
@@ -220,10 +338,15 @@ final class Trail {
             let health = kind.boss ? 10+stage/2+pace*3 : (kind == .heavy ? 5 : (kind == .target ? 1 : 2+pace))
             guards.append(Guard(spawn.point,kind,health))
         }
-        if biome == .bamboo {
-            for g in guards where !g.kind.boss {
-                let p = g.at + (hero-g.at).unit*1.5
-                if open(p) { bamboo.append(p) }
+        if stage > 0 {
+            for wall in map.bamboo_walls.prefix(biome == .bamboo ? map.bamboo_walls.count : 1) {
+                let start = Point(x:wall.start[0],y:wall.start[1])
+                let end = Point(x:wall.end[0],y:wall.end[1])
+                let count = max(1,Int(ceil((end-start).length)))
+                for i in 0..<count {
+                    let p = start+(end-start)*((Double(i)+0.5)/Double(count))
+                    if open(p) { bamboo.append(p) }
+                }
             }
         }
         route()
@@ -283,9 +406,16 @@ final class Trail {
             route()
         }
     }
-    func hurt() {
+    func hurt(by enemy: Role? = nil) {
         if immunity > 0 || dash > 0 { return }
+        if ward {
+            ward = false
+            immunity = 0.75
+            cue("parry",hero)
+            return
+        }
         life -= 1
+        if life == 0 { reading.endedBy = enemy }
         damageTaken += 1
         immunity = pace == 0 ? 1.6 : 0.85
         cue("hurt",hero)
@@ -293,7 +423,7 @@ final class Trail {
     func act(_ move: Move, aim: Point? = nil, automatic: Bool = false) {
         guard life > 0, !victory else { return }
         if let step = lesson {
-            guard (step == 1 && move == .slash) || (step == 2 && move == .star)
+            guard ((step == 1 || step == 5) && move == .slash) || (step == 2 && move == .star)
                 || (step == 3 && move == .dash) || (step == 4 && move == .star && echo?.attack == nil) else { return }
         }
         if move == .dash {
@@ -318,7 +448,13 @@ final class Trail {
         }
         guard attackWait <= 0, dash <= 0 else { return }
         let near = guards.filter { $0.hp > 0 && visible($0) && ($0.at-hero).length < 10 && clear(hero,$0.at) }
-        if let aim, aim.length > 0 {
+        if move == .star {
+            let solution = target(aim)
+            facing = solution.direction
+            reading.magnet = aimHelp
+            if aim != nil && solution.lock != nil { reading.snaps = (reading.snaps ?? 0)+1 }
+            pressure = max(-3,pressure-1)
+        } else if let aim, aim.length > 0 {
             facing = aim.unit
         } else if let first = near.min(by:{($0.at-hero).length < ($1.at-hero).length}) {
             facing = (first.at-hero).unit
@@ -333,9 +469,11 @@ final class Trail {
         animation = 0.24
         if move == .slash {
             let struck = near.filter { inArc($0.at-hero,facing) }
-            for index in bamboo.indices.reversed() where inArc(bamboo[index]-hero,facing) { breakReed(index) }
+            for index in bamboo.indices.reversed() where inArc(bamboo[index]-hero,facing) && clear(hero,bamboo[index]) { breakReed(index,cut:true) }
             if automatic { reading.assisted = true }
             else {
+                deflect = 0.25
+                pressure = min(3,pressure+1)
                 reading.slashes += 1
                 if !struck.isEmpty { reading.contacts += 1 }
             }
@@ -352,7 +490,7 @@ final class Trail {
     }
     func strike(_ g: Guard) {
         if g.kind == .ranged {
-            shots.append(Shot(at:g.at,velocity:(g.aim-g.at).unit*7,life:1.4,friendly:false))
+            shots.append(Shot(source:g,at:g.at,velocity:(g.aim-g.at).unit*7,life:1.4,friendly:false))
         } else {
             if g.kind == .duelist { g.at = g.aim }
             let d = (hero-g.aim).length
@@ -360,22 +498,25 @@ final class Trail {
             if g.exposed && immunity <= 0 && dash <= 0 {
                 if inside { reading.caught += 1 } else { reading.escapes += 1 }
             }
-            if inside { hurt() }
+            if inside { hurt(by:g.kind) }
             cue("impact",g.aim)
         }
         g.cycle += 1
         g.rest = [1.55,1.05,0.74][pace] * (g.kind.boss && g.hp*2 <= g.maxHP ? 0.64 : 1)
+        if !g.kind.boss, let alert { g.rest *= alert ? 0.85 : 1.15 }
     }
     func tick(_ dt: Double, assist: Bool) {
         guard !victory, life > 0 else { return }
         elapsed += dt
         tickEcho(dt)
         immunity -= dt
+        deflect -= dt
         attackWait -= dt
         dashWait -= dt
         animation -= dt
         var direction = movement
         if following {
+            usedGuide = true
             reading.assisted = true
             direction = (waypoint-hero).unit
             if let g = objective, (g.at-hero).length < 1.65 && clear(hero,g.at) { direction = .zero }
@@ -397,6 +538,7 @@ final class Trail {
             // Keep the stationary targets in view, even after a dash away.
             hero = Point(x:max(2,min(8.6,hero.x)),y:max(13,min(16,hero.y)))
         }
+        observeFork()
         if cell(hero) != source { route() }
         if let action = followUp, dash <= 0, attackWait <= 0 {
             followUp = nil
@@ -414,6 +556,19 @@ final class Trail {
             g.rest -= dt
             let d = (hero-g.at).length
             guard d < 10, distance[cell(g.at)] <= 12 else { continue }
+            // Commit to warnings. Only reposition during a free movement window.
+            g.retreatWait -= dt
+            if g.kind == .ranged && pressure > 0 && !following && d < 3.5 && g.rest <= 0.35 && g.retreatWait <= 0 {
+                g.retreat = 0.44
+                g.retreatWait = 3
+            }
+            if g.retreat > 0 {
+                g.retreat -= dt
+                let old = cell(g.at)
+                g.at = slide(g.at,(g.at-hero).unit*(dt*3.25))
+                if g === objective && old != cell(g.at) { route() }
+                continue
+            }
             let ranged = [.keeper,.duelist,.ranged].contains(g.kind)
             let reach = ranged ? 6.5 : g.radius*0.8
             if d <= reach && clear(g.at,hero) {
@@ -427,10 +582,19 @@ final class Trail {
             } else if g.rest <= 0.4 {
                 let next = parent[cell(g.at)]
                 let goal = clear(g.at,hero) || next < 0 ? hero : center(next)
-                let speed = [1.38,1.85,2.35][pace] + (g.kind.boss ? 0.65 : 0)
+                let speed = [1.38,1.85,2.35][pace] + (g.kind == .sword && pressure <= -2 ? 0.55 : 0) + (g.kind.boss ? 0.65 : 0)
                 let old = cell(g.at)
                 g.at = slide(g.at,(goal-g.at).unit*(dt*speed))
                 if g === objective && old != cell(g.at) { route() }
+            }
+        }
+        if lesson == 5 {
+            practiceTimer -= dt
+            if practiceTimer <= 0 {
+                let side = hero.x > 5.3 ? -1.0 : 1.0
+                let start = hero+Point(x:side*3.9,y:0)
+                shots.append(Shot(at:start,velocity:Point(x:-side*3.3,y:0),life:1.6,friendly:false))
+                practiceTimer = 2
             }
         }
         for j in shots.indices.reversed() {
@@ -447,17 +611,23 @@ final class Trail {
             if s.friendly {
                 if let g = guards.first(where:{$0.hp > 0 && ($0.at-s.at).length < 0.78}) {
                     if g.kind != .guardian || (g.rest > 0.4 && g.cycle > 0) {
-                        if !s.echo {
+                        if !s.echo && !s.returned {
                             if s.manual { reading.aimedHits += 1 } else { reading.tapHits += 1 }
                             if g.kind.boss { reading.bossStar = true }
                         }
-                        hit(g,1)
+                        hit(g,s.returned || (!s.echo && gift == Boost.volley.rawValue) ? 2 : 1)
                     }
                     else { cue("parry",g.at) }
                     shots.remove(at:j)
                 }
+            } else if deflect > 0 && (hero-s.at).length < 1.65 && clear(hero,s.at) {
+                let back = s.source.map { ($0.at-s.at).unit } ?? s.velocity.unit * -1
+                shots[j] = Shot(returned:true,at:s.at,velocity:back*15,life:0.8,friendly:true)
+                reading.deflections = (reading.deflections ?? 0)+1
+                cue("return",s.at)
+                if lesson == 5 { advanceLesson(6) }
             } else if (hero-s.at).length < 0.55 {
-                hurt()
+                if lesson == nil { hurt(by:s.source?.kind) }
                 shots.remove(at:j)
             }
         }

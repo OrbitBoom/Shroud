@@ -24,6 +24,10 @@ final class MobileJourneyTests: XCTestCase {
         waitForHint("shadow will copy")
         app.buttons["Throw"].tap()
         waitForHint("Echo mastered")
+        let shot = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+        shot.name = "Bonus"
+        shot.lifetime = .keepAlways
+        add(shot)
         app.buttons["Finish"].tap()
         XCTAssertTrue(app.buttons["Start journey"].waitForExistence(timeout:6))
     }
@@ -46,7 +50,8 @@ final class MobileJourneyTests: XCTestCase {
             add(image)
         }
         tap("Skip practice")
-        tap("Journal")
+        tap("Profile")
+        tap("Guardian seals")
         capture("Guardian seals")
         tap("Play style")
         let tracking = app.switches["Track my play style on this device"].firstMatch
@@ -79,15 +84,23 @@ final class MobileJourneyTests: XCTestCase {
         capture("Movement")
         XCTAssertTrue(app.staticTexts["Shrine lit"].waitForExistence(timeout:35))
         capture("Reward")
-        tap("Swift dash")
+        tap("Open chest")
+        capture("Chest")
+        tap("Later")
+        tap("Continue journey")
+        tap("Extra hearts")
+        capture("Unlocked")
+        XCTAssertFalse(app.buttons["Open chest"].exists)
+        tap("Play")
         tap("Pause")
         tap("Home")
         XCTAssertTrue(app.buttons["Continue journey"].waitForExistence(timeout:5))
         app.terminate()
         app.launchArguments += ["-resume-test"]
         app.launch()
-        tap("Journal")
-        tap("Play style")
+        tap("Profile")
+        capture("Profile")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS '0 aggressive choices out of 1'")).firstMatch.waitForExistence(timeout:6))
         let assisted = app.buttons["Guide or auto-slash"].firstMatch
         XCTAssertTrue(assisted.waitForExistence(timeout:5))
         assisted.tap()
@@ -98,6 +111,7 @@ final class MobileJourneyTests: XCTestCase {
         tap("Continue journey")
         tap("Pause")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS[c] 'Pilgrim'")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Extra hearts'")).firstMatch.exists)
     }
 
     func testChapterOpensAndSurvivesRelaunch() {

@@ -104,11 +104,11 @@ final class TrailAudio {
             try session.setActive(true)
         } catch { print("Unable to open Story audio: \(error)") }
     }
-    func preview() {
+    func preview(_ cue: String = "kindle") {
         let volume = effectsLevel
         audio.async { [self] in
             activate()
-            if let sound = try? AVAudioPlayer(contentsOf:InkArt.root.appendingPathComponent("audio/kindle.wav")) {
+            if let sound = try? AVAudioPlayer(contentsOf:InkArt.root.appendingPathComponent("audio/"+cue+".wav")) {
                 players["preview"] = sound
                 sound.volume = volume
                 sound.play()
@@ -117,7 +117,7 @@ final class TrailAudio {
     }
     func prepare(_ boss: Bool) {
         audio.async { [self] in
-            for key in ["kindle","victory","hit","hurt","shrine","impact","warning","throw","slash","dash","parry",boss ? "boss" : "explore"] {
+            for key in ["break_seal","kindle","victory","hit","hurt","shrine","impact","warning","throw","slash","dash","parry",boss ? "boss" : "explore"] {
                 if let sound = try? AVAudioPlayer(contentsOf:InkArt.root.appendingPathComponent("audio/"+key+".wav")) {
                     sound.volume = key == "warning" ? 0.19 : 0.48
                     sound.prepareToPlay()
@@ -257,7 +257,7 @@ final class InkScene: SKScene {
         shade.colorBlendFactor = 0.38
         add(shade,3.8)
         for _ in room.bamboo {
-            let node = SKSpriteNode(texture:texture("environments/bamboo/env_bamboo_cluster_01"),size:CGSize(width:49,height:66))
+            let node = SKSpriteNode(texture:texture("environments/bamboo/env_bamboo_cluster_01"),size:CGSize(width:60,height:90))
             bambooNodes.append(node)
             add(node,3.2)
         }
@@ -336,6 +336,27 @@ final class InkScene: SKScene {
     }
     private func effect(_ key: String,_ p: Point) {
         if key == "shrine" { return }
+        if key == "return" || key == "cleave" {
+            let reflected = key == "return"
+            sound.play(reflected ? "parry" : "break_seal")
+            if buzz && reflected { pulse.impactOccurred() }
+            let pulseRing = SKShapeNode(circleOfRadius:reflected ? 28 : 128)
+            pulseRing.strokeColor = reflected ? .systemCyan : .systemGreen
+            pulseRing.lineWidth = 3
+            pulseRing.position = pos(p)
+            add(pulseRing,6)
+            if !calm { pulseRing.setScale(0.45); pulseRing.run(.scale(to:1,duration:0.2)) }
+            pulseRing.run(.sequence([.fadeOut(withDuration:0.35),.removeFromParent()]))
+            let word = SKLabelNode(fontNamed:"AvenirNext-Bold")
+            word.text = reflected ? "DEFLECT" : "BAMBOO CUT"
+            word.position = pos(p)
+            word.position.y += 44
+            word.fontSize = 16
+            word.fontColor = .white
+            add(word,8)
+            word.run(.sequence([.wait(forDuration:0.28),.fadeOut(withDuration:0.36),.removeFromParent()]))
+            return
+        }
         if key == "echoStar" || key == "echoSlash" {
             sound.play("parry")
             let trace = key == "echoStar" ? "shuriken" : "slash"
@@ -372,7 +393,8 @@ final class InkScene: SKScene {
             node.isHidden = i >= room.bamboo.count
             if !node.isHidden { node.position = pos(room.bamboo[i]) }
         }
-        let preview = room.aiming ?? (room.swordHeld ? room.facing : nil)
+        let solution = !room.swordHeld && room.aiming != nil ? room.target(room.aiming) : nil
+        let preview = solution?.direction ?? room.aiming ?? (room.swordHeld ? room.facing : nil)
         sight.isHidden = preview == nil
         sight.strokeColor = room.charged ? .systemYellow : .white
         if let aim = preview {
@@ -380,6 +402,12 @@ final class InkScene: SKScene {
             if room.swordHeld && !room.charged {
                 let angle = atan2(-aim.y,aim.x)
                 path.addArc(center:target,radius:90,startAngle:angle-1.22,endAngle:angle+1.22,clockwise:false)
+            } else if let lock = solution?.lock {
+                let tip = pos(lock)
+                sight.strokeColor = .systemMint
+                path.addEllipse(in:CGRect(x:tip.x-32,y:tip.y-32,width:64,height:64))
+                path.move(to:target)
+                path.addLine(to:pos(room.hero+aim*0.96))
             } else {
                 var end = room.hero
                 var velocity = aim * (room.charged ? 19 : 15)
@@ -411,7 +439,7 @@ final class InkScene: SKScene {
             ribbon.run(.fadeOut(withDuration:0.14))
         }
         player.alpha = room.immunity > 0 ? 0.68 : 1
-        let f = room.aiming ?? room.facing
+        let f = preview ?? room.facing
         let side = abs(f.x) > abs(f.y) ? (f.x < 0 ? "west" : "east") : (f.y < 0 ? "north" : "south")
         let state = room.dash > 0 ? "dash" : room.animation > 0 ? (room.swing == .slash ? "slash" : "throw") : room.moving ? "run" : "idle"
         let frame: Int
@@ -437,6 +465,10 @@ final class InkScene: SKScene {
             w.isHidden = g.wind <= 0
             b.isHidden = a.isHidden
             guard !a.isHidden else { continue }
+            if !g.kind.boss && g.kind != .target {
+                let pose = g.wind > 0 ? (g.kind == .ranged ? "aim" : "windup") : g.retreat > 0 ? "move" : "idle"
+                a.texture = texture("characters/enemies/enemy_"+g.kind.rawValue+"_"+pose)
+            }
             a.position = pos(g.at)
             if !calm { a.position.y += 2.5*sin(t*4+Double(i)) }
             a.xScale = room.hero.x < g.at.x ? -1 : 1
@@ -468,7 +500,7 @@ final class InkScene: SKScene {
                 let shot = room.shots[i]
                 s.position = pos(shot.at)
                 s.zRotation = t*9
-                s.color = shot.echo ? .systemMint : shot.friendly ? .white : .orange
+                s.color = shot.returned || shot.echo ? .systemMint : shot.friendly ? .white : .orange
                 s.colorBlendFactor = 0.87
             }
         }

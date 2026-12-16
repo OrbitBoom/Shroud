@@ -5,7 +5,7 @@ private let amber = Color(red:1,green:0.8,blue:0.47)
 private let pine = Color(red:0.055,green:0.12,blue:0.11)
 
 final class Story: ObservableObject {
-    enum Page { case home, trail, map, journal, help, settings, play, paused, lost, won }
+    enum Page { case home, trail, map, chest, journal, help, settings, play, paused, lost, won }
     let maps = (try? TrailMap.load(Bundle.main.bundleURL.appendingPathComponent("levels"))) ?? []
     let chapters = ["The First Flame","Above the City","Across the Reeds","The Last Harvest","Over the Pass","Bells at Dawn"]
     let lines = [
@@ -28,7 +28,39 @@ final class Story: ObservableObject {
         "The roads meet again. Carry the flame past the last watch to the tower stairs.",
         "The Bell Warden guards the dawn. Stand inside the hollow ring or dash beyond its edge."
     ]
-    let gifts = ["Keen blade","Extra hearts","Swift dash"]
+    @Published var picks = [Int:Bool]()
+    @Published var unlocked = false
+    @Published var coaching = ""
+    private var recent = [Trail.Reading]()
+    var style: Trail.Style { Trail.Style(journal,picks:picks) }
+    func eraseHistory() {
+        journal = []
+        recent = []
+        picks = [:]
+        coaching = ""
+        defaults.removeObject(forKey:"story.picks")
+        saveJournal()
+    }
+    func openChest() {
+        guard lit > 0, lit < maps.count, gift == -1 else { return }
+        scene = nil
+        page = .chest
+        if !defaults.bool(forKey:"trail1.mute") {
+            preview.effectsLevel = Float(defaults.object(forKey:"story.effects") as? Double ?? 0.8)
+            preview.preview("break_seal")
+        }
+    }
+    func claim(_ choice: Trail.Boost) {
+        guard page == .chest, gift == -1, (1..<18).contains(lit),
+              Trail.Boost.pair(for:lit).contains(choice) else { return }
+        gift = choice.rawValue
+        if recording {
+            picks[lit] = choice.aggressive
+            defaults.set(try? JSONEncoder().encode(picks),forKey:"story.picks")
+        }
+        stage = next
+        showRoute()
+    }
     private let defaults: UserDefaults
     @Published var loading = false
     @Published var page = Page.home
@@ -55,6 +87,7 @@ final class Story: ObservableObject {
         home()
     }
     func showRoute() {
+        scene = nil
         selected = next
         page = .trail
     }
@@ -72,6 +105,7 @@ final class Story: ObservableObject {
     func setRecording(_ value: Bool) {
         recording = value
         defaults.set(value,forKey:"story.record")
+        recent = value ? journal : []
     }
     func saveJournal() {
         defaults.set(try? JSONEncoder().encode(journal),forKey:"story.journal1")
@@ -85,6 +119,12 @@ final class Story: ObservableObject {
         if earned {
             defaults.set(Array(seals),forKey:"story.seals")
             equip(room.stage/3)
+        }
+        recent = Array((recent + [room.reading]).suffix(60))
+        coaching = ""
+        if let role = room.reading.endedBy {
+            let count = Trail.losses(to:role,in:recent)
+            coaching = (count >= 2 ? "\(role.title) ended \(count) recent runs here. " : "\(role.title)  ·  ")+role.advice
         }
         if recording {
             journal = Array((journal + [room.reading]).suffix(60))
@@ -113,6 +153,10 @@ final class Story: ObservableObject {
         if let data = defaults.data(forKey:"story.journal1") {
             journal = (try? JSONDecoder().decode([Trail.Reading].self,from:data)) ?? []
         }
+        if recording { recent = journal }
+        if let data = defaults.data(forKey:"story.picks") {
+            picks = (try? JSONDecoder().decode([Int:Bool].self,from:data)) ?? [:]
+        }
         seals = Set((defaults.array(forKey:"story.seals") as? [Int] ?? []).filter { (0..<6).contains($0) })
         let ink = defaults.integer(forKey:"story.ink")-1
         if seals.contains(ink) { equipped = ink }
@@ -124,16 +168,18 @@ final class Story: ObservableObject {
         let args = ProcessInfo.processInfo.arguments
         if scene == nil && args.contains("-story-test") && args.contains("-story-benchmark") {
             lit = 17
-            start(17)
+            start(17,benchmark:true)
         }
     }
     #endif
-    func start(_ index: Int, practice: Bool = false) {
+    func start(_ index: Int, practice: Bool = false, benchmark: Bool = false) {
         guard !loading, maps.indices.contains(index), index <= lit else { return }
+        if !practice && !benchmark && index > 0 && index == lit && gift == -1 { openChest(); return }
         loading = true
+        unlocked = false
         stage = index
         let pace = max(0,min(2,defaults.integer(forKey:"trail1.pace")))
-        let room = Trail(maps[index],stage:index,pace:pace,gift:index%3 == 0 || index != lit ? -1 : gift)
+        let room = Trail(maps[index],stage:index,pace:pace,gift:index == lit ? gift : -1)
         if practice { room.beginLesson() }
         lesson = room.lesson
         let display = InkScene(room:room)
@@ -156,6 +202,7 @@ final class Story: ObservableObject {
             guard let self, let room else { return }
             self.record(room)
             if won && self.stage == self.lit {
+                self.unlocked = true
                 self.lit += 1
                 self.defaults.set(self.lit,forKey:"trail1.lit")
                 self.gift = -1
@@ -189,6 +236,7 @@ final class Story: ObservableObject {
         scene.sound.enabled = !defaults.bool(forKey:"trail1.mute")
         scene.sound.musicLevel = Float(defaults.object(forKey:"story.music") as? Double ?? 0.6)
         scene.sound.effectsLevel = Float(defaults.object(forKey:"story.effects") as? Double ?? 0.8)
+        scene.room.aimHelp = !defaults.bool(forKey:"story.precise")
         scene.assist = defaults.bool(forKey:"trail1.assist")
         scene.buzz = !defaults.bool(forKey:"trail1.noBuzz")
         scene.calm = UIAccessibility.isReduceMotionEnabled || defaults.bool(forKey:"trail1.calm")
@@ -279,7 +327,9 @@ struct StoryView: View {
     @State private var bladeTask: Task<Void,Never>?
     @State private var charged = false
     @State private var dragged = false
-    @State private var showStyle = false
+    @AppStorage("story.precise") var precise = false
+    @State private var advanced = false
+    @State private var showStyle = true
     @State private var assistedRuns = false
     @State private var erase = false
     @State private var thumb = CGSize.zero
@@ -318,6 +368,7 @@ struct StoryView: View {
                         case .home: landing(geo.size)
                         case .trail: atlas
                         case .map: fullMap
+                        case .chest: chest
                         case .journal: journal
                         case .settings: preferences
                         case .help: help
@@ -389,7 +440,7 @@ struct StoryView: View {
             HStack(spacing:22) {
                 action(done ? "Replay finale" : book.stage == 0 ? "Start journey" : "Continue journey","play.fill") { book.start(book.stage) }
                 link("Your path","map") { book.showRoute() }
-                link("Journal","book") { book.page = .journal }
+                link("Profile","person.crop.circle.fill") { showStyle = true; book.page = .journal }
                 Spacer()
                 if !compact && size.width > 650 { link(["Gentle","Balanced","Demanding"][min(2,max(0,pace))],"gauge.medium") { book.inspect(.settings) } }
             }.padding(.top,compact ? 2 : 10)
@@ -430,16 +481,20 @@ struct StoryView: View {
             HStack(spacing:14) {
                 VStack(alignment:.leading,spacing:4) {
                     Text("\(terrain.name)  ·  "+terrain.tip).font(.subheadline.bold())
-                    if n > book.lit {
+                    if n == book.lit, let item = Trail.Boost(rawValue:book.gift) {
+                        Text(item.title+" equipped  ·  "+item.detail).foregroundColor(amber)
+                    } else if n > book.lit {
                         Text("Light \(book.maps[n-1].name) to open this level.")
                     } else if n%3 == 2 {
                         Text(book.seals.contains(chapter) ? book.inks[chapter]+" trail earned" :
                             book.inks[chapter]+" trail  ·  "+Trail.goals[chapter])
                     } else {
-                        Text("Unlocks "+book.maps[n+1].name+" and a choice of boost.")
+                        Text("Unlocks "+book.maps[n+1].name+" and a chest.")
                     }
                 }.font(.subheadline).frame(maxWidth:.infinity,alignment:.leading)
-                if n <= book.lit {
+                if n == book.lit && n > 0 && book.gift == -1 {
+                    action("Open chest","shippingbox.fill",book.openChest)
+                } else if n <= book.lit {
                     action(n == book.lit ? "Play" : "Replay","play.fill") { book.start(n) }
                 } else {
                     action("Level \(book.next+1)","location.fill") { book.selected = book.next }
@@ -490,12 +545,31 @@ struct StoryView: View {
                 let rect = CGRect(x:at.x*scale-radius,y:at.y*scale-radius,width:2*radius,height:2*radius)
                 ctx.fill(square ? Path(rect) : Path(ellipseIn:rect),with:.color(color))
             }
+            if let fork = room.fork {
+                for (i,r) in fork.branches.enumerated() where r.count == 4 {
+                    let center = Point(x:r[0]+r[2]/2,y:r[1]+r[3]/2)
+                    let color: Color = i == fork.exposed_branch ? .orange : .mint
+                    let rect = CGRect(x:r[0]*scale,y:r[1]*scale,width:r[2]*scale,height:r[3]*scale)
+                    ctx.fill(Path(rect),with:.color(color.opacity(0.22)))
+                    if expanded {
+                        let name = (room.branch == i ? "✓ " : "")+(i == fork.exposed_branch ? "Alert" : "Quiet")
+                        ctx.draw(Text(name).font(.caption2.bold()).foregroundColor(color),at:CGPoint(x:center.x*scale,y:r[1]*scale-7))
+                    }
+                }
+            }
+            for stem in room.bamboo { mark(stem,expanded ? 2 : 1,.green,true) }
             for g in room.guards where g.hp > 0 && room.visible(g) {
-                mark(g.at,expanded ? 4 : 2,.init(red:1,green:0.45,blue:0.38))
+                if g.kind.boss { mark(g.at,expanded ? 7 : 3.6,.purple,true) }
+                else { mark(g.at,expanded ? 4.5 : 2.6,.init(red:1,green:0.45,blue:0.38)) }
             }
             mark(room.shrine,expanded ? 6 : 3,amber,true)
             mark(room.hero,expanded ? 7 : 4,pine)
             mark(room.hero,expanded ? 5 : 3,.white)
+            let tip = room.hero*scale + room.facing*(expanded ? 13 : 7)
+            var pointer = Path()
+            pointer.move(to:CGPoint(x:room.hero.x*scale,y:room.hero.y*scale))
+            pointer.addLine(to:CGPoint(x:tip.x,y:tip.y))
+            ctx.stroke(pointer,with:.color(.white),lineWidth:2)
         }.padding(4).background(pine.opacity(0.85),in:RoundedRectangle(cornerRadius:12))
     }
     private var fullMap: some View {
@@ -506,12 +580,15 @@ struct StoryView: View {
                 link("Resume","play.fill",book.resume)
             }
             if let room = book.scene?.room { radar(room,expanded:true) }
-            Text("White dot · You      Coral · Guards      Gold square · Lantern").font(.footnote.bold())
+            if let room = book.scene?.room {
+                Text("\(room.remaining) left  ·  White = you   Coral = guards   Purple = boss   Green = bamboo   Gold = shrine").font(.footnote.bold())
+                Text(room.alert.map { $0 ? "Alert route · shorter enemy rests" : "Quiet route · longer enemy rests" } ?? "Choose a lane. Alert patrols recover faster. Quiet patrols recover slower.").font(.footnote).foregroundColor(amber)
+            }
         }.padding().frame(maxWidth:640)
     }
     private var journal: some View {
         VStack {
-            HStack { heading("Field journal"); Spacer(); link("Home","house",book.home) }
+            HStack { heading("My profile"); Spacer(); link("Home","house",book.home) }
             Picker("Journal section",selection:$showStyle) {
                 Text("Guardian seals").tag(false)
                 Text("Play style").tag(true)
@@ -536,18 +613,20 @@ struct StoryView: View {
                             }
                         }
                     } else {
+                        Text("\(book.lit) / 18 shrines   ·   \(book.seals.count) / 6 seals").bold()
                         Toggle("Track my play style on this device",isOn:Binding(
                             get:{ book.recording },set:{ book.setRecording($0) }))
                             .frame(minHeight:44)
-                        Text("Keeps the last 60 clears and defeats locally. Turning this off pauses recording.").font(.footnote)
-                        if !book.journal.isEmpty {
+                        Text(book.recording ? "On this phone only · Last 60 clears and defeats, plus chest choices." : "Turn on to save your routes, chest choices and combat results here.").font(.footnote)
+                        if !book.journal.isEmpty || !book.picks.isEmpty {
+                            tactics
                             Picker("Controls",selection:$assistedRuns) {
                                 Text("Manual play").tag(false)
                                 Text("Guide or auto-slash").tag(true)
                             }.pickerStyle(.segmented)
-                            ForEach([2,1],id:\.self) { version in
+                            ForEach([3,2,1],id:\.self) { version in
                                 if book.journal.contains(where:{ ($0.rules ?? 1) == version && $0.assisted == assistedRuns }) {
-                                    caption(version == 2 ? "Current campaign" : "Earlier rules · before dash echoes")
+                                    caption(version == 3 ? "Current combat" : "Earlier combat · rules \(version)")
                                     ForEach(0..<3,id:\.self) { difficulty in
                                         observations(difficulty,version:version)
                                     }
@@ -559,8 +638,7 @@ struct StoryView: View {
                             Button("Erase play history") { erase = true }.frame(minHeight:44)
                                 .confirmationDialog("Erase play history?",isPresented:$erase) {
                                     Button("Erase history and keep rewards",role:.destructive) {
-                                        book.journal = []
-                                        book.saveJournal()
+                                        book.eraseHistory()
                                     }
                                 }
                         }
@@ -569,12 +647,50 @@ struct StoryView: View {
             }
         }.frame(maxWidth:650).padding()
     }
+    private var tactics: some View {
+        let style = book.style
+        return VStack(alignment:.leading,spacing:7) {
+            if let value = style.percent {
+                HStack {
+                    Text("Safe  \(100-value)%")
+                    Spacer()
+                    Text("Aggressive  \(value)%").foregroundColor(amber)
+                }.bold()
+                GeometryReader { geo in
+                    Capsule().fill(Color.mint).overlay(alignment:.trailing) {
+                        Capsule().fill(amber).frame(width:geo.size.width*CGFloat(value)/100)
+                    }
+                }.frame(height:6)
+                Text("\(style.aggressive) aggressive choices out of \(style.total)  ·  "+(style.total < 4 ? "Early snapshot · try more routes" : "Play style, separate from skill")).font(.footnote)
+                DisclosureGroup("Routes and chest choices") {
+                    Text("Each map counts its latest manual route with enemies left. Guide routes are excluded. Each claimed boost counts once for the level it helps.").font(.footnote)
+                    ForEach(book.maps.indices,id:\.self) { index in
+                        if style.routes[index] != nil || style.picks[index] != nil {
+                            let route = style.routes[index].map { $0 ? "Alert" : "Quiet" } ?? "—"
+                            let item = style.picks[index].map { Trail.Boost.pair(for:index)[$0 ? 1 : 0].title } ?? "—"
+                            Text("\(index+1)  ·  \(book.maps[index].name)   /   \(route)   /   \(item)").font(.subheadline)
+                        }
+                    }
+                }
+            } else {
+                Text("Pick a chest boost or take a fork without Guide to start your play style score.").font(.subheadline)
+            }
+        }
+    }
     @ViewBuilder private func observations(_ difficulty: Int, version: Int) -> some View {
         let rows = book.journal.filter { ($0.rules ?? 1) == version && $0.pace == difficulty && $0.assisted == assistedRuns }
         if !rows.isEmpty {
             let wins = rows.filter(\.won).count
             let name = ["Gentle","Balanced","Demanding"][difficulty]
             caption("\(name)  ·  Cleared \(wins) of \(rows.count)")
+            if version == 3 {
+                let returns = rows.reduce(0){$0+($1.deflections ?? 0)}
+                let snaps = rows.reduce(0){$0+($1.snaps ?? 0)}
+                Text("Deflected  \(returns)   ·   Throws with aim lock  \(snaps)")
+                if let role = rows.last?.endedBy, Trail.losses(to:role,in:rows) >= 2 {
+                    Text(role.title+" keeps stopping you. "+role.advice).foregroundColor(amber)
+                }
+            }
             if rows.contains(where: { $0.slashes > 0 }) {
                 Text("Manual slash contacts  \(rows.map(\.contacts).reduce(0,+)) / \(rows.map(\.slashes).reduce(0,+))")
             }
@@ -606,6 +722,7 @@ struct StoryView: View {
                         }.pickerStyle(.segmented)
                     }
                     Toggle("Auto-slash nearby enemies",isOn:$assist)
+                    Toggle("Exact throws · disable aim assist",isOn:$precise)
                     Toggle("Move with right hand",isOn:$left)
                     Toggle("Reduce motion",isOn:$calm)
                     Toggle("Mute sound",isOn:$mute)
@@ -639,11 +756,13 @@ struct StoryView: View {
                     if book.scene == nil {
                         action("Practice","figure.run") { book.start(0,practice:true) }
                     }
+                    Label("Tap Slash when an incoming star is close to deflect it. Cut bamboo to interrupt nearby guards.",systemImage:"shield.fill")
+                    Label("Drag Throw toward a guard. Release when the ring turns mint. Tap Throw for auto-aim.",systemImage:"scope")
                     Label("Drag Slash and release quickly to aim a cut. Hold until gold, then release to dash. Attack within three seconds and your shadow repeats it.",systemImage:"moon.fill")
                     Label("Tap the map to pause and see the lantern. Guide follows the route.",systemImage:"map")
                     Text("Each chapter has three shrines. Clear the guards and walk to the lantern. Every lit shrine saves your progress.")
                     Label("Drag the round pad to move. Tap Guide to walk toward the next target. Drag again to take over.",systemImage:"move.3d")
-                    Label("Tap Throw to auto-aim. Drag it to aim and release to fire. Slide back to the starting point to cancel. Tap Slash up close.",systemImage:"scope")
+                    Label("Check Profile for your play style. On the map, Quiet slows patrols and Alert speeds them up.",systemImage:"person.crop.circle")
                     Label("White outlines warn of an attack. Move out or dash through it.",systemImage:"forward.fill")
                     Label("Choose one boost for the next level. Change pace from Home or enable auto-slash in Settings.",systemImage:"sparkles")
                 }.frame(maxWidth:.infinity,alignment:.leading)
@@ -690,7 +809,7 @@ struct StoryView: View {
         }.frame(width:76,height:76)
             .background(charged ? Color.orange.opacity(0.9) : pine.opacity(0.88),in:Circle())
             .overlay(Circle().stroke(amber,lineWidth:charged ? 4 : 2))
-            .shadow(color:charged || book.lesson == 1 || book.lesson == 3 ? amber : .clear,radius:9)
+            .shadow(color:charged || book.lesson == 1 || book.lesson == 3 || book.lesson == 5 ? amber : .clear,radius:9)
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance:0).onChanged { value in
                 guard book.page == .play, let scene = book.scene else { return }
@@ -778,13 +897,13 @@ struct StoryView: View {
                 HStack {
                     Text("Practice  ·  \(min(5,step+1))/5").bold()
                     Spacer()
-                    link(step == 5 ? "Finish" : "Skip practice","chevron.right",book.leavePractice)
+                    link(step >= 5 ? "Finish" : "Skip practice","chevron.right",book.leavePractice)
                 }.padding(.horizontal,12).background(pine.opacity(0.78),in:Capsule())
             } else if let room = book.scene?.room {
                 HStack(alignment:.top) {
                     Button(action:book.showMap) {
                         TimelineView(.periodic(from:.now,by:0.14)) { _ in
-                            radar(room,expanded:false).frame(width:104,height:70)
+                            radar(room,expanded:false).frame(width:120,height:78)
                         }
                     }.accessibilityLabel("Map")
                     Spacer()
@@ -831,33 +950,85 @@ struct StoryView: View {
                 action("Resume","play.fill",book.resume)
                 link("Skip practice","house",book.leavePractice)
             } else if paused || lost {
-                Text(lost ? "Dash when the outline appears. Auto-slash is available in Settings." : "Clear every guard, then follow the path to the lantern. Home restarts this level.")
+                Text(lost ? (book.coaching.isEmpty ? "Try Auto-slash in Settings." : book.coaching) : "Clear every guard and reach the lantern. Tap Slash near an incoming star to deflect.")
+                if let item = book.scene.flatMap({ Trail.Boost(rawValue:$0.room.gift) }) {
+                    Text(item.title+"  ·  "+item.detail).foregroundColor(amber)
+                }
                 HStack(spacing:18) {
                     action(paused ? "Resume" : "Try again","play.fill") { if paused { book.resume() } else { book.start(book.stage) } }
                     link("Help","questionmark.circle") { book.inspect(.help) }
                     link("Settings","slider.horizontal.3") { book.inspect(.settings) }
                     link("Home","house",book.home)
                 }
-            } else if end {
-                Text("Eighteen flames guide the villagers home. The valley is awake again.")
-                action("Return home","house",book.home)
             } else {
-                let next = book.stage+1
-                Text("Unlocked  ·  "+book.maps[next].name).bold()
-                if next%3 == 0 { Text(Trail.Biome.allCases[next/3].tip).foregroundColor(amber) }
-                Text(book.lines[next]).frame(maxWidth:580)
-                if next%3 != 0 && next == book.lit {
-                    Text("Choose one for this level  ·  +1 damage, +2 hearts or faster dash").font(.subheadline).foregroundColor(amber)
-                    HStack(spacing:18) {
-                        ForEach(0..<3,id:\.self) { i in
-                            link(book.gifts[i],["bolt","heart","wind"][i]) { book.gift = i; book.start(next) }
-                        }
-                    }
-                } else {
-                    action("Continue","arrow.right") { book.start(next) }
+                travel
+                if let route = book.scene?.room.reading.alertRoute {
+                    Text(route ? "Alert patrol  ·  Aggressive route" : "Quiet approach  ·  Safe route").font(.subheadline)
                 }
-                link("Home","house",book.home)
+                if end {
+                    Text("Eighteen flames guide the villagers home. The valley is awake again.")
+                } else if book.unlocked {
+                    Text("Unlocked  ·  "+book.maps[book.next].name).bold()
+                } else {
+                    Text("Replay complete  ·  \(book.lit) of 18 lit")
+                }
+                HStack(spacing:24) {
+                    if book.unlocked && !end { action("Open chest","shippingbox.fill",book.openChest) }
+                    else { action("Your path","map",book.showRoute) }
+                    link("Profile","person.crop.circle") { book.home(); showStyle = true; book.page = .journal }
+                    link("Home","house",book.home)
+                }
             }
         }.multilineTextAlignment(.center).padding(.horizontal,12)
+    }
+    private var travel: some View {
+        let from = book.stage, to = book.unlocked ? book.next : book.stage
+        let progress = advanced || gentle
+        return ZStack {
+            Capsule().fill(.white.opacity(0.25)).frame(width:240,height:4)
+            Capsule().fill(amber).frame(width:progress ? 240 : 1,height:4).frame(width:240,alignment:.leading)
+            HStack {
+                Text("✓ \(from+1)").bold()
+                Spacer()
+                Text(to == from ? "Lit" : "Level \(to+1)").bold()
+            }.frame(width:380)
+            TimelineView(.animation(minimumInterval:1.0/12,paused:gentle)) { context in
+                let frame = gentle ? 0 : Int(context.date.timeIntervalSinceReferenceDate*12)%6
+                Image(uiImage:Self.runner[frame]).resizable().scaledToFit()
+            }.frame(width:102,height:102)
+                .shadow(color:amber,radius:6).offset(x:progress ? 112 : -112,y:-14)
+        }.frame(height:66)
+        .onAppear { withAnimation(gentle ? nil : .easeInOut(duration:0.86).delay(0.22)) { advanced = true } }
+        .onDisappear { advanced = false }
+    }
+    private static let runner = (1...6).map { InkArt.image("characters/player/east/run/ninja_east_run_0\($0).png") }
+    private static let treasure = InkArt.ink("cache-open")
+    private var chest: some View {
+        VStack(spacing:10) {
+            HStack {
+                Image(uiImage:Self.treasure).resizable().scaledToFit().frame(width:88,height:75)
+                VStack(alignment:.leading) {
+                    caption("Shrine chest  ·  Level \(book.next+1)")
+                    heading(book.maps[book.next].name)
+                }
+                Spacer()
+                link("Later","house",book.home)
+            }
+            Text(book.recording ? "Choose one for this level and its retries. Profile records your choice." : "Choose one for this level and its retries. Play style tracking is off.").font(.subheadline)
+            HStack(spacing:16) {
+                ForEach(Trail.Boost.pair(for:book.next),id:\.rawValue) { item in
+                    Button { book.claim(item) } label: {
+                        VStack(spacing:6) {
+                            Image(systemName:item.icon).font(.title2)
+                            caption(item.aggressive ? "Aggressive" : "Safe")
+                            Text(item.title).font(.title3.bold())
+                            Text(item.detail).font(.subheadline)
+                        }.frame(maxWidth:.infinity).padding(12)
+                        .background((item.aggressive ? amber : Color.mint).opacity(0.14),in:RoundedRectangle(cornerRadius:23))
+                        .overlay(RoundedRectangle(cornerRadius:23).stroke(item.aggressive ? amber : Color.mint))
+                    }.accessibilityLabel(item.title).accessibilityHint(item.detail)
+                }
+            }
+        }.frame(maxWidth:590).padding()
     }
 }
