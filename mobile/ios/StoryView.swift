@@ -165,9 +165,8 @@ final class Story: ObservableObject {
     @Published var earned = false
     let inks = ["Honey","Glacier","Jade","Ember","Iris","Dawn"]
     let colors: [UIColor] = [.systemYellow,.systemCyan,.systemMint,.systemOrange,.systemPurple,.white]
-    func dyes(for hero: Trail.Fighter) -> [Int:UIColor] {
+    func dyes() -> [Int:UIColor] {
         var dyes = [Int:UIColor]()
-        if hero == .kite { dyes[0] = .systemIndigo; dyes[1] = .white }
         for (slot,item) in save.wear { dyes[slot] = [UIColor.systemRed,.systemPurple,.white][item/5] }
         return dyes
     }
@@ -252,7 +251,7 @@ final class Story: ObservableObject {
         bonus = ""
         if practice { room.beginLesson() }
         lesson = room.lesson
-        let display = InkScene(room:room,dyes:dyes(for:room.fighter))
+        let display = InkScene(room:room,dyes:dyes())
         display.lessonChanged = { [weak self] step in self?.lesson = step }
         earned = false
         if colors.indices.contains(equipped) { display.trailColor = colors[equipped] }
@@ -520,9 +519,10 @@ struct StoryView: View {
     }
 
     private func portrait(_ fighter: Trail.Fighter, size: CGFloat) -> some View {
-        let dyes = book.dyes(for:fighter)
+        let dyes = book.dyes()
         let tint = Color(uiColor:dyes[4] ?? (book.equipped >= 0 ? book.colors[book.equipped] : fighter == .ink ? .systemOrange : .systemCyan))
-        let art = InkArt.costume(Self.idle,dyes:dyes)
+        let art = fighter == .kite ? InkArt.kite(side:"south",pose:"idle",frame:0,dyes:dyes)
+            : InkArt.costume(Self.idle,dyes:dyes)
         return ZStack {
             Circle().fill(RadialGradient(colors:[tint.opacity(0.8),tint.opacity(0.12),.clear],center:.center,startRadius:0,endRadius:size*0.52))
             Circle().trim(from:0.04,to:0.96).stroke(tint,lineWidth:2).rotationEffect(.degrees(90)).padding(size*0.09)
@@ -1525,7 +1525,8 @@ struct StoryView: View {
             }.frame(width:380)
             TimelineView(.animation(minimumInterval:1.0/12,paused:gentle)) { context in
                 let frame = gentle ? 0 : Int(context.date.timeIntervalSinceReferenceDate*12)%6
-                Image(uiImage:Self.runner[frame]).resizable().scaledToFit()
+                let kite = book.scene.flatMap { $0.room.fighter == .kite ? $0.kiteFrame("east","run",frame) : nil }
+                Image(uiImage:kite ?? Self.runner[frame]).resizable().scaledToFit()
             }.frame(width:102,height:102)
                 .shadow(color:amber,radius:6).offset(x:progress ? 112 : -112,y:-14)
         }.frame(height:66)

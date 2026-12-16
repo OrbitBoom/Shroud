@@ -33,6 +33,97 @@ enum InkArt {
         }
         return ctx.makeImage().map { UIImage(cgImage:$0) } ?? image
     }
+    // Kite has a separate silhouette and pose set. The same renderer supplies the wardrobe preview.
+    static func kite(side: String, pose: String, frame: Int, dyes: [Int:UIColor]) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        return UIGraphicsImageRenderer(size:CGSize(width:112,height:112),format:format).image { canvas in
+            let ctx = canvas.cgContext
+            let outline = UIColor(red:0.07,green:0.10,blue:0.18,alpha:1)
+            let paper = UIColor(red:1,green:0.91,blue:0.67,alpha:1)
+            let straw = UIColor(red:0.75,green:0.49,blue:0.25,alpha:1)
+            let coat = dyes[0] ?? UIColor(red:0.22,green:0.29,blue:0.70,alpha:1)
+            let band = dyes[1] ?? UIColor(red:0.82,green:0.24,blue:0.55,alpha:1)
+            let lash = dyes[2] ?? UIColor(red:1,green:0.67,blue:0.84,alpha:1)
+            let north = side == "north"
+            let profile = side == "east" || side == "west"
+            let stride = pose == "run" ? cos(CGFloat(frame)*CGFloat.pi/3)*11 : 0
+            let bob = pose == "run" ? abs(stride)*0.23 : pose == "idle" ? CGFloat(frame % 3)*0.55 : 0
+            let attack = pose == "slash" || pose == "throw"
+            let windup = attack && frame < 2
+            let offset: CGFloat = profile ? 6 : 0
+            if side == "west" {
+                ctx.translateBy(x:112,y:0)
+                ctx.scaleBy(x:-1,y:1)
+            }
+            ctx.translateBy(x:0,y:-bob)
+            if pose == "dash" {
+                ctx.translateBy(x:profile ? 14 : 0,y:5)
+                ctx.rotate(by:profile ? 0.23 : 0)
+            }
+            func shape(_ points: [(CGFloat,CGFloat)], _ color: UIColor) {
+                ctx.beginPath()
+                ctx.addLines(between:points.map { CGPoint(x:$0.0,y:$0.1) })
+                ctx.closePath()
+                ctx.setFillColor(color.cgColor)
+                ctx.fillPath()
+            }
+            func line(_ points: [(CGFloat,CGFloat)], _ color: UIColor, width: CGFloat) {
+                ctx.beginPath()
+                ctx.addLines(between:points.map { CGPoint(x:$0.0,y:$0.1) })
+                ctx.setStrokeColor(color.cgColor)
+                ctx.setLineCap(.round)
+                ctx.setLineJoin(.round)
+                ctx.setLineWidth(width)
+                ctx.strokePath()
+            }
+            // Separate boots, two coat tails and a long asymmetric sash keep the silhouette readable.
+            line([(49,72),(47-stride,87),(40-stride,91)],outline,width:10)
+            line([(61,72),(64+stride,88),(70+stride,91)],outline,width:10)
+            line([(46-stride,86),(40-stride,90)],paper,width:3)
+            line([(64+stride,87),(70+stride,90)],paper,width:3)
+            let flutter = pose == "dash" ? -11 : stride*0.6
+            shape([(49,54),(30,67),(14,79+flutter),(30,83+flutter),(52,66)],band)
+            shape([(39,43),(66,41),(77,57),(78+stride*0.3,84),(58,77),(43-stride*0.3,86),(36,66)],outline)
+            shape([(42,46),(64,44),(73,57),(74+stride*0.3,80),(59,72),(46-stride*0.3,81),(40,65)],coat)
+            line([(44,61),(57,65),(70,59)],paper,width:3)
+            if !north { line([(54+offset,48),(48+offset,61),(52+offset,73)],band,width:3) }
+            let forearm: [(CGFloat,CGFloat)] = windup ? [(68,50),(80,40),(72,33)] :
+                attack ? [(67,51),(81,54),(90,48)] : [(65,51),(74+stride*0.3,60),(76+stride*0.3,66)]
+            line(forearm,outline,width:10)
+            line(forearm,paper,width:5)
+            if pose == "slash" && !windup {
+                let arc = [CGPoint(x:89,y:48),CGPoint(x:103,y:44),CGPoint(x:108,y:28-CGFloat(frame)*2),CGPoint(x:96,y:23)]
+                let curve = CGMutablePath()
+                curve.move(to:arc[0])
+                curve.addCurve(to:arc[3],control1:arc[1],control2:arc[2])
+                ctx.addPath(curve)
+                ctx.setStrokeColor(outline.cgColor)
+                ctx.setLineWidth(6)
+                ctx.strokePath()
+                ctx.addPath(curve)
+                ctx.setStrokeColor(lash.cgColor)
+                ctx.setLineWidth(3)
+                ctx.strokePath()
+            } else if pose != "throw" {
+                let grip = forearm[forearm.count-1]
+                line([grip,(grip.0+6,grip.1+6),(grip.0+4,grip.1+13),(grip.0-3,grip.1+11)],lash,width:2.5)
+            }
+            shape([(40+offset,28),(66+offset,28),(68+offset,42),(57+offset,49),(43+offset,43)],outline)
+            if !north {
+                shape([(43+offset,33),(65+offset,33),(64+offset,41),(56+offset,45),(45+offset,40)],band)
+                line(profile ? [(57+offset,36),(62+offset,37)] : [(48,37),(63,37)],paper,width:2.5)
+            }
+            // A broad conical hat and its lit brim identify Kite from any direction.
+            let tip: CGFloat = 54+offset
+            let brim: CGFloat = north ? 35 : 32
+            shape([(25+offset,brim),(tip-4,13),(tip+4,13),(82+offset,brim),(68+offset,brim+7),(40+offset,brim+7)],outline)
+            shape([(30+offset,brim-1),(tip,16),(77+offset,brim-1),(67+offset,brim+3),(43+offset,brim+3)],paper)
+            shape([(tip,16),(77+offset,brim-1),(67+offset,brim+3),(tip+1,brim+2)],straw)
+            line([(31+offset,brim-1),(55+offset,brim+3),(76+offset,brim-1)],band,width:2.5)
+        }
+    }
+
     // Original fox courier. Stride, trailing scarf and throwing arm share a six-frame cycle.
     static func courier(_ frame: Int) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
@@ -268,6 +359,24 @@ final class InkScene: SKScene {
         cache[name] = t
         return t
     }
+    private var kiteFrames = [String:UIImage]()
+    func kiteFrame(_ side: String, _ pose: String, _ frame: Int) -> UIImage {
+        let key = "kite/\(side)/\(pose)/\(frame)"
+        if let image = kiteFrames[key] { return image }
+        let image = InkArt.kite(side:side,pose:pose,frame:frame,dyes:dyes)
+        kiteFrames[key] = image
+        return image
+    }
+    private func heroTexture(_ side: String, _ pose: String, _ frame: Int) -> SKTexture {
+        guard room.fighter == .kite else {
+            return texture("characters/player/\(side)/\(pose)/ninja_\(side)_\(pose)_0\(frame+1)")
+        }
+        let key = "kite/\(side)/\(pose)/\(frame)"
+        if let found = cache[key] { return found }
+        let sprite = SKTexture(image:kiteFrame(side,pose,frame))
+        cache[key] = sprite
+        return sprite
+    }
     private func add(_ node: SKNode,_ z: Double) {
         node.zPosition = z
         ground.addChild(node)
@@ -455,7 +564,7 @@ final class InkScene: SKScene {
     func prepareFrames(_ completion: @escaping () -> Void) {
         for side in ["east","north","south","west"] {
             for (state,count) in [("idle",4),("run",runFrames(side)),("slash",5),("throw",5),("dash",4)] {
-                for i in 1...count { _ = texture("characters/player/\(side)/\(state)/ninja_\(side)_\(state)_0\(i)") }
+                for frame in 0..<count { _ = heroTexture(side,state,frame) }
             }
         }
         for symbol in ["dash-smoke","control-slash","sword-impact"] { _ = texture("living-ink/"+symbol) }
@@ -565,6 +674,11 @@ final class InkScene: SKScene {
         shade.isHidden = room.echo == nil
         if let echo = room.echo {
             shade.position = pos(echo.origin)
+            if room.fighter == .kite {
+                let aim = echo.direction
+                let side = abs(aim.x) > abs(aim.y) ? (aim.x < 0 ? "west" : "east") : (aim.y < 0 ? "north" : "south")
+                shade.texture = heroTexture(side,"idle",0)
+            }
             shade.alpha = min(1,echo.time*4)
         }
         for (i,node) in gates.enumerated() {
@@ -644,7 +758,7 @@ final class InkScene: SKScene {
         case "run": frame = Int(t*(room.sprinting ? 19 : 13))%runFrames(side)
         default: frame = calm ? 0 : Int(t*4)%4
         }
-        player.texture = texture("characters/player/\(side)/\(state)/ninja_\(side)_\(state)_0\(frame+1)")
+        player.texture = heroTexture(side,state,frame)
         let sign: CGFloat = side == "west" ? -1 : 1
         raised.isHidden = !room.sprinting || state != "run" || room.fighter != .ink
         raised.position = CGPoint(x:sign*20,y:calm ? 0 : sin(t*19)*3)
