@@ -13,6 +13,64 @@ final class ShroudApp: UIResponder, UIApplicationDelegate {
     }
 }
 
+// Keyboard events use the same fixed-step movement, cooldowns and targeting as touch.
+final class StoryHost: UIHostingController<StoryView> {
+    private var keys = Set<UIKeyboardHIDUsage>()
+    private var story: Story { rootView.book }
+    override var canBecomeFirstResponder: Bool { true }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        becomeFirstResponder()
+    }
+    func clearKeys() { keys.removeAll() }
+    private func move(_ room: Trail) {
+        let x = (keys.contains(.keyboardD) ? 1 : 0) - (keys.contains(.keyboardA) ? 1 : 0)
+        let y = (keys.contains(.keyboardS) ? 1 : 0) - (keys.contains(.keyboardW) ? 1 : 0)
+        room.movement = Point(x:Double(x),y:Double(y)).unit
+        if room.movement != .zero {
+            room.following = false
+            story.following = false
+        }
+    }
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard let room = story.scene?.room, story.page == .play else {
+            super.pressesBegan(presses,with:event)
+            return
+        }
+        for press in presses {
+            guard let key = press.key?.keyCode, keys.insert(key).inserted else { continue }
+            switch key {
+            case .keyboardW,.keyboardA,.keyboardS,.keyboardD: move(room)
+            case .keyboardJ: room.act(.slash)
+            case .keyboardK: room.act(.star)
+            case .keyboardSpacebar: room.act(.dash)
+            case .keyboardL: room.activate()
+            case .keyboardLeftShift,.keyboardRightShift: if room.held == nil { room.held = .slash }
+            case .keyboardEscape,.keyboardP: clearKeys(); story.pause()
+            case .keyboardM: if story.lesson == nil { clearKeys(); story.showMap() }
+            default: super.pressesBegan([press],with:event)
+            }
+        }
+    }
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        for press in presses {
+            guard let key = press.key?.keyCode, keys.remove(key) != nil,
+                  story.page == .play, let room = story.scene?.room else {
+                super.pressesEnded([press],with:event)
+                continue
+            }
+            if key == .keyboardLeftShift || key == .keyboardRightShift { room.clearAim() }
+            if [.keyboardW,.keyboardA,.keyboardS,.keyboardD].contains(key) { move(room) }
+        }
+    }
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        clearKeys()
+        story.scene?.room.movement = .zero
+        story.scene?.room.clearAim()
+        super.pressesCancelled(presses,with:event)
+    }
+}
+
 final class GameScene: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     private let story = Story()
@@ -24,7 +82,7 @@ final class GameScene: UIResponder, UIWindowSceneDelegate {
         if ProcessInfo.processInfo.arguments.contains("-classic") {
             window.rootViewController = GameScreen()
         } else {
-            window.rootViewController = UIHostingController(rootView: StoryView(book:story))
+            window.rootViewController = StoryHost(rootView: StoryView(book:story))
         }
         self.window = window
         window.makeKeyAndVisible()
@@ -40,6 +98,7 @@ final class GameScene: UIResponder, UIWindowSceneDelegate {
 
     func sceneWillResignActive(_ scene: UIScene) {
         story.pause()
+        (window?.rootViewController as? StoryHost)?.clearKeys()
         (window?.rootViewController as? GameScreen)?.suspend()
     }
 }

@@ -2,11 +2,79 @@ import SpriteKit
 import AVFoundation
 
 enum InkArt {
-    static let root = Bundle.main.bundleURL.appendingPathComponent("assets")
+    static let root = (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("assets")
     static func image(_ name: String) -> UIImage {
         UIImage(contentsOfFile:root.appendingPathComponent(name).path) ?? UIImage()
     }
     static func ink(_ name: String) -> UIImage { image("living-ink/"+name+".png") }
+
+    // Tint the red mask and dark fabric independently on the original animation frames.
+    // This work happens once in the texture cache, never on the render loop.
+    static func costume(_ image: UIImage, dyes: [Int:UIColor]) -> UIImage {
+        guard dyes[0] != nil || dyes[1] != nil, let cg = image.cgImage else { return image }
+        let w = cg.width, h = cg.height
+        guard let ctx = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,
+            space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
+              let bytes = ctx.data?.assumingMemoryBound(to:UInt8.self) else { return image }
+        ctx.draw(cg,in:CGRect(x:0,y:0,width:w,height:h))
+        for slot in 0...1 {
+            guard let dye = dyes[slot] else { continue }
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            dye.getRed(&r,green:&g,blue:&b,alpha:&a)
+            for i in stride(from:0,to:w*h*4,by:4) where bytes[i+3] > 128 {
+                let red = Int(bytes[i]), green = Int(bytes[i+1]), blue = Int(bytes[i+2])
+                if slot == 1 ? (red > green*2 && red > blue*2 && red > 65) : (max(red,green,blue) < 50 && red > 2) {
+                    let light = min(CGFloat(bytes[i+3]),slot == 1 ? CGFloat(red) : CGFloat(red*3+24))
+                    bytes[i] = UInt8(clamping:Int(r*light))
+                    bytes[i+1] = UInt8(clamping:Int(g*light))
+                    bytes[i+2] = UInt8(clamping:Int(b*light))
+                }
+            }
+        }
+        return ctx.makeImage().map { UIImage(cgImage:$0) } ?? image
+    }
+    // Original fox courier. Stride, trailing scarf and throwing arm share a six-frame cycle.
+    static func courier(_ frame: Int) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        return UIGraphicsImageRenderer(size:CGSize(width:110,height:110),format:format).image { canvas in
+            let ctx = canvas.cgContext
+            let ink = UIColor(red:0.055,green:0.09,blue:0.15,alpha:1)
+            let silk = UIColor(red:0.05,green:0.9,blue:0.79,alpha:1)
+            let ivory = UIColor(red:1,green:0.94,blue:0.78,alpha:1)
+            let phase = CGFloat(frame)*CGFloat.pi/3
+            let stride = frame < 6 ? cos(phase)*12 : 4
+            func oval(_ x: CGFloat,_ y: CGFloat,_ w: CGFloat,_ h: CGFloat,_ color: UIColor) {
+                ctx.setFillColor(color.cgColor)
+                ctx.fillEllipse(in:CGRect(x:x,y:y,width:w,height:h))
+            }
+            func shape(_ points: [(CGFloat,CGFloat)],_ color: UIColor) {
+                ctx.beginPath()
+                ctx.addLines(between:points.map { CGPoint(x:$0.0,y:$0.1) })
+                ctx.closePath()
+                ctx.setFillColor(color.cgColor)
+                ctx.fillPath()
+            }
+            oval(38-stride,78,17,10,ink)
+            oval(56+stride,77,18,11,ink)
+            ctx.translateBy(x:0,y:frame == 6 ? 4 : -abs(stride)*0.22)
+            let tail = 39+sin(phase)*8
+            shape([(46,57),(25,55),(3,tail),(15,tail+20),(43,69)],silk)
+            shape([(48,62),(21,66),(9,79),(46,69)],.systemTeal)
+            oval(32,30,52,55,ink)
+            shape([(36,57),(30,15),(54,32),(68,34),(85,17),(83,58)],ink)
+            shape([(40,47),(35,23),(55,37),(68,39),(81,25),(80,48),(87,54),(66,65),(46,57)],ivory)
+            shape([(45,42),(62,47),(60,53),(51,52)],ink)
+            shape([(70,47),(80,41),(77,51),(69,53)],ink)
+            shape([(59,56),(71,56),(66,61)],.systemRed)
+            shape([(35,55),(62,68),(80,61),(69,74),(34,65)],silk)
+            oval(35-stride,64,15,12,.systemTeal)
+            let hand: CGFloat = frame == 6 ? 71 : frame == 7 ? 89 : 70+stride
+            let y: CGFloat = frame == 6 ? 29 : frame == 7 ? 58 : 66
+            oval(hand,y,13,13,ink)
+            oval(hand+3,y+3,7,7,.systemOrange)
+        }
+    }
 
     // Compose only once per stage. Stone edges coincide with the navigation grid.
     static func terrain(_ room: Trail) -> SKTexture {
@@ -156,34 +224,12 @@ final class InkScene: SKScene {
     let dyes: [Int:UIColor]
     private var gates = [SKSpriteNode]()
     private var wardLabels = [Int:SKLabelNode]()
-    // Tint the red mask and dark fabric independently on the original animation frames.
-    // This work happens once in the texture cache, never on the render loop.
-    private func costume(_ image: UIImage) -> UIImage {
-        guard dyes[0] != nil || dyes[1] != nil, let cg = image.cgImage else { return image }
-        let w = cg.width, h = cg.height
-        guard let ctx = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,
-            space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
-              let bytes = ctx.data?.assumingMemoryBound(to:UInt8.self) else { return image }
-        ctx.draw(cg,in:CGRect(x:0,y:0,width:w,height:h))
-        for slot in 0...1 {
-            guard let dye = dyes[slot] else { continue }
-            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-            dye.getRed(&r,green:&g,blue:&b,alpha:&a)
-            for i in stride(from:0,to:w*h*4,by:4) where bytes[i+3] > 128 {
-                let red = Int(bytes[i]), green = Int(bytes[i+1]), blue = Int(bytes[i+2])
-                if slot == 1 ? (red > green*2 && red > blue*2 && red > 65) : (max(red,green,blue) < 50 && red > 2) {
-                    let light = min(CGFloat(bytes[i+3]),slot == 1 ? CGFloat(red) : CGFloat(red*3+24))
-                    bytes[i] = UInt8(clamping:Int(r*light))
-                    bytes[i+1] = UInt8(clamping:Int(g*light))
-                    bytes[i+2] = UInt8(clamping:Int(b*light))
-                }
-            }
-        }
-        return ctx.makeImage().map { UIImage(cgImage:$0) } ?? image
-    }
     let room: Trail
     let sound = TrailAudio()
     let player = SKSpriteNode()
+    private var courier = [SKTexture]()
+    private var lastGuard = [Point]()
+    private let raised = SKShapeNode()
     let eye = SKCameraNode()
     let ground = SKNode()
     private var actors = [SKSpriteNode](), warnings = [SKShapeNode](), bars = [SKSpriteNode]()
@@ -217,7 +263,7 @@ final class InkScene: SKScene {
                 renderer.cgContext.clip(to:CGRect(x:4,y:4,width:cg.width-4,height:cg.height-4))
                 raw.draw(at:.zero)
             }
-            t = SKTexture(image:name.contains("ninja_shuriken") ? clean : costume(clean))
+            t = SKTexture(image:name.contains("ninja_shuriken") ? clean : InkArt.costume(clean,dyes:dyes))
         } else { t = SKTexture(image:raw) }
         cache[name] = t
         return t
@@ -268,7 +314,11 @@ final class InkScene: SKScene {
             marker.colorBlendFactor = 0.88
             add(marker,2)
         }
+        if room.guards.contains(where:{ $0.runner }) {
+            courier = (0..<8).map { SKTexture(image:InkArt.courier($0)) }
+        }
         for g in room.guards {
+            lastGuard.append(g.at)
             let role = g.kind == .target ? "sword" : g.kind.rawValue
             let file = g.kind == .target ? "environments/training/env_training_straw_dummy_01" :
                 (g.kind.boss ? "living-ink/"+role : "characters/enemies/enemy_"+role+"_idle")
@@ -311,6 +361,19 @@ final class InkScene: SKScene {
         player.addChild(shadow)
         player.size = CGSize(width:118,height:118)
         add(player,5)
+        let bladePath = CGMutablePath()
+        bladePath.move(to:.zero)
+        bladePath.addLine(to:CGPoint(x:4,y:40))
+        bladePath.addLine(to:CGPoint(x:0,y:53))
+        bladePath.addLine(to:CGPoint(x:-3,y:5))
+        bladePath.closeSubpath()
+        raised.path = bladePath
+        raised.fillColor = .white
+        raised.strokeColor = dyes[2] ?? .systemYellow
+        raised.glowWidth = 3
+        raised.zPosition = 0.3
+        raised.isHidden = true
+        player.addChild(raised)
         shade.texture = texture("characters/shadow_echo/shadow_echo_idle_01")
         shade.size = player.size
         shade.color = .cyan
@@ -396,7 +459,7 @@ final class InkScene: SKScene {
             }
         }
         for symbol in ["dash-smoke","control-slash","sword-impact"] { _ = texture("living-ink/"+symbol) }
-        SKTexture.preload(Array(cache.values)) { DispatchQueue.main.async { completion() } }
+        SKTexture.preload(Array(cache.values)+courier) { DispatchQueue.main.async { completion() } }
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
@@ -578,10 +641,15 @@ final class InkScene: SKScene {
         switch state {
         case "dash": frame = min(3,Int((0.16-room.dash)*25))
         case "throw","slash": frame = min(4,Int((0.24-room.animation)*20))
-        case "run": frame = Int(t*13)%runFrames(side)
+        case "run": frame = Int(t*(room.sprinting ? 19 : 13))%runFrames(side)
         default: frame = calm ? 0 : Int(t*4)%4
         }
         player.texture = texture("characters/player/\(side)/\(state)/ninja_\(side)_\(state)_0\(frame+1)")
+        let sign: CGFloat = side == "west" ? -1 : 1
+        raised.isHidden = !room.sprinting || state != "run" || room.fighter != .ink
+        raised.position = CGPoint(x:sign*20,y:calm ? 0 : sin(t*19)*3)
+        raised.zRotation = sign*(calm ? 0.32 : 0.32+0.09*sin(t*19))
+        player.zRotation = room.sprinting && !calm ? -sign*0.12 : 0
         let guide = room.waypoint-room.hero
         let direction = guide.unit
         for (i,dot) in dots.enumerated() {
@@ -610,13 +678,29 @@ final class InkScene: SKScene {
             }
             b.isHidden = a.isHidden
             guard !a.isHidden else { continue }
-            if !g.kind.boss && g.kind != .target {
-                let pose = g.wind > 0 ? (g.kind == .ranged ? "aim" : "windup") : g.retreat > 0 ? "move" : "idle"
+            let walking = (lastGuard[i]-g.at).length > 0.001 || g.retreat > 0
+            lastGuard[i] = g.at
+            let phase = t*(g.runner ? 16 : 11)+Double(i)
+            if g.runner {
+                let stride = walking && !calm ? Int(phase)%6 : 1
+                a.texture = courier[g.wind > 0 ? 6 : g.striking > 0 ? 7 : stride]
+            } else if !g.kind.boss && g.kind != .target {
+                let ranged = g.kind == .ranged
+                let rest = walking && (calm || sin(phase) > 0) ? "move" : "idle"
+                let attack = g.striking > 0 ? (ranged ? "fire" : "attack_01") : rest
+                let pose = g.flash > 0 ? "hurt" : g.wind > 0 ? (ranged ? "aim" : "windup") : attack
                 a.texture = texture("characters/enemies/enemy_"+g.kind.rawValue+"_"+pose)
             }
             a.position = pos(g.at)
-            if !calm { a.position.y += 2.5*sin(t*4+Double(i)) }
-            a.xScale = room.hero.x < g.at.x ? -1 : 1
+            let facing: CGFloat = room.hero.x < g.at.x ? -1 : 1
+            a.xScale = facing
+            if !calm && g.kind != .target {
+                let lunge = max(0,g.striking/0.18)
+                a.position.y += walking ? abs(sin(phase))*4 : sin(t*4+Double(i))*1.4
+                a.position.x += facing*lunge*7
+                a.zRotation = facing*(g.wind > 0 ? 0.12 : -lunge*0.22)
+                a.yScale = g.wind > 0 ? 0.93 : 1+lunge*0.07
+            } else { a.zRotation = 0; a.yScale = 1 }
             a.colorBlendFactor = max(0,g.flash*5)
             b.position = CGPoint(x:a.position.x-22,y:a.position.y+(g.kind.boss ? 50 : 32))
             b.xScale = Double(g.hp)/Double(g.maxHP)

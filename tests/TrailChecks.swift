@@ -19,7 +19,43 @@ import Foundation
         precondition(ledger.score(.risk) == 50 && ledger.marks(.risk).isEmpty)
         ledger.claim(.blessing,for:1)
         ledger.claim(.blade,for:1)
-        precondition(ledger.score(.risk) == 42 && ledger.history.count == 1)
+        precondition(ledger.score(.risk) == 38 && ledger.history.count == 1)
+        let danger = duel()
+        danger.life = 2
+        danger.act(.slash)
+        let pressure = danger.result.evidence!
+        precondition(pressure.contains { $0.trait == .risk && $0.positive })
+        ledger.apply(2,title:"Risk",votes:pressure,note:"")
+        precondition(ledger.score(.risk) == 50)
+        ledger.claim(.blade,for:3)
+        precondition(ledger.score(.risk) == 63)
+        var weather = Trail.Reading()
+        weather.combatThrows = 2
+        weather.combatCuts = 1
+        weather.won = true
+        weather.rules = 6
+        var testSave = StorySave()
+        testSave.record(weather,mastered:false)
+        precondition(testSave.terrain(1,dusk:false) == .wind && testSave.terrain(0,dusk:false) == .garden)
+        weather.stage = 1
+        weather.won = false
+        weather.combatThrows = 0
+        weather.dashCount = 30
+        precondition(Trail.Biome.response(to:weather) == nil)
+        weather.dangerDashes = 2
+        precondition(Trail.Biome.response(to:weather) == .snow)
+        testSave.record(weather,mastered:false)
+        precondition(testSave.forecast == .wind)
+        weather.dangerDashes = 0
+        weather.alertRoute = false
+        precondition(Trail.Biome.response(to:weather) == .marsh)
+        weather.assisted = true
+        precondition(Trail.Biome.response(to:weather) == nil)
+        let dodge = duel()
+        dodge.guards[0].wind = 0.5
+        dodge.guards[0].aim = dodge.hero
+        dodge.act(.dash)
+        precondition(dodge.result.dangerDashes == 1)
         let hit = Trail.Vote(.fortitude,true,"Return")
         let lost = Trail.Vote(.fortitude,false,"Overcommit")
         ledger.apply(1,title:"Test",votes:[hit],note:"")
@@ -211,8 +247,19 @@ import Foundation
             }
         }
         precondition(saved.voyages == 3 && saved.credits == 3 && saved.lit == 3 && saved.plan == .silk)
-        for i in 0..<3 { precondition(saved.open() == i); saved.toggle(i) }
-        precondition(saved.open() == nil && saved.wear.count == 3)
+        for _ in 0..<3 {
+            let item = saved.open()!
+            saved.toggle(item)
+            precondition(saved.wear[item%5] == item)
+        }
+        precondition(saved.open() == nil && Set(saved.collection).count == 3)
+        saved.write(defaults)
+        precondition(StorySave.load(defaults,slot:1).lit == 0)
+        testSave.write(defaults,slot:1)
+        testSave.erase()
+        testSave.write(defaults,purge:true,slot:1)
+        precondition(StorySave.load(defaults,slot:1).lit == 1 && StorySave.load(defaults,slot:1).rows.isEmpty)
+        precondition(StorySave.load(defaults).collection == saved.collection && !StorySave.load(defaults).rows.isEmpty)
         saved.erase()
         saved.write(defaults,purge:true)
         for key in [StorySave.key,StorySave.backup] {
@@ -272,7 +319,10 @@ import Foundation
         completed.lit = 18
         completed.flawless = Set(0..<18)
         completed.voyages = 9
-        for item in 0..<15 { precondition(completed.open() == item) }
+        completed.opened = 3
+        precondition(completed.collection == [0,1,2])
+        for _ in 3..<15 { precondition(completed.open() != nil) }
+        precondition(Set(completed.collection) == Set(0..<15))
         precondition(completed.pending == 0 && completed.open() == nil)
         print("Cleared all 119 patrol variants, six refuge retries and 15 unique relics")
         let all = Set((1..<18).flatMap { Trail.Boost.pair(for:$0) })
@@ -282,6 +332,22 @@ import Foundation
             precondition(roof.gust(3.9) == .zero && roof.gust(12) == .zero)
             precondition(roof.gust(4).unit == [Point(x:0,y:1),east,Point(x:0,y:-1)][i-3])
         }
+        for (stage,map) in levels.enumerated() {
+            for dusk in [false,true] {
+                for terrain in [Trail.Biome.wind,.snow,.marsh] {
+                    let room = Trail(map,stage:stage,pace:0,gift:-1,dusk:dusk,terrain:terrain)
+                    precondition(room.biome == terrain && room.result.terrain == terrain.rawValue)
+                    if terrain == .wind { precondition(room.gust(5).length > 0) }
+                    room.following = true
+                    for _ in 0..<7200 {
+                        room.tick(1/60,assist:true)
+                        if room.victory || room.life <= 0 { break }
+                    }
+                    precondition(room.victory,"Adaptive weather \(stage) · \(dusk) · \(terrain)")
+                }
+            }
+        }
+        print("Cleared 108 adaptive weather crossings")
         print("Passed native profile, adaptation, protection, rewards, migration and checkpoint checks")
     }
     static func nightfall(_ levels: [TrailMap]) throws {

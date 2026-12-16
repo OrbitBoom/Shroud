@@ -1,6 +1,46 @@
 import XCTest
 
 final class MobileJourneyTests: XCTestCase {
+    #if targetEnvironment(macCatalyst) || os(macOS)
+    func testMacKeys() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-story-test","-story.intro","YES","-trail1.mute","YES"]
+        app.launch()
+        let play = app.buttons["Start journey"].firstMatch
+        XCTAssertTrue(play.waitForExistence(timeout:15))
+        play.click()
+        let keys = app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'WASD'")).firstMatch
+        XCTAssertTrue(keys.waitForExistence(timeout:15))
+        app.typeKey("k",modifierFlags:[])
+        let hit = app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Drag Throw'")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout:8))
+        app.typeKey("m",modifierFlags:[])
+        XCTAssertTrue(app.buttons["Resume"].firstMatch.waitForExistence(timeout:8))
+    }
+    #else
+    func testNewPlayer() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-story-test","-trail1.lit","4","-trail1.mute","YES"]
+        app.launch()
+        func tap(_ name: String) {
+            let button = app.buttons[name].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout:12),name)
+            button.tap()
+        }
+        tap("Profile")
+        tap("Switch player")
+        tap("New profile")
+        tap("Start fresh")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Drag the pad'")).firstMatch.waitForExistence(timeout:15))
+        tap("Pause")
+        tap("Switch player")
+        let first = app.buttons.matching(NSPredicate(format:"label CONTAINS 'Player 1'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout:8))
+        first.tap()
+        XCTAssertTrue(app.buttons["Open chest"].waitForExistence(timeout:8))
+    }
     func testAimedPads() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -83,9 +123,9 @@ final class MobileJourneyTests: XCTestCase {
             shot.lifetime = .keepAlways
             add(shot)
         }
-        tap("Relics · 1")
-        tap("Open Wanderer cache")
-        tap("Crimson Outfit")
+        tap("Customize")
+        tap("Open outfit chest")
+        tap("Equip reward")
         capture("Dye")
         tap("Start expedition")
         tap("Smoke Veil")
@@ -94,9 +134,9 @@ final class MobileJourneyTests: XCTestCase {
         capture("Veil")
         tap("Pause")
         tap("Home")
-        tap("Continue journey")
-        tap("Break the seal")
-        tap("Reveal the scrolls")
+        tap("Open chest")
+        tap("Tap to open")
+        tap("Reveal power-ups")
         XCTAssertTrue(app.buttons["Reed Step"].waitForExistence(timeout:8))
         capture("Journey techniques")
     }
@@ -118,11 +158,13 @@ final class MobileJourneyTests: XCTestCase {
             shot.lifetime = .keepAlways
             add(shot)
         }
-        tap("Dojo")
+        tap("Customize")
         tap("Kite")
-        tap("Learn · 5")
-        tap("Spend 5 embers")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Ember Core' AND label CONTAINS '1 / 2'")).firstMatch.waitForExistence(timeout:7))
+        tap("Home")
+        tap("Upgrades")
+        tap("Health · 0 / 2")
+        tap("Spend 5 coins")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format:"label CONTAINS 'Health' AND label CONTAINS '1 / 2'")).firstMatch.waitForExistence(timeout:7))
         capture("Dojo")
         tap("Home")
         tap("Your path")
@@ -133,8 +175,8 @@ final class MobileJourneyTests: XCTestCase {
         capture("Night combat")
         tap("Pause")
         tap("Home")
-        tap("Dojo")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Ember Core' AND label CONTAINS '1 / 2'")).firstMatch.waitForExistence(timeout:7))
+        tap("Upgrades")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format:"label CONTAINS 'Health' AND label CONTAINS '1 / 2'")).firstMatch.waitForExistence(timeout:7))
     }
 
     func testNativeStory() {
@@ -156,10 +198,10 @@ final class MobileJourneyTests: XCTestCase {
         }
         capture("Home")
         tap("Profile")
-        tap("Guardian seals")
-        capture("Guardian seals")
+        tap("Trails")
+        capture("Trails")
         tap("Play style")
-        let enabled = app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Private to this phone'")).firstMatch
+        let enabled = app.buttons["History and privacy"].firstMatch
         XCTAssertTrue(enabled.waitForExistence(timeout:8))
         tap("Home")
         tap("How to play")
@@ -184,15 +226,15 @@ final class MobileJourneyTests: XCTestCase {
         start.press(forDuration:0.15,thenDragTo:start.withOffset(CGVector(dx:-65,dy:-26)))
         tap("Guide")
         capture("Movement")
-        XCTAssertTrue(app.staticTexts["Shrine lit"].waitForExistence(timeout:35))
+        XCTAssertTrue(app.staticTexts["Level cleared"].waitForExistence(timeout:35))
         capture("Reward")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Fortitude'")).firstMatch.exists)
         tap("Open chest")
         capture("Chest")
-        tap("Break the seal")
+        tap("Tap to open")
         tap("Later")
-        tap("Continue journey")
-        tap("Reveal the scrolls")
+        tap("Open chest")
+        tap("Reveal power-ups")
         capture("Scrolls")
         tap("Lantern’s Blessing")
         capture("Unlocked")
@@ -206,11 +248,11 @@ final class MobileJourneyTests: XCTestCase {
         app.launch()
         tap("Profile")
         capture("Profile")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Risk taking' AND label CONTAINS '42'")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Risk taking' AND label CONTAINS '38'")).firstMatch.exists)
         let origin = app.coordinate(withNormalizedOffset:CGVector(dx:0.42,dy:0.8))
         origin.press(forDuration:0.1,thenDragTo:origin.withOffset(CGVector(dx:0,dy:-185)),withVelocity:.slow,thenHoldForDuration:0.35)
         capture("Reasons")
-        app.swipeUp()
+        tap("History and privacy")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS '0 aggressive choices out of 1'")).firstMatch.waitForExistence(timeout:6))
         let assisted = app.buttons["Guide or auto-slash"].firstMatch
         XCTAssertTrue(assisted.waitForExistence(timeout:5))
@@ -286,4 +328,5 @@ final class MobileJourneyTests: XCTestCase {
         saved.tap()
         XCTAssertTrue(game.waitForExistence(timeout: 15))
     }
+    #endif
 }

@@ -4,6 +4,16 @@
 
 The starting point was feature/living-ink at 60c624a, its [implementation report](LIVING_INK.md), the original project vision and the [Living Ink Figma page](https://www.figma.com/design/vxaj5pPOizbShBiFHf5U6j/Untitled?node-id=78-179). The starting code passed 704 tests. Direct inspection still found missing cache pictures on a small phone, the same Warden footer on different bosses, a gate hiding the player, difficult-to-see damage geometry and larger frame intervals in a late fight than the original opening-room benchmark suggested.
 
+## Story build 11 · iPhone and Mac
+
+Story uses the same SwiftUI, SpriteKit and Swift simulation sources on both platforms. This build adds local players, an interactive home character, gear and fighter previews, coins, glowing upgrade choices, play style gauges and outfit chests with a random unowned item. Existing single-player saves become Player 1. New players use separate slots. Device preferences remain shared.
+
+The white player marker, gold lantern, red enemies and purple bosses refresh during play. The full map pauses. Runners use a fox mask and a mint map center. The field still hides distant guards in mist. Manual wins can change the next terrain to wind, ice or marsh, including movement and shot physics. The first positive Risk taking observation now shows 63, a negative one 38. A close, vulnerable hit at half health or less also counts as pressure. The report envelope stays at native 6. Use the terrain field to distinguish newer attempts.
+
+**Local verification.** The native checks include 108 guided weather crossings, 119 patrol variants, six refuge retries, both fighters on Nightfall, legacy save migration, separate slots and all 15 outfit draws. The iPhone simulator exercised practice, aiming, profile creation, rewards, upgrades, relaunch, expeditions and Nightfall. The Mac UI test used the keyboard for throwing and map inspection. Classic passed 752 Python tests. These automated runs do not establish physical-device frame rates, first-time comprehension or player retention.
+
+**Release recommendation.** Run a small closed beta after checking signing, rights and privacy. Ask first-time players to reach level two, explain the power-up they selected, switch profiles and find the wardrobe without coaching. Verify a real upgrade with an existing save, an uninterrupted 15-minute session and a return the next day before wider distribution. See [the TestFlight checklist](STORY_PILOT.md).
+
 ## Story build 10 · native rules 6
 
 **Owner build.** This supersedes build 9 for native iPhone play. The original campaign has 18 authored layouts. Completing it opens 18 Nightfall crossings on those same layouts with reversed start and finish, new weather, the full patrol, tougher opponents and bosses on the return approach. The new levels extend the campaign without a minimum playtime. Check completion times with real players. Guide and automatic attacks remain available for accessibility.

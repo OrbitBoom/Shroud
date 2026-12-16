@@ -1,6 +1,11 @@
 SHROUD
 
-Private Living Ink beta 0.3.0b3
+Story build 11 for Mac and iPhone
+Open the native Shroud app. On Mac use WASD to move, Shift to sprint, J to slash, K to throw and Space to dash. L activates a timed power, M opens the map and P pauses.
+Profile > Switch player > New profile starts a separate journey. Tap the fighter to customize. Finish a level to earn coins and open the next chest.
+For source build steps see docs/BETA_DISTRIBUTION.md.
+
+Classic Living Ink beta 0.3.0b3
 Open Shroud.app on the development Mac to play. To play on your phone, open Shroud Link.app on the Mac and scan the QR code on the same Wi-Fi. Keep the window open.
 See docs/BETA_TESTERS.md to play and docs/BETA_DISTRIBUTION.md for installation. The public v0.2.0 downloads below are older.
 

@@ -119,7 +119,7 @@ final class Trail {
     }
     final class Guard {
         let kind: Role, maxHP: Int
-        var retreat = 0.0, retreatWait = 0.0
+        var retreat = 0.0, retreatWait = 0.0, striking = 0.0
         var isolated = false, committed = false, leftMark = false
         var withdrawal = 0.0, lastMistake = "", recoveryUntil = -1.0
         var reflects = false, runner = false, shieldWait = 0.0
@@ -152,7 +152,7 @@ final class Trail {
     struct Reading: Codable {
         var fighter: Fighter?, dusk: Bool?, skills: [Skill]?, seconds: Int?, sprinted: Bool?
         var opportunities: [String:Int]?, countered: Int?, failedCounters: Int?
-        var combatThrows: Int?, combatCuts: Int?
+        var combatThrows: Int?, combatCuts: Int?, dangerDashes: Int?, terrain: Int?
         var resumed: Bool?
         var attemptID: UUID?, sessionID: UUID?
         var evidence: [Vote]?
@@ -219,7 +219,8 @@ final class Trail {
              "+0.1 s to deflect","Stop new attacks. Dodge shots already in flight.","Move 50% faster",
              "Attack twice as fast","Alternate slash and throw for +2 damage"][rawValue]
         }
-        var icon: String { ["flame.fill","sun.max.fill","wind","sparkles","shield.fill"][min(4,rawValue)] }
+        var icon: String { ["bolt.fill","heart.fill","wind","star.fill","shield.fill","flame.fill","arrow.up.right","timer",
+                            "hare.fill","forward.fill","scope","person.2.fill","shield.lefthalf.filled","cloud.fog.fill","wind","bolt.circle.fill","arrow.triangle.2.circlepath"][rawValue] }
     }
     enum Trait: String, Codable, CaseIterable {
         case fortitude = "Fortitude", adaptability = "Adaptability", risk = "Risk taking"
@@ -227,7 +228,7 @@ final class Trail {
             switch self {
             case .fortitude: return "Deflect or step clear and counter. Repeating the same exposed mistake lowers this."
             case .adaptability: return "Switch against a reflection, a retreating archer or a shield. Repeating an ineffective response lowers this."
-            case .risk: return "Alert routes, offensive scrolls and fighting inside a warning raise this. Quiet routes and protection lower it."
+            case .risk: return "Alert routes, attack power-ups and fighting at low health or inside a warning raise this. Quiet routes and protection lower it."
             }
         }
     }
@@ -277,7 +278,7 @@ final class Trail {
         }
         func score(_ trait: Trait) -> Int {
             let samples = marks(trait)
-            let weight = max(30,samples.reduce(0) { $0+$1.weight })
+            let weight = max(trait == .risk ? 20 : 30,samples.reduce(0) { $0+$1.weight })
             let sum = samples.reduce(0.0) { $0+$1.signed }
             return Int((50+50*sum/Double(weight)).rounded())
         }
@@ -345,6 +346,8 @@ final class Trail {
     }
     enum Skill: String, Codable, CaseIterable {
         case heart = "Ember Core", step = "Cloud Step", edge = "Sun Edge"
+        var title: String { self == .heart ? "Health" : self == .step ? "Speed" : "Damage" }
+        var symbol: String { self == .heart ? "heart.fill" : self == .step ? "hare.fill" : "bolt.fill" }
         var benefit: String {
             switch self {
             case .heart: return "+1 maximum health"
@@ -545,7 +548,27 @@ final class Trail {
         if result.1 == nil, let cover { return (cover.direction,nil) }
         return result
     }
-    enum Biome: Int, CaseIterable {
+    enum Biome: Int, CaseIterable, Codable {
+        static func base(_ stage: Int, dusk: Bool) -> Biome {
+            allCases[(stage/3 + (dusk ? 2 : 0))%6]
+        }
+        static func response(to row: Reading) -> Biome? {
+            guard !row.assisted else { return nil }
+            let throwsMade = row.combatThrows ?? 0
+            if throwsMade >= 2 && throwsMade*3 >= 2*(throwsMade+(row.combatCuts ?? 0)) { return .wind }
+            if (row.dangerDashes ?? 0) >= 2 { return .snow }
+            if row.alertRoute == false || row.escapes >= 3 { return .marsh }
+            return nil
+        }
+        var cause: String {
+            switch self {
+            case .wind: return "Frequent throws"
+            case .snow: return "Repeated dodges"
+            case .marsh: return "Avoiding danger"
+            default: return "Chapter terrain"
+            }
+        }
+        var symbol: String { ["leaf.fill","wind","cloud.fog.fill","tree.fill","snowflake","bell.fill"][rawValue] }
         case garden, wind, marsh, bamboo, snow, temple
         var name: String { ["Courtyard","Crosswind","Reed Marsh","Bamboo grove","Glacial pass","Echo temple"][rawValue] }
         var tip: String {
@@ -557,7 +580,7 @@ final class Trail {
              "The bells sustain your shadow for five seconds."][rawValue]
         }
     }
-    var biome: Biome { Biome(rawValue:(stage/3 + (dusk ? 2 : 0))%6) ?? .garden }
+    let biome: Biome
     func gust(_ time: Double) -> Point {
         biome == .wind && time.truncatingRemainder(dividingBy:12) >= 4 ? climate : .zero
     }
@@ -756,7 +779,9 @@ final class Trail {
 
     init(_ map: TrailMap, stage: Int, pace: Int, gift: Int, plan: Plan = .standard,
          ranks: [Int:Int] = [:], expedition: Bool = false, resume: Checkpoint? = nil, dusk: Bool = false,
-         fighter: Fighter = .ink, skills: [Skill] = []) {
+         fighter: Fighter = .ink, skills: [Skill] = [], terrain: Biome? = nil) {
+        biome = terrain ?? Biome.base(stage,dusk:dusk)
+        reading.terrain = biome.rawValue
         self.dusk = dusk
         self.fighter = fighter
         self.skills = skills
@@ -943,6 +968,14 @@ final class Trail {
         if move == .dash {
             guard dashWait <= 0 else { return }
             reading.dashCount += 1
+            let underThreat = guards.contains { g in
+                let gap = (hero-g.aim).length
+                return g.hp > 0 && g.wind > 0 && gap <= g.radius && (!g.ring || gap >= 1.7)
+            } || shots.contains { shot in
+                let delta = hero-shot.at
+                return !shot.friendly && delta.length < 3 && delta.x*shot.velocity.x + delta.y*shot.velocity.y > 0
+            }
+            if underThreat { reading.dangerDashes = (reading.dangerDashes ?? 0)+1 }
             dash = 0.16
             dashWait = (gift == 2 ? 0.56 : 1-0.18*rank(.quick_charge)) * (1-0.1*Double(level(.step)))
             immunity = max(immunity,0.29)
@@ -1028,6 +1061,11 @@ final class Trail {
                 pressure = min(3,pressure+1)
                 reading.slashes += 1
                 if !struck.isEmpty { reading.contacts += 1 }
+                if life*2 <= maxLife && immunity <= 0 && !ward && struck.contains(where:{
+                    $0.kind != .target && ($0.at-hero).length <= 2.25
+                }) {
+                    vote(.pressure,true,"Landed a close attack at half health or less.")
+                }
             }
             if struck.contains(where:{ $0.kind.boss }) { reading.bossBlade = true }
             attackWait = fighter == .kite ? 0.21 : 0.32
@@ -1045,6 +1083,7 @@ final class Trail {
         if burst == .frenzy && duration > 0 { attackWait *= 0.5 }
     }
     func strike(_ g: Guard) {
+        g.striking = 0.18
         if g.kind == .ranged {
             shots.append(Shot(marked:g.isolated ? g.aim : nil,source:g,at:g.at,velocity:(g.aim-g.at).unit*7,life:1.4,friendly:false))
         } else {
@@ -1122,6 +1161,7 @@ final class Trail {
         if assist && lesson == nil && held == nil && aiming == nil && attackWait <= 0 && guards.contains(where:{$0.hp > 0 && ($0.at-hero).length <= 2.15 && clear(hero,$0.at)}) { act(.slash, automatic:true) }
         for g in guards where g.hp > 0 {
             g.flash -= dt
+            g.striking -= dt
             g.shieldWait = max(0,g.shieldWait-dt)
             guard g.kind != .target else { continue }
             if g.wind > 0 {
@@ -1295,6 +1335,11 @@ struct StorySave: Codable {
     // Optional additions decode old checkpoints without inventing past behavior.
     var returnCount: Int?, chestSteps: [Int:Int]?, dojo: [Trail.Skill]?, recruitAt: Int?
     var selectedFighter: Trail.Fighter?
+    var forecast: Trail.Biome?
+    func terrain(_ stage: Int, dusk: Bool) -> Trail.Biome {
+        if stage == nextLevel && dusk == (lit == 18) && !storyComplete, let forecast { return forecast }
+        return .base(stage,dusk:dusk)
+    }
     var road: Int { returnCount ?? 0 }
     var skills: [Trail.Skill] { dojo ?? [] }
     var fighter: Trail.Fighter { hasKite ? (selectedFighter ?? .ink) : .ink }
@@ -1323,8 +1368,8 @@ struct StorySave: Codable {
         dojo?.append(skill)
         if recording {
             let sign = skill == .edge
-            let evidence: [Trail.Vote] = skill == .step ? [] : [Trail.Vote(.risk,sign,skill.rawValue+(sign ? " invests in attack." : " invests in protection."))]
-            ledger.apply(max(0,lit+road-1),title:"Training · "+skill.rawValue,votes:evidence,
+            let evidence: [Trail.Vote] = skill == .step ? [] : [Trail.Vote(.risk,sign,skill.title+(sign ? " invests in attack." : " invests in protection."))]
+            ledger.apply(max(0,lit+road-1),title:"Upgrade · "+skill.title,votes:evidence,
                          note:skill == .step ? "Mobility supports both approaches." : "Long-term training choice.",skill:skill)
         }
         return true
@@ -1354,6 +1399,9 @@ struct StorySave: Codable {
     var checkpoint: Trail.Checkpoint?
     var voyages = 0, leg = 0, route = [Int]()
     var opened = 0, wear = [Int:Int]()
+    // Older versions unlocked the first N dyes in order.
+    var drops: [Int]?
+    var collection: [Int] { drops ?? Array(0..<opened) }
     static let slots = ["Outfit","Mask","Blade","Star","Trail"]
     static let pigments = ["Crimson","Iris","Frost"]
     static func name(_ index: Int) -> String { pigments[index/5]+" "+slots[index%5] }
@@ -1368,12 +1416,14 @@ struct StorySave: Codable {
     }
     mutating func open() -> Int? {
         guard pending > 0, (0..<15).contains(opened) else { return nil }
-        let item = opened
+        let owned = collection
+        guard let item = (0..<15).filter({ !owned.contains($0) }).randomElement() else { return nil }
+        drops = owned+[item]
         opened += 1
         return item
     }
     mutating func toggle(_ item: Int) {
-        guard (0..<opened).contains(item) else { return }
+        guard collection.contains(item) else { return }
         let slot = item%5
         wear[slot] = wear[slot] == item ? nil : item
         if slot == 4 { ink = -1 }
@@ -1440,6 +1490,7 @@ struct StorySave: Codable {
             if expedition { finishLeg(row.stage) }
             if advancing {
                 checkpoint = nil
+                forecast = Trail.Biome.response(to:row)
                 if returning { returnCount = road+1 } else { lit += 1 }
                 gift = -1
                 losses = 0
@@ -1459,6 +1510,7 @@ struct StorySave: Codable {
         rows = []
         picks = [:]
         ledger = Trail.Ledger()
+        if checkpoint == nil { forecast = nil }
         plan = .standard
         reason = ""
         losses = 0
@@ -1466,13 +1518,17 @@ struct StorySave: Codable {
     static let key = "story.checkpoint5"
     static let backup = "story.previous5"
     static let legacy = ["story.journal1","story.picks","story.record","story.ink","story.seals","trail1.lit","trail1.gift"]
-    func write(_ defaults: UserDefaults, purge: Bool = false) {
+    static func slotKey(_ key: String, _ slot: Int) -> String {
+        slot == 0 ? key : key+".player.\(slot)"
+    }
+    func write(_ defaults: UserDefaults, purge: Bool = false, slot: Int = 0) {
+        let key = Self.slotKey(Self.key,slot), backup = Self.slotKey(Self.backup,slot)
         guard let data = try? JSONEncoder().encode(self) else { return }
-        if !purge, let old = defaults.data(forKey:Self.key), Self.decode(old) != nil {
-            defaults.set(old,forKey:Self.backup)
-        } else { defaults.set(data,forKey:Self.backup) }
-        defaults.set(data,forKey:Self.key)
-        for key in Self.legacy { defaults.removeObject(forKey:key) }
+        if !purge, let old = defaults.data(forKey:key), Self.decode(old) != nil {
+            defaults.set(old,forKey:backup)
+        } else { defaults.set(data,forKey:backup) }
+        defaults.set(data,forKey:key)
+        if slot == 0 { for oldKey in Self.legacy { defaults.removeObject(forKey:oldKey) } }
     }
     static func decode(_ data: Data) -> StorySave? {
         guard let s = try? JSONDecoder().decode(Self.self,from:data),
@@ -1482,7 +1538,9 @@ struct StorySave: Codable {
               (0...18).contains(s.lit), s.gift == -1 || Trail.Boost(rawValue:s.gift) != nil,
               s.ink == -1 || s.seals.contains(s.ink), s.seals.allSatisfy({ (0..<6).contains($0) }),
               s.flawless.allSatisfy({ (0..<18).contains($0) }), (0...1_000_000).contains(s.voyages),
-              (0...s.credits).contains(s.opened), s.wear.allSatisfy({ (0..<s.opened).contains($1) && $0 == $1%5 }),
+              (0...s.credits).contains(s.opened), s.collection.count == s.opened,
+              Set(s.collection).count == s.opened, s.collection.allSatisfy({ (0..<15).contains($0) }),
+              s.wear.allSatisfy({ s.collection.contains($1) && $0 == $1%5 }),
               s.route.isEmpty ? s.leg == 0 : s.route.count == 3 && s.route.indices.contains(s.leg) && s.route.allSatisfy({ (0..<s.lit).contains($0) }),
               s.ranks.allSatisfy({ Trail.Boost(rawValue:$0)?.technique == true && (1...2).contains($1) }),
               s.ledger.combat.values.allSatisfy({ $0.values.allSatisfy { (0...100).contains($0.plus) && (0...100).contains($0.minus) } }),
@@ -1490,11 +1548,12 @@ struct StorySave: Codable {
               s.rows.count <= 60, s.ledger.history.count <= 60 else { return nil }
         return s
     }
-    static func load(_ defaults: UserDefaults) -> StorySave {
+    static func load(_ defaults: UserDefaults, slot: Int = 0) -> StorySave {
         for key in [key,backup] {
-            if let data = defaults.data(forKey:key), let save = decode(data) { return save }
+            if let data = defaults.data(forKey:slotKey(key,slot)), let save = decode(data) { return save }
         }
         var s = StorySave()
+        guard slot == 0 else { return s }
         s.recording = defaults.object(forKey:"story.record") as? Bool ?? true
         s.lit = min(18,max(0,defaults.integer(forKey:"trail1.lit")))
         let id = defaults.integer(forKey:"trail1.gift")

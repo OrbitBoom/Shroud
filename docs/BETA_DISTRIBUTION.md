@@ -2,6 +2,18 @@
 
 Start from the accepted commit on `feature/living-ink`, using a clean checkout and an empty `data/playtest-service.json` (both values are empty strings). The builders include an allowlist of game inputs. No public upload, App Store upload or paid service is part of a build. Research builds are separate. Use [the operator guide](PILOT.md). See [the audit](BETA.md) before sending invitations.
 
+## Story on Mac
+
+Build the Classic resources first. Run these commands at the project root with full Xcode selected.
+
+```sh
+python3 tools/build_mobile.py
+xcodebuild -project mobile/ios/Shroud.xcodeproj -scheme Shroud -configuration Release -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath build/mac-story CODE_SIGN_IDENTITY=- build
+open build/mac-story/Build/Products/Release-maccatalyst/Shroud.app
+```
+
+This local signature is for testing on the development Mac. Before distributing outside the store, use a Developer ID certificate and [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). The Python package below still launches Classic. Its save and the native Mac and iPhone profiles stay separate.
+
 ## Mac-powered phone play
 
 On Apple Silicon with Xcode and the Mac packaging environment below, run `python -m tools.package_phone_play`. Open `build/phone-play/Shroud Play.app`, allow local network access if prompted and scan the QR in landscape on a phone connected to that private network. Keep the Mac awake. Safari can bookmark the page with Share → Add to Home Screen where available. Rescan if the Mac address changes. This local build is ad hoc signed for testing.
@@ -54,7 +66,7 @@ For Windows acceptance, extract on a clean x64 Windows machine, launch with no i
 
 ## Your physical iPhone
 
-**Build 10** launches an offline SpriteKit Story campaign. No Mac, server, web account or connection is needed during play. The asset and level folders are bundled directly. From a source checkout, build the ordinary mobile directory once before opening the project so the opt-in Classic mode is available. The prepared Shroud-iPhone-Xcode.zip includes that directory. The existing installation can keep Classic saves when updated in place using the same identifier and signing team. Upgrade in place to preserve local Story progress, old combat entries, the selected trail and the pending boost. Native rules 6 enable local history for new saves. Previous choices are preserved. Sharing requires separate consent. See the [organizer checklist](STORY_PILOT.md) before submitting a build. Never uninstall a copy containing a wanted local save. Avoid switching identifiers if preserving existing saves matters.
+**Build 11** launches an offline SpriteKit Story campaign. No Mac, server, web account or connection is needed during play. The asset and level folders are bundled directly. From a source checkout, build the ordinary mobile directory once before opening the project so the opt-in Classic mode is available. The prepared Shroud-iPhone-Xcode.zip includes that directory. The existing installation can keep Classic saves when updated in place using the same identifier and signing team. Upgrade in place to preserve local Story progress, old combat entries, the selected trail and the pending boost. Native rules 6 enable local history for new saves. Previous choices are preserved. Sharing requires separate consent. See the [organizer checklist](STORY_PILOT.md) before submitting a build. Never uninstall a copy containing a wanted local save. Avoid switching identifiers if preserving existing saves matters.
 
 For a GUI-only run with those resources already built, open **mobile/ios/Shroud.xcodeproj**. Select the **Shroud** scheme and your iPhone. Use **Product → Scheme → Edit Scheme → Run → Info → Build Configuration → Release** for timing comparisons. After the signing steps below, press Run, stop the debug session and tap the Home Screen icon. Test with the Mac asleep. If your development profile expires, sign and install again. A TestFlight invitation is the intended route for other testers.
 
