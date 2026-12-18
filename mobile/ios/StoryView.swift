@@ -29,6 +29,7 @@ final class Story: ObservableObject {
         "The Bell Warden guards the dawn. Stand inside the hollow ring or dash beyond its edge."
     ]
     @Published var save = StorySave()
+    @Published var newBiome: Trail.Biome?
     @Published var newcomers: [Trail.Rival] = []
     struct Reveal: Identifiable {
         let id = UUID()
@@ -39,6 +40,10 @@ final class Story: ObservableObject {
     @Published var reveal: Reveal?
     func meetEnemies() {
         guard let room = scene?.room, page == .encounter else { return }
+        if let newBiome {
+            save.seenBiomes = (save.seenBiomes ?? []).union([newBiome])
+            self.newBiome = nil
+        }
         save.introductions = (save.introductions ?? []).union(newcomers.map(\.rawValue))
         save.write(defaults,slot:slot)
         newcomers = []
@@ -47,6 +52,8 @@ final class Story: ObservableObject {
     }
     func celebrate(_ reward: Reveal) {
         reveal = reward
+    }
+    func breakSeal() {
         if !defaults.bool(forKey:"trail1.mute") {
             preview.effectsLevel = Float(defaults.object(forKey:"story.effects") as? Double ?? 0.8)
             preview.preview("break_seal")
@@ -325,7 +332,9 @@ final class Story: ObservableObject {
                 let present = Set(display.room.guards.compactMap(Trail.Rival.init))
                 let seen = self.save.introductions ?? []
                 self.newcomers = Trail.Rival.allCases.filter { present.contains($0) && !seen.contains($0.rawValue) }
-                if !self.newcomers.isEmpty {
+                let terrain = display.room.biome
+                self.newBiome = self.save.seenBiomes?.contains(terrain) == true ? nil : terrain
+                if self.newBiome != nil || !self.newcomers.isEmpty {
                     self.page = .encounter
                     return
                 }
@@ -516,14 +525,15 @@ struct StoryView: View {
                 .accessibilityHidden(book.reveal != nil)
                 .id(book.page)
                 .transition(gentle ? .identity : .opacity.combined(with:.offset(y:10)))
-                if let reward = book.reveal {
-                    ChestReveal(reward:reward,gentle:gentle,impact:book.revealImpact) {
-                        book.reveal = nil
-                    }.id(reward.id).zIndex(10)
-                }
             }
             .frame(width:geo.size.width,height:geo.size.height)
             .animation(gentle ? nil : .easeOut(duration:0.24),value:book.page)
+        }.overlay {
+            if let reward = book.reveal {
+                ChestReveal(reward:reward,gentle:gentle,begin:book.breakSeal,impact:book.revealImpact) {
+                    book.reveal = nil
+                }.id(reward.id).ignoresSafeArea(.container)
+            }
         }.foregroundColor(.white).tint(amber).buttonStyle(Press()).statusBarHidden()
             .persistentSystemOverlays(.hidden).preferredColorScheme(.dark)
     }
@@ -755,11 +765,21 @@ struct StoryView: View {
             .background(Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:16))
     }
     private var encounter: some View {
-        let panelHeight = CGFloat(140 + book.newcomers.count * 112)
+        let panelHeight = CGFloat(140 + book.newcomers.count * 112 + (book.newBiome == nil ? 0 : 84))
         return VStack(spacing:12) {
-            caption(book.newcomers.count == 1 ? "New opponent" : "New opponents")
+            caption(book.newBiome == nil ? (book.newcomers.count == 1 ? "New opponent" : "New opponents") : (book.newcomers.isEmpty ? "New terrain" : "Before you fight"))
             ScrollView {
                 VStack(spacing:8) {
+                    if let terrain = book.newBiome {
+                        HStack(spacing:14) {
+                            Image(systemName:terrain.symbol).font(.title).foregroundColor(amber).frame(width:56)
+                            VStack(alignment:.leading,spacing:3) {
+                                Text(terrain.name).font(.headline).foregroundColor(amber)
+                                Text(terrain.tip).font(.subheadline).fixedSize(horizontal:false,vertical:true)
+                            }
+                            Spacer()
+                        }.padding(10).background(Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:14))
+                    }
                     ForEach(book.newcomers,id:\.rawValue) { enemy in
                         opponentCard(enemy)
                     }
@@ -1302,12 +1322,12 @@ struct StoryView: View {
          ("flame.fill","Refuges","Visit a blue lantern for a checkpoint. Replay from the start for a perfect win."),
          ("moon.stars.fill","Nightfall","After level 18, travel back through each stage and clear every guard."),
          ("signpost.right.fill","Expedition","Pick a power and clear three stops on a separate route.")],
-        [("wind","Crosswinds","Frequent throws bring wind. Aim against the moving gusts."),
-         ("snowflake","Snow","Dodging can bring snow. Leave room to slide."),
+        [("wind","Crosswinds","Gusts halve tap lock range. Drag into the wind to lead a throw."),
+         ("snowflake","Snow","Dodging can bring snow. Turn early or dash to brake."),
          ("water.waves","Marsh","Quiet routes can bring fog. Sprint through the mud and watch for nearby guards."),
          ("leaf.fill","Bamboo","Cut reeds to open paths and interrupt nearby guards."),
          ("moon.fill","Temple","Your echo lasts longer and hits harder.")],
-        [("gift.fill","Match chest","Win for a coin. Three losses also earn a coin. Each chest can reveal a rare cosmetic."),
+        [("gift.fill","Match chest","Tap to open. A win or three losses earns a coin. Watch for rare outfits."),
          ("sparkles","Power-ups","Pick a power after a new clear. Tap a timed power once per attempt. Passive powers work automatically."),
          ("arrow.up.circle.fill","Upgrades","Spend coins on health, speed or damage. Both fighters share upgrades."),
          ("ronin-east-idle","Ronin","Each chest has a 10% chance to unlock him. Equip Ronin in Customize for a faster, longer silk lash.")],
@@ -1625,20 +1645,22 @@ struct StoryView: View {
         static let fighter = InkArt.frames("ronin-east-idle").first ?? UIImage()
         let reward: Story.Reveal
         let gentle: Bool
+        let begin: () -> Void
         let impact: () -> Void
         let close: () -> Void
         @State private var started = Date()
+        @State private var opening = false
         @State private var opened = false
         var body: some View {
-            TimelineView(.animation(minimumInterval:1/45,paused:gentle)) { tick in
+            TimelineView(.animation(minimumInterval:1/45,paused:gentle || !opening)) { tick in
                 let seconds = max(0,tick.date.timeIntervalSince(started))
                 let windup = reward.ronin ? 1.12 : 0.61
-                let t = gentle ? 1 : min(1,seconds/windup)
-                let burst = gentle ? 1 : min(1,max(0,(seconds-windup)/0.46))
-                let color = reward.ronin ? Color.pink : reward.detail.isEmpty ? amber : Color.cyan
+                let t = !opening ? 0.0 : gentle ? 1 : min(1,seconds/windup)
+                let burst = !opening ? 0.0 : gentle ? 1 : min(1,max(0,(seconds-windup)/0.46))
+                let color = !opening ? amber : reward.ronin ? Color.pink : reward.detail.isEmpty ? amber : Color.cyan
                 let index = min(6,max(0,Int((t-0.45)*12)))
                 ZStack {
-                    pine.opacity(0.98).ignoresSafeArea()
+                    pine.ignoresSafeArea()
                     RadialGradient(colors:[color.opacity(0.53),.clear],center:.center,startRadius:0,endRadius:270)
                     Canvas { context,size in
                         context.translateBy(x:size.width/2,y:size.height/2)
@@ -1657,7 +1679,7 @@ struct StoryView: View {
                             .scaleEffect(0.8+t*0.24+sin(t*Double.pi*6)*0.04)
                             .rotationEffect(.degrees(sin(t*Double.pi*8)*7))
                             .opacity(reward.ronin ? 1-burst : 1)
-                            .offset(y:reward.ronin ? burst*65 : -28)
+                            .offset(y:reward.ronin ? burst*65-28 : -28)
                     }
                     if reward.ronin && opened {
                         Image(uiImage:Self.fighter).resizable().scaledToFit().frame(width:246,height:246)
@@ -1679,23 +1701,32 @@ struct StoryView: View {
                     }
                 }.frame(maxWidth:.infinity,maxHeight:.infinity).clipped()
             }
-            .contentShape(Rectangle())
-            .onTapGesture { if opened { close() } }
-            .accessibilityAction { if opened { close() } }
-            .overlay(alignment:.bottomTrailing) {
-                if opened && (reward.ronin || !reward.detail.isEmpty) {
-                    Button("Continue",action:close).bold().padding().background(pine,in:Capsule()).padding(10)
+            .overlay {
+                if !opening {
+                    Button {
+                        guard !opening else { return }
+                        started = Date()
+                        opening = true
+                        begin()
+                    } label: {
+                        Text("Tap to open").font(.headline).foregroundColor(pine)
+                            .padding(.horizontal,22).padding(.vertical,12).background(amber,in:Capsule())
+                            .offset(y:85).frame(maxWidth:.infinity,maxHeight:.infinity).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
                 }
             }
-            .task {
+            .overlay(alignment:.trailing) {
+                if opened {
+                    Button("Continue",action:close).bold().foregroundColor(pine)
+                        .padding().background(amber,in:Capsule()).padding(.trailing,62)
+                }
+            }
+            .task(id:opening) {
+                guard opening && !opened else { return }
                 if !gentle { try? await Task.sleep(nanoseconds:reward.ronin ? 1_120_000_000 : 610_000_000) }
                 guard !Task.isCancelled else { return }
                 opened = true
                 impact()
-                if !reward.ronin && reward.detail.isEmpty {
-                    try? await Task.sleep(nanoseconds:820_000_000)
-                    if !Task.isCancelled { close() }
-                }
             }
         }
     }

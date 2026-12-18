@@ -4,6 +4,10 @@
 
 The starting point was feature/living-ink at 60c624a, its [implementation report](LIVING_INK.md), the original project vision and the [Living Ink Figma page](https://www.figma.com/design/vxaj5pPOizbShBiFHf5U6j/Untitled?node-id=78-179). The starting code passed 704 tests. Direct inspection still found missing cache pictures on a small phone, the same Warden footer on different bosses, a gate hiding the player, difficult-to-see damage geometry and larger frame intervals in a late fight than the original opening-room benchmark suggested.
 
+## Story build 16 · iPhone and Mac
+
+Match and bonus chests wait for a tap and keep the result visible until Continue. Rewards save before the animation. Each player sees a terrain tip on first entry, alongside any new opponents. During gusts, tap lock reaches half as far and dragging preserves the manual direction. On snow, allow more stopping distance or dash to brake. The first daytime Iron Guardian has two fewer health points, a 0.18 second longer warning and 0.32 seconds more recovery. Later bosses and Nightfall keep their original timing.
+
 ## Story build 15 · iPhone and Mac
 
 First encounters introduce opponents before combat. Regular enemies and bosses have larger sprites. Each lost heart has a red edge and a floating marker. Throw taps have limited reach and a narrower cone at higher difficulties. Drag for full reach. Extreme starts at two hearts before upgrades.

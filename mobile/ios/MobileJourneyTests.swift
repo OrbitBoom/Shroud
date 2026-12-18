@@ -181,6 +181,10 @@ final class MobileJourneyTests: XCTestCase {
         }
         tap("Customize")
         tap("Open chest")
+        XCTAssertTrue(app.buttons["Tap to open"].waitForExistence(timeout:10))
+        capture("Sealed chest")
+        XCTAssertFalse(app.buttons["Continue"].exists)
+        tap("Tap to open")
         XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout:20))
         capture("Ronin unlocked")
         tap("Continue")
@@ -276,6 +280,7 @@ final class MobileJourneyTests: XCTestCase {
         tap("Home")
         tap("Start journey")
         XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout:15))
+        XCTAssertTrue(app.staticTexts["Courtyard"].firstMatch.exists)
         capture("Encounter")
         tap("Continue")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'FPS' AND NOT label BEGINSWITH '0 '")).firstMatch.waitForExistence(timeout:12))
@@ -290,13 +295,10 @@ final class MobileJourneyTests: XCTestCase {
         start.press(forDuration:0.15,thenDragTo:start.withOffset(CGVector(dx:-65,dy:-26)))
         tap("Guide")
         capture("Movement")
-        let award = app.buttons["Continue"].firstMatch
-        let summary = app.staticTexts["Level cleared"].firstMatch
-        let deadline = Date().addingTimeInterval(45)
-        while !summary.exists && Date() < deadline {
-            if award.waitForExistence(timeout:1) { award.tap() }
-        }
-        XCTAssertTrue(summary.exists)
+        XCTAssertTrue(app.buttons["Tap to open"].waitForExistence(timeout:45))
+        tap("Tap to open")
+        tap("Continue")
+        XCTAssertTrue(app.staticTexts["Level cleared"].firstMatch.waitForExistence(timeout:8))
         capture("Reward")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Fortitude'")).firstMatch.exists)
         tap("Pick power-up")
@@ -339,6 +341,7 @@ final class MobileJourneyTests: XCTestCase {
         tap("Back")
         tap("Home")
         tap("Continue journey")
+        if app.buttons["Continue"].waitForExistence(timeout:4) { tap("Continue") }
         tap("Pause")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS[c] 'Pilgrim'")).firstMatch.exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Lantern’s Blessing'")).firstMatch.exists)

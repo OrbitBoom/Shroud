@@ -579,11 +579,14 @@ final class Trail {
     static let difficulties = ["Gentle","Balanced","Demanding","Extreme"]
     var tapRange: Double {
         if lesson != nil { return range }
-        return [5.5,4.6,3.9,3.3][pace] + rank(.long_throw)*0.6
+        let reach = [5.5,4.6,3.9,3.3][pace] + rank(.long_throw)*0.6
+        return wind == .zero ? reach : reach * 0.5
     }
     func target(_ aim: Point?) -> (direction: Point, lock: Point?) {
         let raw = aim?.unit ?? facing
         guard aimHelp || (lesson != nil && aim == nil) else { return (raw,nil) }
+        // In a gust preserve manual lead, including the reticle, instead of cancelling drift.
+        if wind != .zero && aim != nil { return (raw,nil) }
         var cover: (distance:Double, direction:Point)?
         var best = Double.infinity, result = (raw,Optional<Point>.none)
         for g in guards where g.hp > 0 && visible(g) {
@@ -637,14 +640,15 @@ final class Trail {
         var name: String { ["Courtyard","Crosswind","Reed Marsh","Bamboo grove","Glacial pass","Echo temple"][rawValue] }
         var tip: String {
             ["Clear the guards and light the lantern.",
-             "Watch the arrow. Gusts bend throws after a warning.",
+             "Gusts halve tap lock range. Drag into the wind to compensate.",
              "Deep mud slows walking. Sprint to close the gap in fog.",
              "Cut bamboo to stun nearby guards. It also shields you from shots.",
-             "Slide on ice. Dash to brake or change direction.",
+             "You keep sliding after release. Turn early or dash to brake.",
              "Your shadow lasts 5 seconds and deals +1 damage."][rawValue]
         }
     }
     let biome: Biome
+    private var firstGuardian: Bool { stage == 2 && !dusk }
     func gust(_ time: Double) -> Point {
         biome == .wind && time.truncatingRemainder(dividingBy:12) >= 4 ? climate : .zero
     }
@@ -910,7 +914,7 @@ final class Trail {
             }
             if !opening && order%3 == 1 { kind = .ranged }
             if order == map.enemies.count-1, let boss = Self.boss(at:stage) { kind = boss }
-            let health = kind.boss ? 10+stage/2+pace*3+(dusk ? 6 : 0) :
+            let health = kind.boss ? 10+stage/2+pace*3+(dusk ? 6 : 0)-(firstGuardian ? 2 : 0) :
                 (kind == .heavy ? 5 : (kind == .target ? 1 : 2+pace))+(dusk ? 1 : 0)
             let guardNode = Guard(spawn.point,kind,health)
             if specialist && !kind.boss {
@@ -1177,6 +1181,7 @@ final class Trail {
         }
         g.cycle += 1
         g.rest = [1.55,1.05,0.64,0.48][pace] * (g.kind.boss && g.hp*2 <= g.maxHP ? 0.64 : 1)
+        if firstGuardian && g.kind == .guardian { g.rest += 0.32 }
         if g.secondPhase && g.kind == .duelist && g.cycle%2 == 1 {
             g.rest = pace == 0 ? 0.68 : 0.32
         }
@@ -1219,7 +1224,10 @@ final class Trail {
         } else {
             if moving && animation <= 0 { facing = direction.unit }
             if biome == .snow && !following {
-                glide = glide + (direction-glide)*min(1,dt*(moving ? 5.5 : 2.2))
+                let turning = direction.x*glide.x + direction.y*glide.y < 0
+                let traction = moving ? (turning ? 2.4 : 5.5) : 1.15
+                glide = glide + (direction-glide)*min(1,dt*traction)
+                if !moving && glide.length < 0.045 { glide = .zero }
                 direction = glide
             }
             let speed = 5.6*(1+0.08*rank(.footwork))*(burst == .haste && duration > 0 ? 1.5 : 1.0)
@@ -1288,6 +1296,7 @@ final class Trail {
                     let gap = (hero-g.aim).length
                     g.exposed = gap <= g.radius && (!g.ring || gap >= 1.7) && immunity <= 0
                     g.wind = [0.97,0.73,0.49,0.39][pace] + (g.kind.boss ? 0.18 : 0)
+                    if firstGuardian && g.kind == .guardian { g.wind += 0.18 }
                     if g.secondPhase && g.kind == .guardian {
                         g.aim = hero
                         g.exposed = immunity <= 0
@@ -1430,6 +1439,7 @@ struct StorySave: Codable {
     var recruitAt: Int? = 9
     var recruited: Bool? = false
     var introductions: Set<String>?
+    var seenBiomes: Set<Trail.Biome>?
     private mutating func drawRonin(_ roll: Int) {
         if !hasRonin && (0..<10).contains(roll) { recruited = true }
     }

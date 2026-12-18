@@ -48,10 +48,11 @@ import Foundation
             reward.lit = 9
             precondition(!reward.hasRonin && reward.open(roninRoll:roll) != nil)
             precondition(reward.hasRonin == (roll < 10))
+            reward.seenBiomes = [.snow,.wind]
             reward.introductions = ["runner","mirror"]
             let data = try JSONEncoder().encode(reward)
             let copy = StorySave.decode(data)
-            precondition(copy?.hasRonin == reward.hasRonin && copy?.introductions == reward.introductions)
+            precondition(copy?.hasRonin == reward.hasRonin && copy?.introductions == reward.introductions && copy?.seenBiomes == reward.seenBiomes)
         }
         var prizes = StorySave()
         var loss = Trail.Reading()
@@ -554,7 +555,7 @@ import Foundation
                 precondition((patrol.rest < 1.05) == (branch == fork.exposed_branch))
                 let guardian = Trail.Guard(run.hero,.guardian,10)
                 run.strike(guardian)
-                precondition(guardian.rest == 1.05)
+                precondition(guardian.rest == (run.stage == 2 && !run.dusk ? 1.05 + 0.32 : 1.05))
             }
         }
         let routed = Trail(levels[0],stage:0,pace:1,gift:-1)
@@ -612,6 +613,9 @@ import Foundation
         precondition(Trail.losses(to:.ranged,in:[other,duel.reading,duel.reading]) == 2)
         let fallen = Trail(levels[2],stage:2,pace:2,gift:-1)
         let iron = fallen.guards.last!
+        precondition(iron.maxHP == 15)
+        let nightIron = Trail(levels[2],stage:2,pace:2,gift:-1,dusk:true)
+        precondition(nightIron.guards.first { $0.kind == .guardian }?.maxHP == 23)
         fallen.life = 1
         iron.aim = fallen.hero
         fallen.strike(iron)
@@ -720,6 +724,15 @@ import Foundation
         shadow.movement = west
         advance(shadow,24)
         precondition(shadow.guards[0].hp == 0 && shadow.reading.contacts == 0)
+        let windy = Trail(levels[0],stage:0,pace:1,gift:-1,terrain:.wind)
+        windy.guards = [Trail.Guard(windy.hero+east*3,.sword,2)]
+        precondition(windy.target(nil).lock != nil && windy.target(east).lock != nil)
+        windy.elapsed = 5
+        precondition(windy.target(nil).lock == nil && windy.target(east).lock == nil)
+        windy.guards[0].at = windy.hero+east
+        precondition(windy.target(nil).lock != nil)
+        windy.elapsed = 12
+        precondition(windy.target(east).lock != nil)
         let roof = Trail(levels[3],stage:3,pace:0,gift:-1)
         precondition(roof.wind == .zero)
         roof.elapsed = 4
@@ -739,6 +752,8 @@ import Foundation
         let before = ice.hero.x
         advance(ice,3)
         precondition(ice.hero.x > before)
+        advance(ice,15)
+        precondition(ice.hero.x > before + 0.87)
         let buffered = Trail(levels[15],stage:15,pace:0,gift:-1)
         buffered.act(.dash,aim:east)
         buffered.act(.star,aim:west)
