@@ -34,6 +34,9 @@ final class MobileJourneyTests: XCTestCase {
         tap("Profile")
         tap("Switch player")
         tap("New profile")
+        // iOS may present one-time keyboard onboarding above the profile dialog.
+        let intro = app.buttons["Continue"].firstMatch
+        if intro.waitForExistence(timeout:3) && intro.isHittable { intro.tap() }
         tap("Start fresh")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Drag the pad'")).firstMatch.waitForExistence(timeout:15))
         tap("Pause")

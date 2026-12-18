@@ -1865,7 +1865,14 @@ private struct Wardrobe: View {
     @State private var frames = [UIImage]()
     @State private var reward: Int?
     private static let icons = ["tshirt.fill","theatermasks.fill","bolt.fill","star.fill","wind"]
-    private static let star = InkArt.image("characters/player/ninja_shuriken.png")
+    private static let star: UIImage = {
+        let image = InkArt.image("characters/player/ninja_shuriken.png")
+        guard let source = image.cgImage else { return image }
+        // Remove the artboard edge before template rendering amplifies it.
+        let bounds = CGRect(x:0,y:0,width:source.width,height:source.height).insetBy(dx:5,dy:5)
+        guard let cropped = source.cropping(to:bounds) else { return image }
+        return UIImage(cgImage:cropped)
+    }()
     private static let directions = ["south","east","north","west"]
     init(book: Story, gentle: Bool) {
         self.book = book
