@@ -34,7 +34,7 @@ def read_report(path):
         for key in ("assisted", "dusk", "won", "expedition"):
             if type(row.get(key)) is not bool:
                 raise ValueError("Missing context")
-        for key, upper in (("stage", 18), ("pace", 3)):
+        for key, upper in (("stage", 18), ("pace", 4)):
             if type(row.get(key)) is not int or not 0 <= row[key] < upper:
                 raise ValueError("Invalid stage or pace")
         if row.get("fighter") not in ("Kite", "Ronin", "Ink"):

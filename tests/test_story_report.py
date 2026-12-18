@@ -23,7 +23,9 @@ class SyntheticStoryReports(unittest.TestCase):
             self.assertEqual(summary["manual_responses"]["parry"]["negative"], 1)
             self.assertEqual(summary["manual_responses"]["cover"]["unobserved"], 1)
             self.assertEqual(summary["outcomes_by_level_pace_fighter_controls"]["22/0/Ink/manual"]["clears"], 1)
-            for invalid in ({"pace": True}, {"fighter": "other"}, {"stage": -1},
+            path.write_text(json.dumps(dict(data, rows=[dict(row, pace=3)])))
+            self.assertIn("22/3/Ink/manual", summarize([path])["outcomes_by_level_pace_fighter_controls"])
+            for invalid in ({"pace": 4}, {"pace": True}, {"fighter": "other"}, {"stage": -1},
                             {"opportunities": {"parry": 7}}, {"assisted": True}):
                 path.write_text(json.dumps(dict(data, rows=[dict(row, **invalid)])))
                 with self.assertRaises(ValueError):

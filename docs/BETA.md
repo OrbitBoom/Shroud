@@ -4,9 +4,15 @@
 
 The starting point was feature/living-ink at 60c624a, its [implementation report](LIVING_INK.md), the original project vision and the [Living Ink Figma page](https://www.figma.com/design/vxaj5pPOizbShBiFHf5U6j/Untitled?node-id=78-179). The starting code passed 704 tests. Direct inspection still found missing cache pictures on a small phone, the same Warden footer on different bosses, a gate hiding the player, difficult-to-see damage geometry and larger frame intervals in a late fight than the original opening-room benchmark suggested.
 
+## Story build 15 · iPhone and Mac
+
+First encounters introduce opponents before combat. Regular enemies and bosses have larger sprites. Each lost heart has a red edge and a floating marker. Throw taps have limited reach and a narrower cone at higher difficulties. Drag for full reach. Extreme starts at two hearts before upgrades.
+
+Match and bonus chests roll independently for Ronin at 10% while locked. Earlier unlocks carry over. Tap the fighter on Home to preview all five clothing and effect slots. Swipe, rotate, and equip an owned color. Perfect wins and chest details are under the trophy.
+
 ## Story build 11 · iPhone and Mac
 
-Story uses the same SwiftUI, SpriteKit and Swift simulation sources on both platforms. This build adds local players, an interactive home character, gear and fighter previews, coins, glowing upgrade choices, play style gauges and outfit chests with a random unowned item. Existing single-player saves become Player 1. New players use separate slots. Device preferences remain shared.
+Story uses the same SwiftUI, SpriteKit and Swift simulation sources on both platforms. This build adds local players, an interactive home character, gear and fighter previews, coins, glowing upgrade choices, play style gauges and bonus chests with a random unowned item. Existing single-player saves become Player 1. New players use separate slots. Device preferences remain shared.
 
 The white player marker, gold lantern, red enemies and purple bosses refresh during play. The full map pauses. Runners use a fox mask and a mint map center. The field still hides distant guards in mist. Manual wins can change the next terrain to wind, ice or marsh, including movement and shot physics. The first positive Risk taking observation now shows 63, a negative one 38. A close, vulnerable hit at half health or less also counts as pressure. The report envelope stays at native 6. Use the terrain field to distinguish newer attempts.
 
@@ -20,7 +26,7 @@ The white player marker, gold lantern, red enemies and purple bosses refresh dur
 
 **Learning and progression.** New players finish the five practice steps before entering Story. Four optional drills teach deflection, Gale Step, reading the map and finding the exit. Hold Slash toward a direction for 650 ms to sprint and release when charged to dash. A manual parry can be buffered during recovery. A close incoming star grows and turns yellow, and a successful return creates a mint flash, sound and optional haptic. An archer appears from the opening map. Two or more committed attacks with at least two thirds in one style can bring groups of mirror guards or retreating runners on the next level. Counterplay takes priority over the usual historical fallback unless repeated warnings warrant respite.
 
-Each completed match opens a chest. New daytime clears offer power-ups for the next stage. Earlier saves with pending chests resume the original reveal. Ronin unlocks at level 9 and keeps any earlier unlock. His silk lash trades damage for reach and faster recovery. Ink and Ronin have separate sprites. Each win gives a coin, and three losses earn a coin. Upgrades cost five and seven coins per rank. A missing rare cosmetic can drop on a win (12%) or loss (3%). Rewards come from play.
+Each completed match opens a chest. New daytime clears offer power-ups for the next stage. Earlier saves with pending chests resume the original reveal. Match and bonus chests each roll a 10% chance to unlock Ronin while locked. Existing unlocks carry over. His silk lash trades damage for reach and faster recovery. Ink and Ronin have separate sprites. Each win gives a coin, and three losses earn a coin. Upgrades cost five and seven coins per rank. A missing rare cosmetic can drop on a win (12%) or loss (3%). Rewards come from play.
 
 **Profile visibility.** Local recording defaults on for new players. An existing disabled preference is preserved. Practice has a switch, and Profile has both the switch and erasure. After-action screens show progress and tactics. Only Profile shows trait scores, before/after and the scoring evidence. The player can still change play after reading the profile. This reduces one source of feedback bias without eliminating observation effects.
 

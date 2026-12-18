@@ -5,7 +5,7 @@ private let amber = Color(red:1,green:0.8,blue:0.47)
 private let pine = Color(red:0.055,green:0.12,blue:0.11)
 
 final class Story: ObservableObject {
-    enum Page { case home, profiles, bossIntro, trail, map, chest, relics, dojo, journal, share, help, settings, play, paused, lost, won }
+    enum Page { case home, profiles, encounter, bossIntro, trail, map, chest, relics, dojo, journal, share, help, settings, play, paused, lost, won }
     let maps = (try? TrailMap.load((Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("levels"))) ?? []
     let chapters = ["The First Flame","Above the City","Across the Reeds","The Last Harvest","Over the Pass","Bells at Dawn"]
     let lines = [
@@ -29,6 +29,34 @@ final class Story: ObservableObject {
         "The Bell Warden guards the dawn. Stand inside the hollow ring or dash beyond its edge."
     ]
     @Published var save = StorySave()
+    @Published var newcomers: [Trail.Rival] = []
+    struct Reveal: Identifiable {
+        let id = UUID()
+        let ronin: Bool
+        let title: String
+        let detail: String
+    }
+    @Published var reveal: Reveal?
+    func meetEnemies() {
+        guard let room = scene?.room, page == .encounter else { return }
+        save.introductions = (save.introductions ?? []).union(newcomers.map(\.rawValue))
+        save.write(defaults,slot:slot)
+        newcomers = []
+        if Trail.boss(at:room.stage) != nil { page = .bossIntro }
+        else { resume() }
+    }
+    func celebrate(_ reward: Reveal) {
+        reveal = reward
+        if !defaults.bool(forKey:"trail1.mute") {
+            preview.effectsLevel = Float(defaults.object(forKey:"story.effects") as? Double ?? 0.8)
+            preview.preview("break_seal")
+        }
+    }
+    func revealImpact() {
+        guard let reveal else { return }
+        if !defaults.bool(forKey:"trail1.mute") { preview.preview(reveal.ronin ? "victory" : "kindle") }
+        if !defaults.bool(forKey:"trail1.noBuzz") { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    }
     var picks: [Int:Bool] { save.picks }
     var journal: [Trail.Reading] { save.rows }
     var recording: Bool { save.recording }
@@ -89,14 +117,17 @@ final class Story: ObservableObject {
         start(save.route[save.leg],voyage:true)
     }
     func openRelic() {
-        guard let item = save.open() else { return }
-        discovery = StorySave.name(item)+" discovered"
-        save.write(defaults,slot:slot)
-        if !defaults.bool(forKey:"trail1.mute") {
-            preview.effectsLevel = Float(defaults.object(forKey:"story.effects") as? Double ?? 0.8)
-            preview.preview("break_seal")
+        let locked = !save.hasRonin
+        var roll = Int.random(in:0..<100)
+        #if targetEnvironment(simulator) && DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-story-test") && ProcessInfo.processInfo.arguments.contains("-test-ronin") {
+            roll = 0
         }
-        if !defaults.bool(forKey:"trail1.noBuzz") { UIImpactFeedbackGenerator(style:.light).impactOccurred() }
+        #endif
+        guard reveal == nil, let item = save.open(roninRoll:roll) else { return }
+        discovery = StorySave.name(item)
+        save.write(defaults,slot:slot)
+        celebrate(Reveal(ronin:locked && save.hasRonin,title:discovery,detail:""))
     }
     func toggle(_ item: Int) {
         save.toggle(item)
@@ -167,10 +198,10 @@ final class Story: ObservableObject {
     @Published var earned = false
     let inks = ["Honey","Glacier","Jade","Ember","Iris","Dawn"]
     let colors: [UIColor] = [.systemYellow,.systemCyan,.systemMint,.systemOrange,.systemPurple,.white]
-    func dyes() -> [Int:UIColor] {
-        var dyes = [Int:UIColor]()
-        for (slot,item) in save.wear { dyes[slot] = [UIColor.systemRed,.systemPurple,.white][item/5] }
-        return dyes
+    func dyes() -> [Int:UIColor] { InkArt.palette(save.wear) }
+    func dress(slot: Int, column: Int) {
+        save.dress(slot:slot,column:column)
+        save.write(defaults,slot:self.slot)
     }
     func setRecording(_ value: Bool) {
         save.recording = value
@@ -191,8 +222,13 @@ final class Story: ObservableObject {
         let flawless = save.flawless.contains(stage)
         matchPrize = save.finishMatch(row,mastered:room.mastered,session:sessionID)
         save.write(defaults,slot:slot)
-        if !hadRonin && save.hasRonin { bonus = "Ronin unlocked · Equip in Customize" }
-        else if !flawless && save.flawless.contains(stage) { bonus = "Perfect win" }
+        if let prize = matchPrize {
+            let doubled = unlocked && save.pendingChest && save.lit%3 == 0
+            let title = doubled ? "+2 coins" : prize.coin ? "+1 coin" : "Coin pieces · \(save.coinPieces ?? 0)/3"
+            celebrate(Reveal(ronin:!hadRonin && save.hasRonin,title:title,
+                             detail:prize.rare.map { "Rare · "+StorySave.name($0) } ?? ""))
+        }
+        if !flawless && save.flawless.contains(stage) { bonus = "Perfect win" }
         else { bonus = "" }
         recent = Array((recent + [row]).suffix(60))
         coaching = ""
@@ -237,7 +273,7 @@ final class Story: ObservableObject {
         loading = true
         unlocked = false
         stage = index
-        let pace = max(0,min(2,defaults.integer(forKey:"trail1.pace")))
+        let pace = max(0,min(3,defaults.integer(forKey:"trail1.pace")))
         let current = (dusk ? second && index == save.road : index == lit) && !practice && !benchmark && !voyage
         let plan = voyage ? save.routePlan : current ? save.plan : .standard
         let item = voyage ? save.routeGift.rawValue : current ? gift : -1
@@ -285,6 +321,15 @@ final class Story: ObservableObject {
         display.prepareFrames { [weak self,weak display] in
             guard let self, let display, self.scene === display else { return }
             self.loading = false
+            if !benchmark && !practice {
+                let present = Set(display.room.guards.compactMap(Trail.Rival.init))
+                let seen = self.save.introductions ?? []
+                self.newcomers = Trail.Rival.allCases.filter { present.contains($0) && !seen.contains($0.rawValue) }
+                if !self.newcomers.isEmpty {
+                    self.page = .encounter
+                    return
+                }
+            }
             if !benchmark && !practice && Trail.boss(at:index) != nil {
                 self.page = .bossIntro
                 return
@@ -454,11 +499,12 @@ struct StoryView: View {
                         case .map: fullMap
                         case .chest: chest
                         case .journal: journal
-                        case .relics: relics
+                        case .relics: Wardrobe(book:book,gentle:gentle)
                         case .dojo: dojo
                         case .share: sharing
                         case .settings: preferences
                         case .help: help
+                        case .encounter: encounter
                         case .bossIntro: bossIntro
                         case .play: controls(geo.size)
                         case .paused,.lost,.won: summary
@@ -466,8 +512,15 @@ struct StoryView: View {
                     }
                 }
                 .frame(width:geo.size.width,height:geo.size.height)
+                .allowsHitTesting(book.reveal == nil)
+                .accessibilityHidden(book.reveal != nil)
                 .id(book.page)
                 .transition(gentle ? .identity : .opacity.combined(with:.offset(y:10)))
+                if let reward = book.reveal {
+                    ChestReveal(reward:reward,gentle:gentle,impact:book.revealImpact) {
+                        book.reveal = nil
+                    }.id(reward.id).zIndex(10)
+                }
             }
             .frame(width:geo.size.width,height:geo.size.height)
             .animation(gentle ? nil : .easeOut(duration:0.24),value:book.page)
@@ -594,10 +647,10 @@ struct StoryView: View {
                 Button(action:wardrobe) {
                     VStack(spacing:-6) {
                         portrait(book.save.fighter,size:min(240,size.height*0.43))
-                        Label(book.save.pending > 0 ? "\(book.save.pending) outfit chest\(book.save.pending == 1 ? "" : "s")" : "Customize",systemImage:book.save.pending > 0 ? "gift.fill" : "tshirt.fill")
+                        Label(book.save.pending > 0 ? "\(book.save.pending) \(book.save.pending == 1 ? "chest" : "chests")" : "Customize",systemImage:book.save.pending > 0 ? "gift.fill" : "tshirt.fill")
                             .font(.subheadline.bold()).padding(10).background(pine.opacity(0.9),in:Capsule())
                     }
-                }.accessibilityLabel("Customize").accessibilityHint("Change fighter or open outfit chests")
+                }.accessibilityLabel("Customize").accessibilityHint("Change fighter or open chests")
             }
             Spacer(minLength:0)
             HStack(spacing:18) {
@@ -651,7 +704,7 @@ struct StoryView: View {
                     Text("\(terrain.name)  ·  "+terrain.tip).font(.subheadline.bold())
                     if n == atlasProgress, let change = book.save.forecast {
                         Label(change.cause+" → "+change.name,systemImage:change.symbol).foregroundColor(.mint)
-                    } else if n == atlasProgress && n > 0 { Text(book.save.plan.hint).foregroundColor(.mint) }
+                    }
                     if n == atlasProgress, let item = Trail.Boost(rawValue:book.gift) {
                         Text(item.title+" equipped  ·  "+item.detail).foregroundColor(amber)
                     } else if n > atlasProgress {
@@ -686,6 +739,40 @@ struct StoryView: View {
         }.accessibilityLabel(delta < 0 ? "Previous chapter" : "Next chapter")
             .disabled(!(0..<6).contains(target)).opacity((0..<6).contains(target) ? 1 : 0.25)
     }
+    private func opponentCard(_ enemy: Trail.Rival) -> some View {
+        let portrait = InkArt.frames(enemy.rawValue+"-idle").first ?? UIImage()
+        return HStack(spacing:16) {
+            Image(uiImage:portrait)
+                .resizable().scaledToFit().frame(width:100,height:94)
+                .background(amber.opacity(0.76),in:Circle())
+                .accessibilityHidden(true)
+            VStack(alignment:.leading,spacing:4) {
+                Text(enemy.title).font(.system(size:24,weight:.bold,design:.serif)).foregroundColor(amber)
+                Text(enemy.counter).font(.subheadline).fixedSize(horizontal:false,vertical:true)
+            }
+            Spacer()
+        }.padding(.horizontal,14).padding(.vertical,4)
+            .background(Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:16))
+    }
+    private var encounter: some View {
+        let panelHeight = CGFloat(140 + book.newcomers.count * 112)
+        return VStack(spacing:12) {
+            caption(book.newcomers.count == 1 ? "New opponent" : "New opponents")
+            ScrollView {
+                VStack(spacing:8) {
+                    ForEach(book.newcomers,id:\.rawValue) { enemy in
+                        opponentCard(enemy)
+                    }
+                }
+            }
+            action("Continue","arrow.right",book.meetEnemies)
+        }.padding(14).frame(maxWidth:570,maxHeight:panelHeight)
+            .background(pine,in:RoundedRectangle(cornerRadius:22))
+            .overlay(RoundedRectangle(cornerRadius:22).stroke(amber.opacity(0.55)))
+            .padding(.vertical,8).frame(maxWidth:.infinity,maxHeight:.infinity)
+            .background(Color.black.opacity(0.62).ignoresSafeArea())
+    }
+
     private var bossIntro: some View {
         let enemy = Trail.boss(at:book.stage) ?? .guardian
         return ZStack {
@@ -709,7 +796,7 @@ struct StoryView: View {
                     }.padding(.top,6)
                 }.frame(maxWidth:.infinity,alignment:.leading)
                 Image(uiImage:InkArt.frames(enemy.rawValue+"-idle").first ?? InkArt.ink(enemy.rawValue)).resizable().scaledToFit()
-                    .frame(maxWidth:148,maxHeight:148).shadow(color:amber.opacity(0.45),radius:14)
+                    .frame(maxWidth:206,maxHeight:206).contrast(1.24).shadow(color:.red.opacity(0.85),radius:17)
                     .accessibilityHidden(true)
             }
             .padding(22).frame(maxWidth:682,minHeight:248)
@@ -885,7 +972,7 @@ struct StoryView: View {
                                     ForEach([6,5,4,3,2,1],id:\.self) { version in
                                         if book.journal.contains(where:{ ($0.rules ?? 1) == version && $0.assisted == assistedRuns }) {
                                             caption(version == 6 ? "Current combat" : "Earlier combat · rules \(version)")
-                                            ForEach(0..<3,id:\.self) { difficulty in
+                                            ForEach(Trail.difficulties.indices,id:\.self) { difficulty in
                                                 observations(difficulty,version:version)
                                             }
                                         }
@@ -938,7 +1025,7 @@ struct StoryView: View {
             if let change = ledger.history.last {
                 DisclosureGroup("Last change · "+change.title) {
                     breakdown(change)
-                    if !book.save.reason.isEmpty { Text(book.save.reason+" "+book.save.plan.hint).font(.footnote).foregroundColor(.mint) }
+                    if !book.save.reason.isEmpty { Text(book.save.reason).font(.footnote).foregroundColor(.mint) }
                     ForEach(ledger.history.indices.dropLast().reversed(),id:\.self) { i in
                         let event = ledger.history[i]
                         DisclosureGroup("Level \(event.level+1) · "+event.title) { breakdown(event) }.padding(.vertical,6)
@@ -1081,87 +1168,6 @@ struct StoryView: View {
         dataURL = nil
         consent = false
     }
-    private func fighterCard(_ hero: Trail.Fighter) -> some View {
-        let open = hero == .ink || book.save.hasRonin
-        let wearing = book.save.fighter == hero
-        return Button { book.choose(hero) } label: {
-            HStack(spacing:4) {
-                portrait(hero,size:86).opacity(open ? 1 : 0.5)
-                VStack(alignment:.leading,spacing:5) {
-                    Label(hero.rawValue,systemImage:!open ? "lock.fill" : wearing ? "checkmark.circle.fill" : "circle")
-                        .font(.headline).foregroundColor(wearing ? amber : .white)
-                    Text(open ? hero.detail : "Beat the Thorn Keeper · Level 9").font(.subheadline).multilineTextAlignment(.leading)
-                }
-            }.padding(6).frame(maxWidth:.infinity,alignment:.leading).background(pine,in:RoundedRectangle(cornerRadius:16))
-            .overlay(RoundedRectangle(cornerRadius:16).stroke(wearing ? amber : .clear))
-        }.disabled(!open).accessibilityLabel(hero.rawValue).accessibilityHint(hero.detail)
-    }
-    private var relics: some View {
-        let save = book.save
-        return VStack {
-            HStack { heading("Customize"); Spacer(); link("Home","house",book.home) }
-            ScrollView {
-                VStack(alignment:.leading,spacing:12) {
-                    HStack {
-                        ForEach(Trail.Fighter.allCases,id:\.self) { hero in fighterCard(hero) }
-                    }
-                    HStack {
-                        Image(uiImage:InkArt.ink(save.pending > 0 ? save.nextCache.lowercased()+"-cache" : "cache-open"))
-                            .resizable().scaledToFit().frame(width:88,height:80).shadow(color:amber,radius:8)
-                        VStack(alignment:.leading,spacing:4) {
-                            caption("\(save.opened) / 15 looks")
-                            if save.pending > 0 {
-                                action("Open outfit chest","gift.fill") { withAnimation(gentle ? nil : .spring()) { book.openRelic() } }
-                            } else if save.opened < 15 { Text("Finish a chapter for a random new look.").font(.subheadline) }
-                        }
-                        Spacer()
-                        if !book.discovery.isEmpty, let last = save.collection.last {
-                            Button { book.toggle(last) } label: {
-                                VStack {
-                                    Image(systemName:"sparkles").font(.title)
-                                    Text(StorySave.name(last)).bold()
-                                    Text(save.wear[last%5] == last ? "Equipped" : "Equip now").font(.caption)
-                                }.foregroundColor(amber).shadow(color:amber,radius:9)
-                            }.id(last).transition(.scale).accessibilityLabel("Equip reward")
-                        }
-                    }
-                    if save.opened > 0 {
-                        LazyVGrid(columns:[GridItem(.adaptive(minimum:124))]) {
-                            ForEach(save.collection,id:\.self) { i in
-                                Button { book.toggle(i) } label: {
-                                    Label((i >= 10 ? "★ " : "")+StorySave.name(i),systemImage:save.wear[i%5] == i ? "checkmark.circle.fill" : ["tshirt.fill","theatermasks.fill","bolt.fill","star.fill","wind"][i%5])
-                                        .font(.footnote.bold()).foregroundColor(Color(uiColor:[UIColor.systemRed,.systemPurple,.white][i/5]))
-                                        .frame(maxWidth:.infinity,minHeight:44).background(pine,in:Capsule())
-                                }
-                            }
-                        }
-                    }
-                    DisclosureGroup("More ways to earn outfits") {
-                        Text("Match chests can add a rare Frost look. Wins have a 12% chance and losses 3% until all five are yours. Clear a boss level without taking damage for an extra chest. Finish three expeditions for another. No duplicates.").font(.subheadline)
-                    }
-                    if book.lit >= 3 {
-                        action(save.route.isEmpty ? "Start expedition" : "Resume · \(save.leg+1) of 3","map",book.embark)
-                        Text("3 completed levels · Borrow a power-up at each stop · \(save.voyages%3) / 3 expeditions").font(.subheadline)
-                        if !save.route.isEmpty { Text(save.route.map { book.maps[$0].name }.joined(separator:"  →  ")).foregroundColor(amber) }
-                    }
-                    DisclosureGroup("Perfect wins · \(save.flawless.count) / 18") {
-                        ForEach(0..<6,id:\.self) { i in
-                            HStack {
-                                Label(book.chapters[i],systemImage:i < save.chapters ? "medal.fill" : "lock")
-                                Spacer()
-                                ForEach(0..<3,id:\.self) { j in
-                                    let n = i*3+j
-                                    Button { book.start(n) } label: {
-                                        Label("\(n+1)",systemImage:save.flawless.contains(n) ? "star.fill" : "star").frame(width:64,height:44)
-                                    }.disabled(n >= book.lit).opacity(n < book.lit ? 1 : 0.45)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }.frame(maxWidth:670).padding()
-    }
     private var tactics: some View {
         let style = book.style
         return VStack(alignment:.leading,spacing:7) {
@@ -1196,7 +1202,7 @@ struct StoryView: View {
         let rows = book.journal.filter { ($0.rules ?? 1) == version && $0.pace == difficulty && $0.assisted == assistedRuns }
         if !rows.isEmpty {
             let wins = rows.filter(\.won).count
-            let name = ["Gentle","Balanced","Demanding"][difficulty]
+            let name = Trail.difficulties[difficulty]
             caption("\(name)  ·  Cleared \(wins) of \(rows.count)")
             if version >= 3 {
                 let returns = rows.reduce(0){$0+($1.deflections ?? 0)}
@@ -1234,7 +1240,7 @@ struct StoryView: View {
                     if book.scene == nil {
                         caption("Enemy pace")
                         Picker("Pace",selection:$pace) {
-                            Text("Gentle").tag(0); Text("Balanced").tag(1); Text("Demanding").tag(2)
+                            ForEach(Trail.difficulties.indices,id:\.self) { index in Text(Trail.difficulties[index]).tag(index) }
                         }.pickerStyle(.segmented)
                     }
                     Toggle("Auto-slash nearby enemies",isOn:$assist)
@@ -1281,7 +1287,7 @@ struct StoryView: View {
     private static let topics = ["Controls","Enemies","Journey","Weather","Rewards","Profile"]
     private static let lessonsByTopic: [[(String,String,String)]] = [
         [("move.3d","Move & guide","Drag the pad. Guide walks to your next target. Move to take over."),
-         ("scope","Aim","Tap Throw for auto-aim or hold to slow time. Release on the mint ring. Drag back to cancel."),
+         ("scope","Aim","Tap for nearby targets ahead. Hold and drag for full range. Return to center to cancel."),
          ("bolt.fill","Slash & sprint","Tap for a cut. Hold and drag to sprint, then release through enemies for 1 damage each."),
          ("forward.fill","Dash & echo","Aim Dash at a gold landing spot. Attack within three seconds to make your shadow copy you."),
          ("shield.fill","Parry","Slash when a star turns gold to send it back.")],
@@ -1304,7 +1310,7 @@ struct StoryView: View {
         [("gift.fill","Match chest","Win for a coin. Three losses also earn a coin. Each chest can reveal a rare cosmetic."),
          ("sparkles","Power-ups","Pick a power after a new clear. Tap a timed power once per attempt. Passive powers work automatically."),
          ("arrow.up.circle.fill","Upgrades","Spend coins on health, speed or damage. Both fighters share upgrades."),
-         ("ronin-east-idle","Ronin","Beat the level 9 boss. Equip Ronin in Customize for a faster, longer silk lash.")],
+         ("ronin-east-idle","Ronin","Each chest has a 10% chance to unlock him. Equip Ronin in Customize for a faster, longer silk lash.")],
         [("person.crop.circle","New profile","Open Profile → Switch player → New profile for a fresh journey."),
          ("chart.bar.fill","Play style","Profile shows your patterns. Turn recording off or erase saved readings there."),
          ("tshirt.fill","Customize","Tap your fighter at Home. Equip an outfit, scarf, attack color, star or trail."),
@@ -1361,15 +1367,11 @@ struct StoryView: View {
             #endif
         }
         if activePad == .dash { return "Aim the gold marker  ·  Release to dash" }
-        if activePad == .star { return "Mint ring locks on  ·  Release to throw" }
-        if book.scene?.room.sprinting == true { return "Sprint dash · Release through enemies for 1 damage" }
+        if activePad == .star { return "Release to throw" }
+        if book.scene?.room.sprinting == true { return "Release to dash" }
         if charged { return "Aim and hold to sprint · Release to dash" }
-        if book.remaining == 0 { return "Reach the gold square  ·  Lantern open" }
+        if book.remaining == 0 { return "Reach the lantern" }
         if !book.boss.isEmpty { return "\(book.boss)  ·  \(book.percent)%" }
-        if book.stage == 0 && !book.night {
-            if book.remaining == 3 { return "Drag to move closer, then tap Slash" }
-            return book.remaining == 2 ? "Drag Throw to aim  ·  Release to fire" : "One left  ·  Dash out of danger"
-        }
         return "\(book.maps[book.stage].name)  ·  \(book.remaining) left"
     }
     private func clearBlade() {
@@ -1549,9 +1551,7 @@ struct StoryView: View {
                 Text("♥ \(book.life)").font(.headline).foregroundColor(amber).accessibilityLabel("\(book.life) health")
                 Spacer()
                 TimelineView(.periodic(from:.now,by:0.2)) { _ in
-                    if let room = book.scene?.room, room.elapsed < 3.8 && room.plan != .standard && activePad == nil {
-                        Text(room.plan.hint)
-                    } else { Text(hint) }
+                    Text(hint)
                 }.font(.subheadline.bold()).lineLimit(2).minimumScaleFactor(0.72)
                     .accessibilityAddTraits(.updatesFrequently)
                 Spacer()
@@ -1620,36 +1620,82 @@ struct StoryView: View {
             }
         }
     }
-    private struct MatchChest: View {
-        static let sequence = InkArt.frames("chest")
-        @State private var frame = 0
-        let prize: StorySave.MatchPrize
-        let pieces: Int
-        let bonusCoin: Bool
+    private struct ChestReveal: View {
+        static let frames = InkArt.frames("chest")
+        static let fighter = InkArt.frames("ronin-east-idle").first ?? UIImage()
+        let reward: Story.Reveal
         let gentle: Bool
-        @State private var revealed = false
+        let impact: () -> Void
+        let close: () -> Void
+        @State private var started = Date()
+        @State private var opened = false
         var body: some View {
-            HStack(spacing:12) {
-                Image(uiImage:Self.sequence.indices.contains(frame) ? Self.sequence[frame] : InkArt.ink("cache-open"))
-                    .resizable().scaledToFit().frame(width:80,height:68)
-                    .shadow(color:prize.rare == nil ? amber : .cyan,radius:9)
-                if revealed {
-                    VStack(alignment:.leading,spacing:2) {
-                        Label(bonusCoin ? "+2 coins" : prize.coin ? "+1 coin" : "Coin pieces · \(pieces)/3",systemImage:"circle.circle.fill")
-                            .font(.headline).foregroundColor(amber)
-                        if let item = prize.rare {
-                            Label("Rare · "+StorySave.name(item),systemImage:"star.fill").foregroundColor(.cyan)
+            TimelineView(.animation(minimumInterval:1/45,paused:gentle)) { tick in
+                let seconds = max(0,tick.date.timeIntervalSince(started))
+                let windup = reward.ronin ? 1.12 : 0.61
+                let t = gentle ? 1 : min(1,seconds/windup)
+                let burst = gentle ? 1 : min(1,max(0,(seconds-windup)/0.46))
+                let color = reward.ronin ? Color.pink : reward.detail.isEmpty ? amber : Color.cyan
+                let index = min(6,max(0,Int((t-0.45)*12)))
+                ZStack {
+                    pine.opacity(0.98).ignoresSafeArea()
+                    RadialGradient(colors:[color.opacity(0.53),.clear],center:.center,startRadius:0,endRadius:270)
+                    Canvas { context,size in
+                        context.translateBy(x:size.width/2,y:size.height/2)
+                        for _ in 0..<16 {
+                            var ray = Path()
+                            ray.move(to:CGPoint(x:16,y:0))
+                            ray.addLine(to:CGPoint(x:145,y:-12))
+                            ray.addLine(to:CGPoint(x:145,y:12))
+                            ray.closeSubpath()
+                            context.fill(ray,with:.color(color.opacity(0.06+0.12*t)))
+                            context.rotate(by:.degrees(22.5))
                         }
-                    }.transition(.opacity.combined(with:.scale))
-                } else { Text("Match chest").bold() }
-            }.frame(minHeight:58)
-            .task {
-                for (index,delay) in [125,75,75,85,85,90].enumerated() {
-                    if !gentle { try? await Task.sleep(nanoseconds:UInt64(delay)*1_000_000) }
-                    guard !Task.isCancelled else { return }
-                    frame = index+1
+                    }.frame(width:300,height:300).rotationEffect(.degrees(gentle ? 0 : t*t*145+burst*28))
+                    if let chest = Self.frames.dropFirst(index).first {
+                        Image(uiImage:chest).resizable().scaledToFit().frame(width:192,height:192)
+                            .scaleEffect(0.8+t*0.24+sin(t*Double.pi*6)*0.04)
+                            .rotationEffect(.degrees(sin(t*Double.pi*8)*7))
+                            .opacity(reward.ronin ? 1-burst : 1)
+                            .offset(y:reward.ronin ? burst*65 : -28)
+                    }
+                    if reward.ronin && opened {
+                        Image(uiImage:Self.fighter).resizable().scaledToFit().frame(width:246,height:246)
+                            .shadow(color:amber,radius:16).scaleEffect(0.18+burst*0.88+sin(burst * .pi)*0.23)
+                            .rotation3DEffect(.degrees(gentle ? 0 : 540*(1-burst)),axis:(x:0,y:1,z:0))
+                            .offset(y:-32)
+                    }
+                    if opened {
+                        VStack(spacing:4) {
+                            Text(reward.ronin ? "Ronin unlocked" : reward.title)
+                                .accessibilityIdentifier("Reward title")
+                                .font(.system(size:30,weight:.bold,design:.serif)).foregroundColor(amber)
+                            if reward.ronin || !reward.detail.isEmpty {
+                                Text([reward.ronin ? reward.title : "",reward.detail].filter { !$0.isEmpty }.joined(separator:"  ·  "))
+                                    .font(.headline)
+                            }
+                        }.padding(.horizontal,24).padding(.vertical,6)
+                            .background(pine.opacity(0.88),in:RoundedRectangle(cornerRadius:16)).offset(y:84)
+                    }
+                }.frame(maxWidth:.infinity,maxHeight:.infinity).clipped()
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { if opened { close() } }
+            .accessibilityAction { if opened { close() } }
+            .overlay(alignment:.bottomTrailing) {
+                if opened && (reward.ronin || !reward.detail.isEmpty) {
+                    Button("Continue",action:close).bold().padding().background(pine,in:Capsule()).padding(10)
                 }
-                withAnimation(gentle ? nil : .spring()) { revealed = true }
+            }
+            .task {
+                if !gentle { try? await Task.sleep(nanoseconds:reward.ronin ? 1_120_000_000 : 610_000_000) }
+                guard !Task.isCancelled else { return }
+                opened = true
+                impact()
+                if !reward.ronin && reward.detail.isEmpty {
+                    try? await Task.sleep(nanoseconds:820_000_000)
+                    if !Task.isCancelled { close() }
+                }
             }
         }
     }
@@ -1664,8 +1710,13 @@ struct StoryView: View {
             ScrollView {
                 VStack(spacing:7) {
                     if !paused, let prize = book.matchPrize {
-                        MatchChest(prize:prize,pieces:book.save.coinPieces ?? 0,
-                                   bonusCoin:book.unlocked && book.save.pendingChest && book.lit%3 == 0,gentle:gentle)
+                        HStack {
+                            Image(uiImage:InkArt.ink("cache-open")).resizable().scaledToFit().frame(width:54,height:46)
+                            let doubled = book.unlocked && book.save.pendingChest && book.lit%3 == 0
+                            Text(doubled ? "+2 coins" : prize.coin ? "+1 coin" : "Coin pieces · \(book.save.coinPieces ?? 0)/3")
+                                .font(.headline).foregroundColor(amber)
+                            if let item = prize.rare { Text(StorySave.name(item)).foregroundColor(.cyan) }
+                        }
                     }
                     if book.earned { Text(book.inks[book.chapter]+" trail unlocked and equipped").foregroundColor(amber) }
                     if !book.bonus.isEmpty { Text(book.bonus).foregroundColor(.mint) }
@@ -1676,22 +1727,20 @@ struct StoryView: View {
                             Label(book.recording ? "Play style saved locally · Turn off" : "Enable local play style",systemImage:"chart.bar.fill")
                         }.frame(minHeight:44)
                     } else if paused || lost {
-                        Text(lost ? (book.coaching.isEmpty ? "Try Auto-slash in Settings." : book.coaching) : "Finish the guard count and reach the lantern. Tap Slash near an incoming star to deflect.")
+                        if lost && !book.coaching.isEmpty { Text(book.coaching) }
                         if let room = book.scene?.room {
                             if let item = Trail.Boost(rawValue:room.gift) { Text(item.title+"  ·  "+item.detail).foregroundColor(amber) }
-                            Text(room.biome.tip)
+                            if paused { Text(room.biome.tip) }
                             if let cp = room.checkpoint { Text("Refuge · "+room.map.checkpoints[cp.index].name) }
-                            Text(lost && !voyage && book.stage == book.lit ? book.save.plan.hint : room.plan.hint).foregroundColor(.mint)
                         }
                     } else {
                         travel
                         if voyage {
-                            Text(book.save.route.isEmpty ? "Three stops complete. Your Story progress is safe." : "Next · "+book.maps[book.save.route[book.save.leg]].name+" · "+book.save.routePlan.hint)
+                            Text(book.save.route.isEmpty ? "Three stops complete. Your Story progress is safe." : "Next · "+book.maps[book.save.route[book.save.leg]].name)
                         } else if end {
                             Text(book.night ? "The last caravan is home. All 36 crossings are safe." : "Nightfall unlocked. Travel each road in reverse through new weather.")
                         } else if book.unlocked {
                             Text("Unlocked  ·  "+book.maps[book.next].name).bold()
-                            Text(book.save.plan.hint).foregroundColor(.mint)
                         } else { Text("Replay complete") }
                     }
                     if book.unlocked {
@@ -1800,5 +1849,316 @@ struct StoryView: View {
             }
             }
         }.frame(maxWidth:620).padding(8).animation(gentle ? nil : .spring(response:0.33,dampingFraction:0.73),value:book.save.reveal)
+    }
+}
+
+// Keep try-ons local to this screen. Only Equip and owned fighter choices write a save.
+private struct Wardrobe: View {
+    @ObservedObject var book: Story
+    let gentle: Bool
+    @State private var hero: Trail.Fighter
+    @State private var slot = 0
+    @State private var column: Int
+    @State private var turn = 0
+    @State private var details = false
+    @State private var start = Date()
+    @State private var frames = [UIImage]()
+    @State private var reward: Int?
+    private static let icons = ["tshirt.fill","theatermasks.fill","bolt.fill","star.fill","wind"]
+    private static let star = InkArt.image("characters/player/ninja_shuriken.png")
+    private static let directions = ["south","east","north","west"]
+    init(book: Story, gentle: Bool) {
+        self.book = book
+        self.gentle = gentle
+        _hero = State(initialValue:book.save.fighter)
+        _column = State(initialValue:book.save.wornColumn(0))
+    }
+    private var item: Int? { StorySave.look(slot:slot,column:column) }
+    private var available: Bool { item.map(book.save.collection.contains) ?? true }
+    private var current: Bool {
+        column == book.save.wornColumn(slot) && !(slot == 4 && book.equipped >= 0)
+    }
+    private var canPlay: Bool { hero == .ink || book.save.hasRonin }
+    private var title: String { item.map(StorySave.name) ?? "Original "+StorySave.slots[slot] }
+    private func tint(_ index: Int) -> Color {
+        if index > 0 { return Color(uiColor:InkArt.pigments[index-1]) }
+        return slot == 4 || (hero == .ronin && slot == 2) ? .mint : amber
+    }
+    private var accent: Color { tint(column) }
+    private func pose(_ side: String, _ action: String, _ index: Int) -> UIImage {
+        if hero == .ronin {
+            let angle = side == "west" ? "east" : side
+            let key = "ronin-"+angle+"-"+(action == "slash" ? "lash" : action)
+            let strip = InkArt.frames(key)
+            return strip.isEmpty ? UIImage() : strip[index % strip.count]
+        }
+        return InkArt.image("characters/player/\(side)/\(action)/ninja_\(side)_\(action)_0\(index+1).png")
+    }
+    private func refresh() {
+        var wear = book.save.wear
+        wear[slot] = item
+        let palette = InkArt.palette(wear)
+        let action = ["idle","idle","slash","throw","run"][slot]
+        let angles = Self.directions.map { pose($0,"idle",0) }
+        let samples = (0..<[4,4,5,5,6][slot]).map { pose("east",action,$0) }
+        frames = (angles+samples).map { InkArt.costume($0,dyes:palette,silk:hero == .ronin) }
+        start = Date()
+    }
+    private func select(_ part: Int, _ shade: Int) {
+        slot = part
+        column = shade
+        turn = 0
+        refresh()
+    }
+    private func shift(_ offset: Int) { select(slot,(column+4+offset)%4) }
+    private func fighter(_ name: Trail.Fighter) -> some View {
+        let locked = name == .ronin && !book.save.hasRonin
+        return Button {
+            hero = name
+            if !locked { book.choose(name) }
+            select(slot,book.save.wornColumn(slot))
+        } label: {
+            HStack(spacing:6) {
+                if locked { Image(systemName:"lock.fill") }
+                else if name == book.save.fighter { Image(systemName:"checkmark") }
+                Text(name.rawValue)
+            }.font(.subheadline.bold()).frame(maxWidth:.infinity,minHeight:42)
+                .foregroundColor(hero == name ? pine : .white)
+                .background(hero == name ? amber : Color.white.opacity(0.09),in:Capsule())
+        }.accessibilityLabel(name.rawValue)
+    }
+    private func orbit(_ size: CGFloat, _ phase: Double) -> some View {
+        ZStack {
+            Circle().fill(RadialGradient(colors:[accent.opacity(0.52),accent.opacity(0.11),.clear],
+                                          center:.center,startRadius:0,endRadius:size*0.5))
+            Circle().stroke(accent.opacity(0.35),lineWidth:1).padding(size*0.09)
+            Circle().trim(from:0.03,to:0.31).stroke(accent,style:StrokeStyle(lineWidth:3,lineCap:.round))
+                .padding(size*0.09).rotationEffect(.degrees(phase*50-118)).shadow(color:accent,radius:7)
+            Ellipse().fill(.black.opacity(0.48)).frame(width:size*0.78,height:size*0.13)
+                .overlay(Ellipse().stroke(accent,lineWidth:2)).shadow(color:accent,radius:7).offset(y:size*0.33)
+        }.frame(width:size,height:size)
+    }
+    @ViewBuilder private func effect(_ size: CGFloat, _ t: Double) -> some View {
+        if slot == 3 {
+            Image(uiImage:Self.star).renderingMode(.template).resizable().scaledToFit()
+                .foregroundColor(column == 0 ? .white : accent).frame(width:size*0.42,height:size*0.42)
+                .rotationEffect(.degrees(t*360)).shadow(color:accent,radius:6)
+                .offset(x:size*0.38,y:size*(-0.14+0.05*sin(t*4)))
+        } else if slot == 2 {
+            Circle().trim(from:0.02,to:0.32).stroke(accent,style:StrokeStyle(lineWidth:6,lineCap:.round))
+                .frame(width:size*0.84,height:size*0.84).rotationEffect(.degrees(-70+32*sin(t*5)))
+                .shadow(color:accent,radius:6)
+        } else if slot == 4 {
+            ForEach(0..<3,id:\.self) { i in
+                Capsule().fill(accent).frame(width:size*(0.55-0.10*CGFloat(i)),height:i == 1 ? 7 : 4)
+                    .offset(x:size*(-0.21+0.04*sin(t*8+Double(i))),y:CGFloat(i-1)*size*0.08)
+                    .shadow(color:accent,radius:5)
+            }
+        }
+    }
+    private func model(_ size: CGFloat, _ time: Double) -> some View {
+        let t = gentle ? 0.0 : time
+        let spinning = !gentle && time < 0.48
+        let direction = (turn+(spinning ? Int(time/0.12) : 0))%4
+        let action = !spinning && turn == 0 && frames.count > 4
+        let count = max(1,frames.count-4)
+        let frame = gentle ? count/2 : Int(t*(slot < 2 ? 4 : 8))%count
+        let index = action ? 4+frame : direction
+        return ZStack {
+            orbit(size,t)
+            if action && slot == 4 { effect(size,t) }
+            if frames.indices.contains(index) {
+                Image(uiImage:frames[index]).resizable().scaledToFit().frame(width:size,height:size)
+                    .scaleEffect(x:hero == .ronin && index == 3 ? -1 : 1,y:1)
+                    .scaleEffect(hero == .ink ? 1.42 : 1.18)
+                    .shadow(color:accent.opacity(0.6),radius:5)
+                    .offset(y:gentle ? 0 : sin(t*2.5)*3)
+            }
+            if action && slot != 4 { effect(size,t) }
+        }.frame(width:size,height:size).accessibilityHidden(true)
+    }
+    private func showroom(_ size: CGFloat) -> some View {
+        ZStack {
+            TimelineView(.animation(minimumInterval:1.0/24,paused:gentle)) { tick in
+                model(size,max(0,tick.date.timeIntervalSince(start)))
+            }
+            HStack {
+                arrow(-1)
+                Spacer()
+                arrow(1)
+            }
+        }.frame(maxWidth:.infinity,maxHeight:.infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance:16).onEnded { value in
+                if abs(value.translation.width) > abs(value.translation.height) {
+                    shift(value.translation.width < 0 ? 1 : -1)
+                }
+            })
+            .accessibilityElement(children:.contain).accessibilityIdentifier("Skin preview")
+    }
+    private func arrow(_ offset: Int) -> some View {
+        Button { shift(offset) } label: {
+            Image(systemName:offset < 0 ? "chevron.left" : "chevron.right").font(.title3.bold())
+                .frame(width:44,height:52)
+        }.accessibilityLabel(offset < 0 ? "Previous skin" : "Next skin")
+    }
+    private func category(_ index: Int) -> some View {
+        let active = slot == index
+        return Button { select(index,book.save.wornColumn(index)) } label: {
+            VStack(spacing:4) {
+                Image(systemName:Self.icons[index]).font(.headline)
+                Text(StorySave.slots[index]).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75)
+            }.frame(maxWidth:.infinity,minHeight:53).foregroundColor(active ? amber : .white.opacity(0.76))
+                .background(active ? amber.opacity(0.14) : .clear,in:RoundedRectangle(cornerRadius:12))
+        }.accessibilityLabel(StorySave.slots[index])
+    }
+    private func swatch(_ number: Int, _ height: CGFloat) -> some View {
+        let candidate = StorySave.look(slot:slot,column:number)
+        let locked = candidate.map { !book.save.collection.contains($0) } ?? false
+        let color = tint(number)
+        let picked = number == column
+        let worn = book.save.wornColumn(slot) == number && !(slot == 4 && book.equipped >= 0)
+        return Button { select(slot,number) } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius:14).fill(LinearGradient(colors:[color.opacity(0.35),color.opacity(0.04)],startPoint:.top,endPoint:.bottom))
+                Image(systemName:Self.icons[slot]).font(.system(size:min(34,height*0.43),weight:.bold))
+                    .foregroundColor(color).shadow(color:color.opacity(0.6),radius:5)
+                if locked || worn {
+                    Image(systemName:locked ? "lock.fill" : "checkmark.circle.fill").font(.caption.bold())
+                        .foregroundColor(worn ? .mint : .white).padding(5)
+                        .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.bottomTrailing)
+                }
+            }.frame(maxWidth:.infinity).frame(height:height)
+                .overlay(RoundedRectangle(cornerRadius:14).stroke(picked ? color : .white.opacity(0.10),lineWidth:picked ? 2 : 1))
+                .scaleEffect(picked ? 1 : 0.92)
+                .animation(gentle ? nil : .spring(response:0.28,dampingFraction:0.68),value:picked)
+        }.accessibilityLabel(candidate.map(StorySave.name) ?? "Original "+StorySave.slots[slot])
+            .accessibilityValue(locked ? "Locked" : worn ? "Equipped" : "Owned")
+    }
+    private var equip: some View {
+        let text = !canPlay ? "Ronin · 10% per chest" : !available ? "Find in chests" : current ? "Equipped" : "Equip"
+        let active = canPlay && available && !current
+        return Button {
+            book.dress(slot:slot,column:column)
+            if !gentle { start = Date() }
+        } label: {
+            Label(text,systemImage:active ? "plus.circle.fill" : current && canPlay ? "checkmark.circle.fill" : "lock.fill")
+                .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.78)
+                .foregroundColor(active ? pine : .white)
+                .frame(maxWidth:.infinity,minHeight:44)
+                .background(active ? accent : .white.opacity(0.11),in:Capsule())
+        }.disabled(!active).accessibilityLabel(active && item == reward ? "Equip reward" : text)
+    }
+    private func palette(_ height: CGFloat) -> some View {
+        VStack(spacing:6) {
+            HStack(spacing:1) { ForEach(0..<5,id:\.self) { category($0) } }
+            Spacer(minLength:0)
+            HStack {
+                Text(title).font(.system(size:23,weight:.bold,design:.serif)).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer()
+                if column == 3 { Label("Rare",systemImage:"sparkles").font(.caption.bold()).foregroundColor(accent) }
+            }
+            HStack(spacing:6) {
+                ForEach(0..<4,id:\.self) { swatch($0,min(104,max(48,height-178))) }
+            }.contentShape(Rectangle()).simultaneousGesture(DragGesture(minimumDistance:22).onEnded { value in
+                shift(value.translation.width < 0 ? 1 : -1)
+            })
+            Spacer(minLength:0)
+            equip
+        }.padding(12).frame(maxWidth:.infinity,maxHeight:.infinity)
+            .background(pine.opacity(0.8),in:RoundedRectangle(cornerRadius:22))
+            .overlay(RoundedRectangle(cornerRadius:22).stroke(.white.opacity(0.12)))
+    }
+    private var header: some View {
+        HStack(spacing:12) {
+            Button(action:book.home) {
+                Image(systemName:"chevron.left").frame(width:44,height:44).background(.white.opacity(0.09),in:Circle())
+            }.accessibilityLabel("Home")
+            Text("Customize").font(.system(size:25,weight:.bold,design:.serif)).lineLimit(1)
+            Spacer(minLength:0)
+            if book.lit >= 3 {
+                Button(action:book.embark) {
+                    Label(book.save.route.isEmpty ? "Expedition" : "Resume · \(book.save.leg+1)/3",systemImage:"map.fill")
+                        .frame(minHeight:44)
+                }.accessibilityLabel(book.save.route.isEmpty ? "Start expedition" : "Resume expedition")
+            }
+            if book.save.pending > 0 {
+                Button {
+                    book.openRelic()
+                    if let newest = book.save.collection.last {
+                        reward = newest
+                        hero = book.save.fighter
+                        select(newest%5,newest/5+1)
+                    }
+                } label: {
+                    HStack(spacing:3) {
+                        Image(uiImage:InkArt.ink(book.save.nextCache.lowercased()+"-cache")).resizable().scaledToFit().frame(width:46,height:44)
+                        Text("×\(book.save.pending)").foregroundColor(amber)
+                    }.shadow(color:amber.opacity(0.5),radius:6)
+                }.accessibilityLabel("Open chest")
+            }
+            Button { details = true } label: {
+                Label("\(book.save.opened)/15",systemImage:"trophy.fill").foregroundColor(amber).frame(minHeight:44)
+            }.accessibilityLabel("Chest rewards")
+        }.font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
+    }
+    private var rewards: some View {
+        let save = book.save
+        return VStack(alignment:.leading) {
+            HStack {
+                Text("Chest rewards").font(.title2.bold())
+                Spacer()
+                Button("Done") { details = false }.frame(minHeight:44)
+            }
+            ScrollView {
+                VStack(alignment:.leading,spacing:12) {
+                    Text("Ronin · 10% per chest until unlocked").foregroundColor(amber).bold()
+                    Text("Each match can also drop a new Frost look. Win for a 12% chance, or 3% on defeat.")
+                    Text("Earn an extra chest for a chapter, a perfect boss win or every three expeditions. No duplicate looks.")
+                    if save.lit >= 3 {
+                        Text("Expeditions · \(save.voyages%3) / 3").bold()
+                        Text(save.route.isEmpty ? "Three stops with borrowed power-ups." : save.route.map { book.maps[$0].name }.joined(separator:" → "))
+                    }
+                    Text("Perfect wins · \(save.flawless.count) / 18").bold().foregroundColor(amber)
+                    ForEach(0..<6,id:\.self) { i in
+                        HStack {
+                            Text(book.chapters[i])
+                            Spacer()
+                            ForEach(0..<3,id:\.self) { j in
+                                let n = i*3+j
+                                Button {
+                                    details = false
+                                    book.start(n)
+                                } label: {
+                                    Label("\(n+1)",systemImage:save.flawless.contains(n) ? "star.fill" : "star").frame(width:54,height:44)
+                                }.disabled(n >= book.lit).opacity(n < book.lit ? 1 : 0.4)
+                            }
+                        }
+                    }
+                }.font(.subheadline)
+            }
+        }.padding().background(pine.ignoresSafeArea()).foregroundColor(.white).tint(amber)
+    }
+    var body: some View {
+        GeometryReader { geo in
+            let width = min(1024,geo.size.width-24)
+            let height = min(470,geo.size.height-72)
+            VStack(spacing:8) {
+                header
+                HStack(spacing:14) {
+                    VStack(spacing:0) {
+                        HStack { fighter(.ink); fighter(.ronin) }
+                        showroom(min(width*0.34,height-80))
+                        Button {
+                            turn = (turn+1)%4
+                        } label: {
+                            Label("Turn",systemImage:"rotate.3d").font(.caption.bold()).frame(width:108,height:44)
+                        }
+                    }.frame(width:width*0.43)
+                    palette(height)
+                }.frame(height:height)
+            }.frame(width:width).frame(maxWidth:.infinity,maxHeight:.infinity)
+        }.onAppear { refresh() }
+            .sheet(isPresented:$details) { rewards }
     }
 }

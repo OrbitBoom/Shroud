@@ -8,7 +8,9 @@ Include the device model, system version, level and the steps that led to the is
 
 - Open **How to play → Training dojo** to replay the lesson. Drag the movement pad toward the gold circle. Strike when you reach the dummy. Hold Slash and release to dash, then tap Throw before the shadow fades.
 - To practice on a clean save, choose **Profile → Switch player → New profile → Start fresh**. Switch back to your original player to resume that journey.
-- To unlock Ronin, finish level 9. Tap the fighter on the home screen and choose **Ronin**.
+- Each match or bonus chest gives you a 10% chance to unlock Ronin until you get him. Earlier unlocks carry over. Tap the fighter on the home screen and choose **Ronin**.
+
+- In **Customize**, swipe the character to try a look. **Turn** changes the view. Select a category and choose **Equip** to save a look you own. Equip the original style to reset that category.
 
 ## Getting unstuck
 

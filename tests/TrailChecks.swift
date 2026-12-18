@@ -38,12 +38,29 @@ import Foundation
         legacyRonin.recruitAt = 2
         legacyRonin.chestSteps = [2:2]
         precondition(legacyRonin.hasRonin)
+        var veteran = StorySave()
+        veteran.lit = 9
+        veteran.recruited = nil
+        let veteranData = try JSONEncoder().encode(veteran)
+        precondition(StorySave.decode(veteranData)?.hasRonin == true)
+        for roll in 0..<100 {
+            var reward = StorySave()
+            reward.lit = 9
+            precondition(!reward.hasRonin && reward.open(roninRoll:roll) != nil)
+            precondition(reward.hasRonin == (roll < 10))
+            reward.introductions = ["runner","mirror"]
+            let data = try JSONEncoder().encode(reward)
+            let copy = StorySave.decode(data)
+            precondition(copy?.hasRonin == reward.hasRonin && copy?.introductions == reward.introductions)
+        }
         var prizes = StorySave()
         var loss = Trail.Reading()
         loss.rules = 6
         let session = UUID()
-        precondition(prizes.finishMatch(loss,mastered:false,session:session,roll:3)?.rare == nil)
-        let rare = prizes.finishMatch(loss,mastered:false,session:session,roll:2)?.rare
+        precondition(prizes.finishMatch(loss,mastered:false,session:session,roll:3,roninRoll:10)?.rare == nil)
+        precondition(!prizes.hasRonin)
+        let rare = prizes.finishMatch(loss,mastered:false,session:session,roll:2,roninRoll:9)?.rare
+        precondition(prizes.hasRonin)
         precondition(rare != nil && prizes.collection == [rare!] && rare! >= 10)
         precondition(prizes.finishMatch(loss,mastered:false,session:session,roll:99)?.coin == true)
         precondition(prizes.trainingPoints == 1 && prizes.coinPieces == 0)
@@ -167,7 +184,7 @@ import Foundation
         precondition(shelter.result.evidence!.contains { $0.trait == .fortitude && $0.positive })
         let r = duel(.iron)
         r.act(.star)
-        advance(r,30)
+        advance(r,36)
         precondition(r.guards[0].mistakes == 1 && r.result.evidence?.isEmpty == true)
         r.act(.slash)
         precondition(r.result.evidence!.contains { $0.trait == .adaptability && $0.positive })
@@ -351,8 +368,30 @@ import Foundation
         trained.act(.dash)
         precondition(trained.echo?.time == 5 && abs(trained.dashWait-0.64) < 0.001)
         advance(trained,12)
-        trained.act(.star)
+        trained.act(.star,aim:east)
         precondition(trained.attackWait < 0.28 && trained.shots.first!.life > 0.95)
+        var fitting = StorySave()
+        fitting.dress(slot:1,column:2)
+        precondition(fitting.wear.isEmpty)
+        fitting.lit = 18
+        fitting.flawless = Set(0..<18)
+        fitting.voyages = 9
+        fitting.opened = 15
+        for column in 1...3 {
+            for part in 0..<5 {
+                let expected = (column-1)*5+part
+                precondition(StorySave.look(slot:part,column:column) == expected)
+                fitting.dress(slot:part,column:column)
+                fitting.dress(slot:part,column:column)
+                precondition(fitting.wornColumn(part) == column && fitting.wear[part] == expected)
+            }
+        }
+        fitting.dress(slot:0,column:0)
+        fitting.dress(slot:4,column:7)
+        fitting.dress(slot:-1,column:1)
+        let dressed = try JSONEncoder().encode(fitting)
+        precondition(StorySave.decode(dressed)?.wear == [1:11,2:12,3:13,4:14])
+        print("Checked all 15 cosmetics, locked previews, restore and save round trip")
         var completed = StorySave()
         completed.lit = 18
         completed.flawless = Set(0..<18)
@@ -425,7 +464,7 @@ import Foundation
             precondition(save.crack() && !save.crack())
             let after = save.trainingPoints
             precondition(save.claim(Trail.Boost.pair(for:i)[0]) && save.trainingPoints == after)
-            precondition(save.hasRonin == (i >= 9))
+            precondition(!save.hasRonin)
             row.stage = i
             save.record(row,mastered:false)
         }
@@ -536,6 +575,15 @@ import Foundation
         let duel = Trail(levels[0],stage:0,pace:1,gift:-1)
         duel.guards = [Trail.Guard(Point(x:7,y:15),.ranged,3)]
         let archer = duel.guards[0]
+        let extreme = Trail(levels[0],stage:0,pace:3,gift:-1)
+        precondition(extreme.maxLife == 2 && extreme.tapRange < duel.tapRange)
+        extreme.guards = [archer]
+        precondition(extreme.target(nil).lock == nil && extreme.target(Point(x:1,y:0)).lock == archer.at)
+        extreme.act(.star)
+        precondition(extreme.shots[0].life < 4/15.0)
+        duel.facing = Point(x:-1,y:0)
+        precondition(duel.target(nil).lock == nil)
+        duel.facing = Point(x:1,y:0)
         let loose = Point(x:1,y:0.30)
         precondition(duel.target(loose).lock == archer.at)
         precondition(duel.target(Point(x:0,y:1)).lock == nil)
@@ -572,7 +620,8 @@ import Foundation
         let spark = Trail(levels[2],stage:2,pace:2,gift:Trail.Boost.volley.rawValue)
         spark.guards = [Trail.Guard(spark.hero+Point(x:3,y:0),.target,3)]
         spark.bamboo = []
-        spark.act(.star,aim:loose)
+        precondition(spark.target(loose).lock == nil)
+        spark.act(.star,aim:Point(x:1,y:0.15))
         advance(spark,16)
         precondition(spark.reading.snaps == 1 && spark.reading.aimedHits == 1 && spark.guards[0].hp == 1)
         let cover = Trail(levels[0],stage:0,pace:0,gift:-1)
@@ -634,7 +683,7 @@ import Foundation
         advance(dojo,24)
         precondition(dojo.lesson == 1 && dojo.reading.contacts == 0)
         dojo.act(.slash,aim:east)
-        advance(dojo,24)
+        advance(dojo,1)
         precondition(dojo.lesson == 2)
         dojo.act(.star)
         advance(dojo,30)
@@ -706,6 +755,7 @@ import Foundation
         manual.act(.star)
         precondition(manual.reading.taps == 0 && manual.reading.aimed == 1)
         for _ in 0..<45 { manual.tick(1/60,assist:false) }
+        manual.facing = (manual.guards[0].at-manual.hero).unit
         manual.act(.star)
         for _ in 0..<20 { manual.tick(1/60,assist:false) }
         precondition(manual.reading.tapHits == 1 && manual.reading.aimedHits == 0)

@@ -1,9 +1,9 @@
 # Shroud
 
-**Story build 13 · iPhone and Mac.** Play the same offline campaign with touch or keyboard. Train in the dojo, defeat the marked enemies and reach the gold lantern. Complete 18 levels to open Nightfall, 18 reverse crossings. Your next terrain and patrol respond to how you play. [Build Story for Mac](docs/BETA_DISTRIBUTION.md#story-on-mac) or [install on iPhone](docs/BETA_DISTRIBUTION.md#your-physical-iphone). See the [player guide](docs/BETA_TESTERS.md) and [beta checklist](docs/STORY_PILOT.md).
+**Story build 15 · iPhone and Mac.** Play the same offline campaign with touch or keyboard. Train in the dojo, defeat the marked enemies and reach the gold lantern. Complete 18 levels to open Nightfall, 18 reverse crossings. Your next terrain and patrol respond to how you play. [Build Story for Mac](docs/BETA_DISTRIBUTION.md#story-on-mac) or [install on iPhone](docs/BETA_DISTRIBUTION.md#your-physical-iphone). See the [player guide](docs/BETA_TESTERS.md) and [beta checklist](docs/STORY_PILOT.md).
 
 - **Profile → Switch player → New profile** starts from practice and keeps the previous player. Saves stay on the device.
-- **How to play → Training dojo** teaches the controls. Finish a match for a chest. Pick power-ups after new daytime clears and spend coins in **Upgrades**. Beat level 9 to unlock Ronin, then tap your fighter to equip him. Look for his straw hat and silk lash. The green-scarfed Runner is an enemy.
+- **How to play → Training dojo** teaches the controls. Finish a match for a chest. Pick power-ups after new daytime clears and spend coins in **Upgrades**. Each chest has a 10% chance to unlock Ronin. Tap your fighter to equip him. Swipe through looks in **Customize** and tap **Turn** to inspect each side. Look for his straw hat and silk lash. New enemies appear on a first-encounter card. Tap Throw at close range or drag to aim farther. Choose Extreme in Settings for the toughest fights.
 - **Profile → Play style** shows three gauges. Open **History and privacy** to manage local tracking or review results.
 
 ## Classic on desktop and web
